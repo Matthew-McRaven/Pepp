@@ -224,7 +224,6 @@ TEST_CASE("Expression evaluation", "[scope:core][scope:core.langs][kind:unit][ar
         {"-4 / 2", "-2"},
         {"0xFFFF + 1", "0"},
         {"sym + (1 + 2)", "sym 3 +"},
-        // TODO: will work once we improve our constnat folding algorith with reassociation.
         {"sym + 1 + 2", "sym 1 + 2 +"},
         {"1 + sym", "1 sym +"},
         {"k * 2 + sym", "10 sym +"},
@@ -245,7 +244,7 @@ TEST_CASE("Expression evaluation", "[scope:core][scope:core.langs][kind:unit][ar
     CHECK(std::get<FoldedConstant>(folded[folded.root()]).value == Value{0x7FFF, {16, Unsigned}});
     CHECK(evaluate_expression(folded, pep).value() == Value{0x7FFF, {16, Unsigned}});
   }
-  SECTION("Node-level constant evaluation and typind") {
+  SECTION("Node-level constant evaluation and typing") {
     const ValueOf constant_of = [&](const Identifier &id) -> EvaluatedSymbol {
       if (id.name == "k") return {DefinitionState::Single, Value{5, {16, Bits}}};
       return {};

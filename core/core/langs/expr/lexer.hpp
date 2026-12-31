@@ -42,7 +42,7 @@ std::optional<BinaryOp> binary_op(Punct p) noexcept;
 // Returns true if the ASCII character may follow the first one in a name of the identifier set.
 bool is_name_part(char c, Options::Identifiers identifiers) noexcept;
 // Returns the length of the character starting the text if it may start a name of the identifier set, or 0. Returns 0
-// for a . under LeadingDot and Gas, where the caller decides whether it starts a name or is the location counter.
+// for a . under Gas, where the caller decides whether it starts a name or is the location counter.
 std::size_t name_start_length(std::string_view text, Options::Identifiers identifiers) noexcept;
 // Returns the length of the character starting the text if a name of the identifier set may continue with it, or 0.
 std::size_t name_part_length(std::string_view text, Options::Identifiers identifiers) noexcept;
@@ -61,8 +61,8 @@ private:
   // Skip whitespace and closed block comments.
   void skip_blanks();
   // Create tokens that span from start to _cursor.
-  Token integer(support::Location start) const noexcept;
-  Token name(support::Location start) const noexcept;
+  Token lex_integer(support::Location start) const noexcept;
+  Token lex_identifier(support::Location start) const noexcept;
   Token make_punct(Punct kind, support::Location start) const noexcept;
 
   Options _options;

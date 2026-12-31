@@ -19,6 +19,7 @@
 #include "core/compile/lex/token_buffer.hpp"
 #include "core/langs/expr/evaluator.hpp"
 #include "core/langs/expr/lexer.hpp"
+#include "core/text/ascii.hpp"
 #include "core/text/escaping.hpp"
 
 namespace {
@@ -30,12 +31,8 @@ using pepp::tc::support::LocationInterval;
 using TokenCategory = lex::TokenCategory;
 using Tokens = lex::TokenBuffer<Token, Lexer>;
 
-/*
- * Implemented as a Pratt parser rather than recursive descent because precedence climbing is so easy to implement.
- * The old debug watch expression parser had multiple associativity errors from being implemented via recursive descent.
- * See: https://matklad.github.io/2020/04/13/simple-but-powerful-pratt-parsing.html
- * TODO: will need right associativity to allow `struct.member` style access in debugger.
- */
+// A Pratt parser, also known as precedence climbing.
+// See: https://matklad.github.io/2020/04/13/simple-but-powerful-pratt-parsing.html
 class Parser {
 public:
   Parser(Tokens &tokens, const Options &options, const NameLocationCounter &location_counter,
@@ -43,17 +40,13 @@ public:
       : _tokens(tokens), _options(options), _name_location_counter(location_counter), _constant_of(constant_of) {}
 
   // Returns nullopt if the next token cannot start an expression.
-  std::optional<NodeId> expression(int min_precedence) {
-    auto lhs = unary();
+  std::optional<NodeId> parse_expression(int min_precedence) {
+    auto lhs = parse_unary();
     if (!lhs) return std::nullopt;
-    while (true) {
-      const auto token = _tokens.peek();
-      if (token.category != TokenCategory::Punctuator) break;
-      const auto op = binary_op(token.punct());
-      if (!op || precedence(*op) < min_precedence) break;
+    for (auto op = peek_binary_op(); op && precedence(*op) >= min_precedence; op = peek_binary_op()) {
       _tokens.advance();
       // One level higher makes operators of equal precedence group to the left.
-      const auto rhs = expression(precedence(*op) + 1);
+      const auto rhs = parse_expression(precedence(*op) + 1);
       if (!rhs) expected_operand();
       lhs = add(Binary{*op, *lhs, *rhs}, LocationInterval(locations[*lhs].lower(), locations[*rhs].upper()));
     }
@@ -72,25 +65,34 @@ private:
     return tree.add(std::move(node));
   }
 
-  std::optional<NodeId> unary() {
+  // Returns the operator of the next token, or nullopt if the token is not a binary operator.
+  std::optional<BinaryOp> peek_binary_op() {
+    const auto token = _tokens.peek();
+    if (token.category != TokenCategory::Punctuator) return std::nullopt;
+    else return binary_op(token.punct());
+  }
+
+  std::optional<NodeId> parse_unary() {
     const auto token = _tokens.peek();
     if (token.category == TokenCategory::Punctuator) {
       if (const auto op = unary_op(token.punct()); op) {
         _tokens.advance();
-        const auto operand = unary();
+        const auto operand = parse_unary();
         if (!operand) expected_operand();
         return add(Unary{*op, *operand}, LocationInterval(token.location.span.lower(), locations[*operand].upper()));
       }
     }
-    return primary();
+    return parse_primary();
   }
 
-  std::optional<NodeId> primary() {
+  std::optional<NodeId> parse_primary() {
     const auto token = _tokens.peek();
     const auto location = token.location.span;
     if (token.category == TokenCategory::IntegerConstant) {
       _tokens.advance();
       return add(Integer{token.value, token.radix()}, location);
+    } else if (token.category == TokenCategory::Invalid && bits::is_ascii_digit(token.text.front())) {
+      throw Error{location, NullaryError::Syntax_InvalidInteger};
     } else if (token.category == TokenCategory::CharacterConstant) {
       _tokens.advance();
       const auto value = bits::escaped_to_byte(token.text);
@@ -100,7 +102,7 @@ private:
       _tokens.advance();
       const auto name = token.text;
       if (std::ranges::find(_options.functions, name, &Function::name) != _options.functions.end())
-        return call(name, location);
+        return parse_call(name, location);
       // Only functions may be named with a %.
       else if (name.starts_with('%')) throw Error{location, UnaryError::Function_Unknown, name};
       return add(Identifier{std::string(name)}, location);
@@ -109,7 +111,7 @@ private:
       return add(LocationCounter{location_counter(location)}, location);
     } else if (token.is_punct(Punct::LParen)) {
       _tokens.advance();
-      const auto inner = expression(0);
+      const auto inner = parse_expression(0);
       if (!inner) expected_operand();
       const auto close = expect_punct(Punct::RParen, NullaryError::Syntax_ExpectedCloseParen);
       return add(Parens{*inner}, LocationInterval(location.lower(), close.upper()));
@@ -118,7 +120,7 @@ private:
   }
 
   // <function> ( [<expression> (, <expression>)*] )
-  NodeId call(std::string_view function_name, LocationInterval name) {
+  NodeId parse_call(std::string_view function_name, LocationInterval name) {
     expect_punct(Punct::LParen, NullaryError::Syntax_ExpectedOpenParen);
     // If the call turns out to be constant-evaluable, we will replace the entire call with a folded constant.
     // To do that we need to know where the call started.
@@ -126,7 +128,7 @@ private:
     std::vector<NodeId> arguments;
     if (!_tokens.peek().is_punct(Punct::RParen)) {
       do {
-        const auto argument = expression(0);
+        const auto argument = parse_expression(0);
         if (!argument) expected_operand();
         arguments.push_back(*argument);
       } while (match_punct(_tokens, Punct::Comma));
@@ -190,7 +192,7 @@ pepp::tc::expr::ParseResult pepp::tc::expr::parse(support::SeekableData cursor, 
   Tokens tokens(lexer);
   Parser parser(tokens, options, location_counter, constant_of);
   try {
-    const auto root = parser.expression(0);
+    const auto root = parser.parse_expression(0);
     if (!root) return NoExpression{};
     // Step over the consumed text, which may span lines when newlines are whitespace.
     const auto first = after.end();

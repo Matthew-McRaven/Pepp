@@ -58,7 +58,7 @@ using NameLocationCounter = std::function<std::string()>;
 // their own cursor by taking Parsed::after. constant_of allows constant evaluation for some functions (e.g., %defined)
 ParseResult parse(support::SeekableData cursor, const Options &options = {},
                   const NameLocationCounter &location_counter = {}, const ValueOf &constant_of = {});
-// As above, for an expression held in a string (e.g., typed into the debugger).
+// As above, for an expression held in a string.
 ParseResult parse(std::string_view text, support::Location origin = support::Location(0, 0),
                   const Options &options = {}, const NameLocationCounter &location_counter = {},
                   const ValueOf &constant_of = {});

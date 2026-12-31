@@ -28,7 +28,7 @@
 #include "core/math/bitmanip/enums.hpp"
 #include "core/text/numbers.hpp"
 
-// Syntax of expressions shared by the assemblers and the debugger.
+// Expression syntax of the assemblers and linker scripts. The C front end reuses the operators.
 namespace pepp::tc::expr {
 
 // Index of a node within its Tree.
@@ -154,7 +154,7 @@ struct Identifier {
 // What the host knows of a symbol in the current context.
 using ValueOf = std::function<EvaluatedSymbol(const Identifier &)>;
 
-// The address of the instruction / directive beting emitted. All . in the same expression refer to the same symbol. The
+// The address of the instruction / directive being emitted. All . in the same expression refer to the same symbol. The
 // name of the symbol is unique for each address.
 struct LocationCounter {
   static constexpr Kind KIND = Kind::LocationCounter;
@@ -162,7 +162,7 @@ struct LocationCounter {
 };
 
 // A value computed during constant folding or parse-time constant evaluation. Unlike other constants, it must record
-// its type because it may have been widened or narrowed during compuation.
+// its type because it may have been widened or narrowed during computation.
 struct FoldedConstant {
   static constexpr Kind KIND = Kind::FoldedConstant;
   Value value;
@@ -227,8 +227,7 @@ std::string_view to_string(BinaryOp op);
 // std::nullopt if text is not a valid operator
 std::optional<BinaryOp> binary_op(std::string_view text);
 
-// Return the relative precendence of the operator, with higher numbers binding more tightly. Matches C precendence, and
-// assumes left-associativity.
+// Returns the precedence of a left-associative operator, as in C. Higher numbers bind more tightly.
 int precedence(BinaryOp op);
 // Returns true for '==' and '!='.
 bool is_equality_op(BinaryOp op) noexcept;
@@ -252,8 +251,6 @@ Tree strip_parens(const Tree &tree);
 
 // True if the tree's value can be computed without symbol lookups.
 bool is_constant_expression(const Tree &tree);
-// True if the tree uses the location counter (`.`).
-bool uses_location_counter(const Tree &tree);
 
 // Returns true if the two sequences &'ed together are non-zero for each position.
 constexpr bool matches(std::span<const Kind> kinds, std::span<const Kind> pattern) {

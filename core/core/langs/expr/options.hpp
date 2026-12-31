@@ -65,9 +65,9 @@ struct Options {
   // Which characters identifiers may use. Where one may start with ., a lone . is the location counter.
   enum class Identifiers : u8 {
     Alphabetic, // Start with alphabetic or _, then alphanumeric or _. Dot is disallowed
-    LeadingDot, // Alphabetic, allowing a leading dot. Allows for location counter . and local labels .L
     Dotted,     // Alphabetic with . and $ allowed at any position, such as __global_pointer$.
-    Gas,        // LeadingDot, $ and C's extended characters, and . after the first character (e.g., GCC's main.0).
+    Gas,        // Alphabetic with ., $ and C's extended characters (e.g., .L1, GCC's main.0). A leading . needs a
+                // letter, _ or $ next.
   } identifiers = Identifiers::Alphabetic;
   // Lex %name as an identifier, which must then name a function (e.g., RISC-V's %hi). Otherwise, % is modulo.
   bool percent_identifiers = false;

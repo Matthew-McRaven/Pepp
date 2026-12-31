@@ -19,6 +19,7 @@
 #include <array>
 #include <utility>
 #include "core/langs/expr/traversal.hpp"
+#include "core/macros.hpp"
 #include "core/math/bitmanip/arithmetic.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
@@ -89,7 +90,7 @@ OperationTypes operation_types(BinaryOp op, Type a, Type b, Type default_type) {
     return {lhs, lhs};
   }
   // (bit x bit) inputs retain their non-signedness if they can dodge integer promotion (by being sufficiently large),
-  // are the same size, and when the operator doesn't care about it's inputs' signedness.
+  // are the same size, and when the operator doesn't care about its inputs' signedness.
   const bool sign_agnostic = a == b && a.sign == Bits && a.bits >= default_type.bits && !needs_sign(op);
   const auto common = sign_agnostic ? a : usual(promote(a, b, default_type), promote(b, a, default_type));
   return {common, is_comparison_op(op) ? int_type(default_type) : common};
@@ -111,7 +112,7 @@ NullaryError code_of(bits::IntegerError error) {
   case bits::IntegerError::Overflow: return NullaryError::Evaluation_SignedDivisionOverflow;
   case bits::IntegerError::ShiftOutOfRange: return NullaryError::Evaluation_ShiftOutOfRange;
   }
-  std::unreachable();
+  PEPP_UNREACHABLE();
 }
 
 std::expected<Value, NullaryError> make(std::expected<u64, bits::IntegerError> result, Type type) {
@@ -211,7 +212,7 @@ std::expected<pepp::tc::expr::Value, pepp::tc::expr::NullaryError> pepp::tc::exp
   case UnaryOp::BitNot: return make(~v.bits, types.result);
   case UnaryOp::LogicalNot: return make(operand.bits == 0, types.result);
   }
-  return std::unexpected(NullaryError::Evaluation_UnknownOperator);
+  PEPP_UNREACHABLE();
 }
 
 std::expected<pepp::tc::expr::Value, pepp::tc::expr::NullaryError>
@@ -247,7 +248,7 @@ pepp::tc::expr::apply(BinaryOp op, Value lhs, Value rhs, Type default_type) {
   case LogicalAnd: return make(lhs.bits != 0 && rhs.bits != 0, types.result);
   case LogicalOr: return make(lhs.bits != 0 || rhs.bits != 0, types.result);
   }
-  return std::unexpected(NullaryError::Evaluation_UnknownOperator);
+  PEPP_UNREACHABLE();
 }
 
 std::expected<pepp::tc::expr::Value, pepp::tc::expr::EvaluationError>
@@ -342,7 +343,7 @@ pepp::tc::expr::Tree pepp::tc::expr::reassociate_constants(const Tree &tree, Typ
     // If not, then just emit the sub-tree to the output
     if (group == groups.end() || values[id]) return ret.add(map_operands(tree[id], copy));
 
-    // Recurse through our children to extract all of the sub-expressions which share our operator (or it's inverse)
+    // Recurse through our children to extract all of the sub-expressions which share our operator (or its inverse)
     auto terms = flatten(tree, id, *group);
     // Don't attempt to re-associate if the operands are of different sizes, since that could change the final result.
     const auto same_width = [&](const ChainOperand &term) { return types[term.id].bits == types[id].bits; };
@@ -377,7 +378,7 @@ pepp::tc::expr::Tree pepp::tc::expr::fold_constants(const Tree &tree, Type defau
   const auto rebuild = [&](const auto &self, NodeId id) -> NodeId {
     const auto &node = tree[id];
     if (!values[id]) return ret.add(map_operands(node, [&](NodeId operand) { return self(self, operand); }));
-    // Do not rewrite a single literals, or already-evlauted constants.
+    // Keep literals and already-folded constants as written.
     if (std::holds_alternative<Integer>(node) || std::holds_alternative<Character>(node) ||
         std::holds_alternative<FoldedConstant>(node))
       return ret.add(node);

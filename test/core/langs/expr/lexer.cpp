@@ -40,11 +40,7 @@ TEST_CASE("Expression lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]
     // Disabled
     CHECK(reprs("a.b .") ==
           std::vector<std::string>{"Identifier(a)", "Invalid(.)", "Identifier(b)", "Invalid(.)", "Eof()"});
-    // Only leading, so a lone . is the location counter and .Lx a GNU local label.
-    CHECK(reprs("a.b . .Lx %hi", {.identifiers = Identifiers::LeadingDot, .percent_identifiers = true}) ==
-          std::vector<std::string>{"Identifier(a)", "Identifier(.b)", "Punctuator(.)", "Identifier(.Lx)",
-                                   "Identifier(%hi)", "Eof()"});
-    // main.0 is a static local in GCC's output.
+    // A lone . is the location counter, .L1 a GNU local label and main.0 a static local in GCC's output.
     CHECK(reprs("main.0 .L1 . a.b+1 x$ $x é2", {.identifiers = Identifiers::Gas}) ==
           std::vector<std::string>{"Identifier(main.0)", "Identifier(.L1)", "Punctuator(.)", "Identifier(a.b)",
                                    "Punctuator(+)", "IntegerConstant(1)", "Identifier(x$)", "Identifier($x)",

@@ -24,9 +24,8 @@
 #include "core/langs/expr/ir.hpp"
 #include "core/langs/expr/value.hpp"
 
-// Utilities for evaluating expressions shared between multiple interpeters (e.g., the assembler's and the debugger's).
-// Values remain untyped (bits) until an operation requires a signedness (division, negation, shifts). If one operange
-// has a signedness and the other is bits, the bits takes the signedness of its partner. Otherwise, the default
+// Values remain untyped (bits) until an operation requires a signedness (division, negation, shifts). If one operand
+// has a signedness and the other is bits, the bits operand takes the signedness of its partner. Otherwise, the default
 // signedness is used. C's integer promotion and arithmetic rules apply when operands have different widths or
 // signedness. All arithmetic occurs mod(2^size).
 namespace pepp::tc::expr {
@@ -38,10 +37,8 @@ Value literal(const Character &character, Type default_type);
 Type result_type(UnaryOp op, Type operand, Type default_type);
 Type result_type(BinaryOp op, Type lhs, Type rhs, Type default_type);
 
-// Compute the type-correct result for a single node's operation. Errors are returned on:
-// - division by zero
-// - signed division overflow (INT_MIN / -1)
-// - shift amounts >= default_type.bits or <= 0.
+// Compute the result of one operation. Returns an error for division by zero, signed division overflow (INT_MIN / -1),
+// or a shift amount, read as unsigned, of at least the width of the promoted left operand.
 std::expected<Value, NullaryError> apply(UnaryOp op, Value operand, Type default_type);
 std::expected<Value, NullaryError> apply(BinaryOp op, Value lhs, Value rhs, Type default_type);
 

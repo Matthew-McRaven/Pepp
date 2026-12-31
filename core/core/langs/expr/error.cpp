@@ -23,7 +23,7 @@ std::string pepp::tc::expr::to_string(NullaryError err) {
   case NullaryError::Syntax_ExpectedOpenParen: return "expected '('";
   case NullaryError::Syntax_ExpectedCloseParen: return "expected ')'";
   case NullaryError::Syntax_InvalidCharacter: return "invalid character constant";
-  case NullaryError::Syntax_MemberAccess: return "member access is not implemented";
+  case NullaryError::Syntax_InvalidInteger: return "integer constant is malformed or wider than 64 bits";
   case NullaryError::Syntax_BufferedToken: return "unexpected token before an expression";
   case NullaryError::LocationCounter_Unavailable: return "the location counter is not available";
   case NullaryError::LocationCounter_NoValue: return "the location counter has no value";
@@ -31,7 +31,6 @@ std::string pepp::tc::expr::to_string(NullaryError err) {
   case NullaryError::Evaluation_DivisionByZero: return "division by zero";
   case NullaryError::Evaluation_SignedDivisionOverflow: return "signed division overflow";
   case NullaryError::Evaluation_ShiftOutOfRange: return "shift amount out of range";
-  case NullaryError::Evaluation_UnknownOperator: return "unknown operator";
   }
   PEPP_UNREACHABLE();
 }

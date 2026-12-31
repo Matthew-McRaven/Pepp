@@ -29,7 +29,7 @@ TEST_CASE("Expression parser IR", "[scope:core][scope:core.langs][kind:unit][arc
     return std::get<Parsed>(std::move(result)).tree;
   };
 
-  SECTION("Operators round-trip through their text") {
+  SECTION("Operator lookup and predicates") {
     CHECK_FALSE(binary_op("!"));
     using enum BinaryOp;
     CHECK(is_equality_op(NotEqual));
@@ -58,13 +58,11 @@ TEST_CASE("Expression parser IR", "[scope:core][scope:core.langs][kind:unit][arc
     Tree here;
     here.add(LocationCounter{"<.0>"});
     CHECK(!is_constant_expression(here));
-    CHECK(uses_location_counter(here));
-    CHECK(!uses_location_counter(tree("1 + (2 * sym)")));
   }
   SECTION("Stripping parentheses") {
     const auto stripped = strip_parens(tree("((a + b)) * -(c)"));
     CHECK(to_postfix(stripped) == "a b + c u- *");
-    // Fprmatting ass infix re-insert parens needs to eliminate ambiguity.
+    // to_infix() restores only the parentheses required by precedence.
     CHECK(to_infix(stripped) == "(a + b) * -c");
   }
   SECTION("Pattern matching") {

@@ -19,6 +19,7 @@
 #include <limits>
 #include <stdexcept>
 #include "core/langs/expr/traversal.hpp"
+#include "core/macros.hpp"
 #include "fmt/format.h"
 
 pepp::tc::expr::NodeId pepp::tc::expr::Tree::add(Node node) {
@@ -50,7 +51,7 @@ std::string_view pepp::tc::expr::to_string(UnaryOp op) {
   case UnaryOp::BitNot: return "~";
   case UnaryOp::LogicalNot: return "!";
   }
-  return "?";
+  PEPP_UNREACHABLE();
 }
 
 std::string_view pepp::tc::expr::to_string(BinaryOp op) {
@@ -74,7 +75,7 @@ std::string_view pepp::tc::expr::to_string(BinaryOp op) {
   case BinaryOp::LogicalAnd: return "&&";
   case BinaryOp::LogicalOr: return "||";
   }
-  return "?";
+  PEPP_UNREACHABLE();
 }
 std::optional<pepp::tc::expr::BinaryOp> pepp::tc::expr::binary_op(std::string_view text) {
   using enum BinaryOp;
@@ -120,7 +121,7 @@ int pepp::tc::expr::precedence(BinaryOp op) {
   case BinaryOp::Divide: [[fallthrough]];
   case BinaryOp::Modulo: return 10;
   }
-  return 0;
+  PEPP_UNREACHABLE();
 }
 
 bool pepp::tc::expr::is_equality_op(BinaryOp op) noexcept { return op == BinaryOp::Equal || op == BinaryOp::NotEqual; }
@@ -265,8 +266,4 @@ bool pepp::tc::expr::is_constant_expression(const Tree &tree) {
     return std::visit(f, tree[id]);
   };
   return tree.empty() || constant(constant, tree.root());
-}
-
-bool pepp::tc::expr::uses_location_counter(const Tree &tree) {
-  return std::ranges::contains(tree.kinds(), Kind::LocationCounter);
 }

@@ -47,7 +47,7 @@ std::size_t identifier_length(std::string_view text, Identifiers identifiers) no
   const std::size_t percent = text.starts_with('%') ? 1 : 0;
   const auto name = text.substr(percent);
   std::size_t len = 0;
-  if ((identifiers == Identifiers::LeadingDot || identifiers == Identifiers::Gas) && name.starts_with('.')) {
+  if (identifiers == Identifiers::Gas && name.starts_with('.')) {
     // A . not followed by a name is the location counter, which a % cannot precede.
     if (name_start_length(name.substr(1), identifiers) == 0) return percent ? 0 : 1;
     len = 1;
@@ -182,7 +182,7 @@ Token Lexer::lex_token() {
     ret = make_token(TokenCategory::Invalid, start, _cursor.select());
   } else if (bits::is_ascii_digit(rest[0])) {
     _cursor.advance(number_length(rest, _options.integers));
-    ret = integer(start);
+    ret = lex_integer(start);
   } else if (_options.character_constants && (len = lex::char_constant_length(rest))) {
     _cursor.advance(len);
     // Omit open and close quotes.
@@ -191,8 +191,8 @@ Token Lexer::lex_token() {
              (len = identifier_length(rest, _options.identifiers))) {
     _cursor.advance(len);
     // ld also has numbers that start with a letter or $, such as ax and $1F.
-    if (_options.integers == Integers::Ld) ret = integer(start);
-    if (ret.category != TokenCategory::IntegerConstant) ret = name(start);
+    if (_options.integers == Integers::Ld) ret = lex_integer(start);
+    if (ret.category != TokenCategory::IntegerConstant) ret = lex_identifier(start);
   } else if (const auto punct = lex::match_punct(rest, puncts)) {
     _cursor.advance(to_string(*punct).size());
     ret = make_punct(*punct, start);
@@ -204,7 +204,7 @@ Token Lexer::lex_token() {
   return ret;
 }
 
-Token Lexer::integer(support::Location start) const noexcept {
+Token Lexer::lex_integer(support::Location start) const noexcept {
   const auto text = _cursor.select();
   const auto parsed = parse_integer(text, _options.integers);
   if (!parsed) return make_token(lex::TokenCategory::Invalid, start, text);
@@ -214,7 +214,7 @@ Token Lexer::integer(support::Location start) const noexcept {
   return tok;
 }
 
-Token Lexer::name(support::Location start) const noexcept {
+Token Lexer::lex_identifier(support::Location start) const noexcept {
   const auto text = _cursor.select();
   // The lexer only produces . where it is the location counter.
   if (text == ".") return make_punct(Punct::Dot, start);

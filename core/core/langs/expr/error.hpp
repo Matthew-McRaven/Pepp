@@ -29,7 +29,7 @@ enum class NullaryError : u8 {
   Syntax_ExpectedOpenParen,
   Syntax_ExpectedCloseParen,
   Syntax_InvalidCharacter,
-  Syntax_MemberAccess,
+  Syntax_InvalidInteger,
   Syntax_BufferedToken,
   LocationCounter_Unavailable,
   LocationCounter_NoValue,
@@ -37,7 +37,6 @@ enum class NullaryError : u8 {
   Evaluation_DivisionByZero,
   Evaluation_SignedDivisionOverflow,
   Evaluation_ShiftOutOfRange,
-  Evaluation_UnknownOperator,
 };
 // The argument is the name of a symbol, function or constant.
 enum class UnaryError : u8 {
@@ -70,7 +69,7 @@ struct EvaluationError {
   std::string message() const { return to_string(code, argument); }
 };
 
-// A problem found while parsing an expression and the location in the lexer's buffer where it occured.
+// A problem found while parsing an expression and the location in the lexer's buffer where it occurred.
 struct Error {
   Error(support::LocationInterval location, NullaryError err);
   Error(support::LocationInterval location, UnaryError err, std::string_view arg);

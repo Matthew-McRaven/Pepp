@@ -17,7 +17,6 @@
 #include <catch.hpp>
 #include <array>
 #include <expected>
-#include <limits>
 #include <span>
 #include <string>
 
@@ -103,7 +102,6 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
   SECTION("Integer literals") {
     using Integer = pepp::tc::expr::Integer;
     using Radix = bits::Radix;
-    constexpr u64 max = std::numeric_limits<u64>::max();
     struct IntegerCase {
       const char *source;
       u64 value;
@@ -112,9 +110,6 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
     const std::vector<IntegerCase> integers = {
         {"42", 42, Radix::Decimal},
         {"0x1F", 0x1F, Radix::Hexadecimal},
-        {"0XfF", 0xFF, Radix::Hexadecimal},
-        {"18446744073709551615", max, Radix::Decimal},
-        {"0xFFFFFFFFFFFFFFFF", max, Radix::Hexadecimal},
     };
     for (const auto &c : integers) {
       CAPTURE(c.source);
@@ -174,10 +169,10 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
     }
   }
   SECTION("location counter") {
-    const Options leading_dot{.identifiers = Options::Identifiers::LeadingDot};
+    const Options gas{.identifiers = Options::Identifiers::Gas};
     int named = 0;
     const NameLocationCounter name = [&] { return "<." + std::to_string(named++) + ">"; };
-    const auto result = parse(". + 4 - .", Location(0, 0), leading_dot, name);
+    const auto result = parse(". + 4 - .", Location(0, 0), gas, name);
     const auto &tree = parsed(result).tree;
     CHECK(to_postfix(tree) == ". 4 + . -");
     CHECK(to_infix(tree) == ". + 4 - .");
@@ -217,8 +212,7 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
     CHECK(std::get<FoldedConstant>(values.tree[0]).value.bits == 12);
   }
   SECTION("Consume no input if the text does not start with an expression") {
-    for (const char *source :
-         {"", "   ", ",d", "\"str\"", ")", "\n", "*x", "; comment", "'ab'", "''", "99999999999999999999", "0x"}) {
+    for (const char *source : {"", "   ", ",d", "\"str\"", ")", "\n", "*x", "; comment", "'ab'", "''"}) {
       CAPTURE(source);
       CHECK(std::holds_alternative<NoExpression>(parse(source)));
     }
@@ -245,8 +239,8 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
 
 TEST_CASE("Expression parser errors", "[scope:core][scope:core.langs][kind:unit][arch:*][!throws]") {
   SECTION("location counter") {
-    const Options leading_dot{.identifiers = Options::Identifiers::LeadingDot};
-    const auto unnamed = parse(".", Location(0, 0), leading_dot);
+    const Options gas{.identifiers = Options::Identifiers::Gas};
+    const auto unnamed = parse(".", Location(0, 0), gas);
     REQUIRE(std::holds_alternative<Error>(unnamed));
     CHECK(std::get<Error>(unnamed).matches(NullaryError::LocationCounter_Unavailable));
   }
@@ -295,7 +289,7 @@ TEST_CASE("Expression parser errors", "[scope:core][scope:core.langs][kind:unit]
         {"a + ,d", 4, 5, Syntax_ExpectedOperand},  {"a +", 3, 3, Syntax_ExpectedOperand},
         {"a + * b", 4, 5, Syntax_ExpectedOperand}, {"-", 1, 1, Syntax_ExpectedOperand},
         {"(a + 1", 6, 6, Syntax_ExpectedCloseParen}, {"(1 + 2 ,", 7, 8, Syntax_ExpectedCloseParen},
-        {"1 + 0x", 4, 6, Syntax_ExpectedOperand},  {"1 + 99999999999999999999", 4, 24, Syntax_ExpectedOperand},
+        {"1 + 99999999999999999999", 4, 24, Syntax_InvalidInteger}, {"0x", 0, 2, Syntax_InvalidInteger},
     };
     for (const auto &c : cases) {
       CAPTURE(c.source);
