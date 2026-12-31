@@ -24,8 +24,8 @@
 #include <variant>
 #include "core/compile/backend/symbols.hpp"
 #include "core/compile/backend/unsupported.hpp"
-#include "core/compile/ir_machine/attr_argument.hpp"
 #include "core/compile/ir_machine/line_directive.hpp"
+#include "core/compile/ir_machine/operand.hpp"
 #include "core/compile/ir_tac/constant.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
@@ -45,7 +45,7 @@ void append_zeros(asmb::StreamerBase &streamer, const DataLayout &layout, u64 co
   const u64 limit = bits::mask(layout.ptr_t.size);
   if (count > limit) unsupported(fmt::format("a run of more than 0x{:X} zero bytes", limit));
   else if (count != 0)
-    streamer.allocate_line<BlockDirective>(Argument{asmb::Immediate{.value = count, .size = layout.ptr_t.size}});
+    streamer.allocate_line<BlockDirective>(asmb::Immediate{.value = count, .size = layout.ptr_t.size});
 }
 
 LiteralDirective::Which literal_directive(u32 size) {
@@ -108,7 +108,7 @@ void append_data(const tac::Module &module, asmb::StreamerBase &streamer) {
     previous_section = section.name;
     if (data.alignment > 1) {
       const asmb::Immediate alignment{.value = data.alignment, .size = layout.ptr_t.size};
-      streamer.allocate_line<AlignDirective>(AlignDirective::Which::ByteCount, Argument{alignment});
+      streamer.allocate_line<AlignDirective>(AlignDirective::Which::ByteCount, alignment);
     }
     append_label(streamer, layout, name, data.linkage);
     for (const tac::DataItem &item : data.items) append_item(module, item, streamer);

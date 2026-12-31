@@ -19,7 +19,6 @@
 #include <optional>
 #include <type_traits>
 #include "core/arch/pepx/isa/pep_instructions.hpp"
-#include "core/compile/ir_machine/attr_argument.hpp"
 #include "core/compile/ir_machine/line_base.hpp"
 #include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_machine/operand.hpp"
@@ -53,10 +52,10 @@ struct AnnotateDirective : public MachineIR {
   static constexpr int TYPE = static_cast<int>(IRType::AnnotateDirective);
   enum class Which { END, EXPORT, INPUT, OUTPUT, SCALL } which;
   // Arg is an identifier, except for END, which has none
-  AnnotateDirective(Which dir, Argument arg);
-  const AAttribute *attribute(int type) const override;
+  AnnotateDirective(Which dir, asmb::Operand arg);
+  const asmb::Operand *directive_argument() const override { return &argument; }
   int type() const override;
-  Argument argument;
+  asmb::Operand argument;
 };
 
 bool defines_symbol(const MachineIR &line);

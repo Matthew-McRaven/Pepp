@@ -17,7 +17,6 @@
 
 #include "core/langs/asmb/streamer.hpp"
 #include <stdexcept>
-#include "core/compile/ir_machine/attr_argument.hpp"
 #include "core/compile/ir_machine/attr_comment.hpp"
 #include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/ir_machine/line_comment.hpp"
@@ -42,7 +41,7 @@ SymbolLine *StreamerBase::append_label(core::symbol::Entry *symbol) {
 
 EquateDirective *StreamerBase::append_equate(core::symbol::Entry *symbol, Operand operand) {
   if (!symbol) throw std::logic_error("Streamer::append_equate: null symbol");
-  return allocate_line<EquateDirective>(SymbolDeclaration{symbol}, Argument{operand});
+  return allocate_line<EquateDirective>(SymbolDeclaration{symbol}, operand);
 }
 
 SectionDirective *StreamerBase::append_section(std::string_view name, SectionFlags flags) {
@@ -50,7 +49,7 @@ SectionDirective *StreamerBase::append_section(std::string_view name, SectionFla
 }
 
 LiteralDirective *StreamerBase::append_data(LiteralDirective::Which which, Operand operand) {
-  return allocate_line<LiteralDirective>(which, Argument{operand});
+  return allocate_line<LiteralDirective>(which, operand);
 }
 
 CommentLine *StreamerBase::append_comment(std::string_view text) {

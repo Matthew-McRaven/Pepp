@@ -97,7 +97,7 @@ void add_file_symbols(
     symbol.st_shndx = bits::to_underlying(SectionIndices::SHN_ABS);
     symbol.set_type(SymbolType::STT_FILE);
     symbol.set_bind(SymbolBinding::STB_LOCAL);
-    symbol.st_name = names.add(std::get<pepp::tc::asmb::String>(file->name.operand).bytes);
+    symbol.st_name = names.add(file->name.bytes);
     writer.add_symbol(std::move(symbol));
   }
 }

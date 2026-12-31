@@ -19,6 +19,7 @@
 #include <fmt/format.h>
 #include <iterator>
 #include <optional>
+#include <stdexcept>
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/symbol_table.hpp"
 #include "core/langs/expr/evaluator.hpp"
@@ -83,6 +84,12 @@ u64 pepp::tc::asmb::serialized_size(const Operand &operand) {
 const pepp::core::symbol::Entry *pepp::tc::asmb::lone_symbol(const Operand &operand) {
   const auto *reference = std::get_if<SymbolReference>(&operand);
   return reference && reference->target.addend == 0 ? reference->target.symbol : nullptr;
+}
+
+u64 pepp::tc::asmb::immediate_value(const Operand &operand) {
+  const auto *immediate = std::get_if<Immediate>(&operand);
+  if (!immediate) throw std::logic_error("immediate_value: the operand is not an immediate");
+  return immediate->value & bits::mask(immediate->size);
 }
 
 u64 pepp::tc::asmb::minimum_size(const Operand &operand, const core::symbol::SymbolTable &symtab) {

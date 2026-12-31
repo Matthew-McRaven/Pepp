@@ -412,7 +412,7 @@ TEST_CASE("Pepp ASM object code elf", "[scope:core][scope:core.langs][level:asmb
     // A compiler builds a reference with an addend without parsing one.
     const asmb::SymbolReference reference{.target = {.symbol = ctx.symbol_table()->reference("u"), .addend = 6},
                                           .size = 2};
-    code.push_back(ctx.make_line<LiteralDirective>(LiteralDirective::Which::Byte2, Argument{reference}));
+    code.push_back(ctx.make_line<LiteralDirective>(LiteralDirective::Which::Byte2, reference));
     auto a = assemble_lines(ctx, diag, std::move(code), {});
     auto elf = read_back(a.elf);
     const auto symbols = symbols_of(elf);
@@ -507,8 +507,7 @@ TEST_CASE("Pepp ASM local labels", "[scope:core][scope:core.langs][level:asmb3][
   // A label declared and referenced only on erased lines leaves no .symtab entry.
   code.push_back(declare(dropped));
   code.erase(code.end() - 2, code.end());
-  code.push_back(
-      ctx.make_line<EquateDirective>(SymbolDeclaration{equate}, Argument{asmb::Immediate{.value = 8, .size = 2}}));
+  code.push_back(ctx.make_line<EquateDirective>(SymbolDeclaration{equate}, asmb::Immediate{.value = 8, .size = 2}));
   std::string text;
   for (const auto &line : asmb_pep::format_source(pep::pep10::dialect(), code)) text += line + "\n";
 

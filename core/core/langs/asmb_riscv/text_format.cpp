@@ -147,7 +147,7 @@ void pepp::tc::asmb_riscv::SourceVisitor::visit(const IntegerInstruction *line) 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const AlignDirective *line) {
   // RISC-V spells the two alignment forms separately rather than inferring from the argument.
   const auto dot = line->which == AlignDirective::Which::Pow2 ? ".p2align" : ".balign";
-  text = format_as_columns(::symbol_of(line), dot, line->argument.string(), ::comment_of(line));
+  text = format_as_columns(::symbol_of(line), dot, to_string(line->argument), ::comment_of(line));
 }
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const LiteralDirective *line) {
@@ -160,15 +160,15 @@ void pepp::tc::asmb_riscv::SourceVisitor::visit(const LiteralDirective *line) {
   case Which::Byte4: dot = ".word"; break;
   case Which::Address2: throw std::logic_error("Invalid LiteralDirective kind");
   }
-  text = format_as_columns(::symbol_of(line), dot, line->argument.string(numeric_escapes), ::comment_of(line));
+  text = format_as_columns(::symbol_of(line), dot, to_string(line->argument, numeric_escapes), ::comment_of(line));
 }
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const BlockDirective *line) {
-  text = format_as_columns(::symbol_of(line), ".skip", line->argument.string(), ::comment_of(line));
+  text = format_as_columns(::symbol_of(line), ".skip", to_string(line->argument), ::comment_of(line));
 }
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const EquateDirective *line) {
-  text = format_as_columns(std::string{line->symbol.entry->name} + ":", ".equ", line->argument.string(),
+  text = format_as_columns(std::string{line->symbol.entry->name} + ":", ".equ", to_string(line->argument),
                            ::comment_of(line));
 }
 
@@ -181,7 +181,7 @@ void pepp::tc::asmb_riscv::SourceVisitor::visit(const SectionDirective *line) {
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const OrgDirective *line) {
   const auto dot = line->which == OrgDirective::Which::BURN ? ".burn" : ".org";
-  text = format_as_columns("", dot, line->argument.string(), ::comment_of(line));
+  text = format_as_columns("", dot, to_string(line->argument), ::comment_of(line));
 }
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const ConditionalDirective *line) {
@@ -193,7 +193,7 @@ void pepp::tc::asmb_riscv::SourceVisitor::visit(const ConditionalDirective *line
   case Which::ELSE: dot = ".else"; break;
   case Which::ENDIF: dot = ".endif"; break;
   }
-  const auto arg = line->argument.string();
+  const auto arg = to_string(line->argument);
   text = format_as_columns("", dot, arg, ::comment_of(line));
 }
 
@@ -228,7 +228,7 @@ void pepp::tc::asmb_riscv::SourceVisitor::visit(const SymbolDirective *line) {
   case Object: directive = ".type", type = ", @object"; break;
   case NoType: directive = ".type", type = ", @notype"; break;
   }
-  text = format_as_columns("", directive, line->argument.string() + type, ::comment_of(line));
+  text = format_as_columns("", directive, to_string(line->argument) + type, ::comment_of(line));
 }
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const OptionDirective *line) {

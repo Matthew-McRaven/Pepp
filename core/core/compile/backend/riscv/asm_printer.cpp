@@ -300,7 +300,7 @@ void append_jump_tables(asmb::StreamerBase &streamer, std::span<const JumpTable>
   if (tables.empty()) return;
   streamer.append_section(".rodata", {.r = true});
   const asmb::Immediate alignment{.value = word_bytes, .size = word_bytes};
-  streamer.allocate_line<AlignDirective>(AlignDirective::Which::ByteCount, Argument{alignment});
+  streamer.allocate_line<AlignDirective>(AlignDirective::Which::ByteCount, alignment);
   for (const auto &[label, targets] : tables) {
     streamer.append_label(label);
     for (core::symbol::Entry *target : targets)

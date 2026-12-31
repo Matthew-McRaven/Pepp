@@ -55,7 +55,7 @@ private:
     if (it != _files.end()) return number;
     _files.push_back(file);
     const String name{_ctx.arena().copy_text(_ctx.sources().name(file))};
-    lines.push_back(_ctx.make_line<FileDirective>(number, Argument{name}));
+    lines.push_back(_ctx.make_line<FileDirective>(number, name));
     return number;
   }
 

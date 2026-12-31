@@ -4,51 +4,52 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
-#include "core/compile/ir_machine/attr_argument.hpp"
 #include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/ir_machine/line_base.hpp"
+#include "core/compile/ir_machine/operand.hpp"
 #include "core/compile/ir_machine/section_flags.hpp"
 
 namespace pepp::tc {
 struct AlignDirective : public MachineIR {
   static constexpr int TYPE = static_cast<int>(MachineIR::Type::AlignDirective);
   enum class Which { ByteCount, Pow2 } which;
-  explicit AlignDirective(Which kind, Argument arg);
+  explicit AlignDirective(Which kind, asmb::Operand arg);
   // In bytes. Returns 1 for an argument of 0, as in GNU as.
   u64 alignment() const;
-  const AAttribute *attribute(int type) const override;
+  const asmb::Operand *directive_argument() const override { return &argument; }
   std::optional<u64> object_code_size(u64 base_address) const override;
   int type() const override;
-  Argument argument;
+  asmb::Operand argument;
 };
 
 struct LiteralDirective : public MachineIR { // ASCII, byte, word
   static constexpr int TYPE = static_cast<int>(MachineIR::Type::LiteralDirective);
   // Address2 is a 2-byte symbolic address (Pep/9 .ADDRSS).
   enum class Which { ASCII, Byte1, Byte2, Byte4, Address2 } which;
-  LiteralDirective(Which kind, Argument arg);
-  const AAttribute *attribute(int type) const override;
+  LiteralDirective(Which kind, asmb::Operand arg);
+  const asmb::Operand *directive_argument() const override { return &argument; }
   std::optional<u64> object_code_size(u64 base_address) const override;
   int type() const override;
-  Argument argument;
+  asmb::Operand argument;
 };
 
 struct BlockDirective : public MachineIR {
   static constexpr int TYPE = static_cast<int>(MachineIR::Type::BlockDirective);
-  explicit BlockDirective(Argument arg);
-  const AAttribute *attribute(int type) const override;
+  explicit BlockDirective(asmb::Operand arg);
+  const asmb::Operand *directive_argument() const override { return &argument; }
   std::optional<u64> object_code_size(u64 base_address) const override;
   int type() const override;
-  Argument argument;
+  asmb::Operand argument;
 };
 
 struct EquateDirective : public MachineIR {
   static constexpr int TYPE = static_cast<int>(MachineIR::Type::EquateDirective);
-  EquateDirective(SymbolDeclaration symbol, Argument arg);
+  EquateDirective(SymbolDeclaration symbol, asmb::Operand arg);
   const AAttribute *attribute(int type) const override;
+  const asmb::Operand *directive_argument() const override { return &argument; }
   int type() const override;
   SymbolDeclaration symbol;
-  Argument argument;
+  asmb::Operand argument;
 };
 
 struct SectionDirective : public MachineIR {
@@ -64,10 +65,10 @@ struct OrgDirective : public MachineIR {
   static constexpr int TYPE = static_cast<int>(MachineIR::Type::OrgDirective);
   enum class Which { BURN, ORG } which;
   // The argument must be a number.
-  OrgDirective(Which which, Argument arg);
-  const AAttribute *attribute(int type) const override;
+  OrgDirective(Which which, asmb::Operand arg);
+  const asmb::Operand *directive_argument() const override { return &argument; }
   int type() const override;
-  Argument argument;
+  asmb::Operand argument;
 };
 
 struct ConditionalDirective : public MachineIR {
@@ -76,23 +77,21 @@ struct ConditionalDirective : public MachineIR {
   // For ELSE and ENDIF.
   explicit ConditionalDirective(Which which);
   // For IF and ELSEIF.
-  ConditionalDirective(Which which, Argument arg);
-  const AAttribute *attribute(int type) const override;
+  ConditionalDirective(Which which, asmb::Operand arg);
+  const asmb::Operand *directive_argument() const override { return &argument; }
   int type() const override;
-  Argument argument;
+  asmb::Operand argument;
 };
 
 // A source file. Later .loc directives select it by number, and a file without one gets an STT_FILE symbol.
 struct FileDirective : public MachineIR {
   static constexpr int TYPE = static_cast<int>(MachineIR::Type::FileDirective);
-  // The name must be a string.
-  FileDirective(std::optional<u32> number, Argument name);
+  FileDirective(std::optional<u32> number, asmb::String name);
   // Returns the operands separated by spaces.
   std::string operands(bits::NumericEscapes numeric = bits::NumericEscapes::TwoHexDigits) const;
-  const AAttribute *attribute(int type) const override;
   int type() const override;
   std::optional<u32> number;
-  Argument name;
+  asmb::String name;
 };
 
 // The source location of the instructions up to the next .loc.
@@ -112,13 +111,13 @@ struct LocDirective : public MachineIR {
 // The size of a symbol (e.g., `.SIZE f, .-f`). Has no object_code_size(), so that a label targets the next line.
 struct SizeDirective : public MachineIR {
   static constexpr int TYPE = static_cast<int>(MachineIR::Type::SizeDirective);
-  SizeDirective(core::symbol::Entry *symbol, Argument size);
+  SizeDirective(core::symbol::Entry *symbol, asmb::Operand size);
   // Returns the operands separated by a comma.
   std::string operands() const;
-  const AAttribute *attribute(int type) const override;
+  const asmb::Operand *directive_argument() const override { return &size; }
   int type() const override;
   core::symbol::Entry *symbol;
-  Argument size;
+  asmb::Operand size;
 };
 static_assert(std::is_trivially_destructible_v<AlignDirective>);
 static_assert(std::is_trivially_destructible_v<LiteralDirective>);

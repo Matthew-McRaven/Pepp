@@ -172,8 +172,8 @@ pepp::tc::asmb_pep::split_to_sections(DiagnosticTable &diag, std::vector<Machine
       auto *as_annotate = static_cast<pepp::tc::asmb_pep::AnnotateDirective *>(line);
       if (as_annotate->which == AnnotateDirective::Which::END || as_annotate->which == AnnotateDirective::Which::EXPORT)
         break;
-      auto arg_str = as_annotate->argument.string();
-      const auto &symbol = *std::get<asmb::SymbolReference>(as_annotate->argument.operand).target.symbol;
+      auto arg_str = to_string(as_annotate->argument);
+      const auto &symbol = *std::get<asmb::SymbolReference>(as_annotate->argument).target.symbol;
       if (as_annotate->which == AnnotateDirective::Which::SCALL) ret.system_calls.emplace_back(arg_str);
       // A port's ELF note needs a symbol, and .symtab omits local labels.
       else if (!symbol.is_undefined() && asmb::is_local_label(symbol)) {
@@ -202,7 +202,7 @@ pepp::tc::asmb_pep::split_to_sections(DiagnosticTable &diag, std::vector<Machine
       }
       break;
     }
-    case LiteralDirective::TYPE: check_operand(*line, static_cast<LiteralDirective *>(line)->argument.operand); break;
+    case LiteralDirective::TYPE: check_operand(*line, static_cast<LiteralDirective *>(line)->argument); break;
     case InlineMacroDefinition::TYPE: [[fallthrough]];
     case MacroInstantiation::TYPE: throw std::logic_error("Cannot perform code generation on macros");
     case MachineFunction::TYPE: throw std::logic_error("Cannot perform code generation on function nodes");
@@ -321,7 +321,7 @@ void pepp::tc::asmb_pep::ObjectVisitor::visit(const AlignDirective *line) {
 
 void pepp::tc::asmb_pep::ObjectVisitor::visit(const LiteralDirective *line) {
   auto addr_info = ir_to_address.at(line);
-  const auto &operand = line->argument.operand;
+  const auto &operand = line->argument;
   // R_PEP10_ABS8 truncates an address to a byte, so every Pep argument may hold an address.
   const auto constraint = argument_constraint(*line);
   if ((!constraint || validate_argument(diag, *line, operand, symtab, *constraint, 16, true)) &&

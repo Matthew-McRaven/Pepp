@@ -141,7 +141,7 @@ assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor,
       switch (line->type()) {
       case (int)Type::OrgDirective: {
         if (!is_org(*line)) break;
-        const addr_t target = static_cast<addr_t>(static_cast<OrgDirective *>(line)->argument.immediate_value());
+        const addr_t target = static_cast<addr_t>(immediate_value(static_cast<OrgDirective *>(line)->argument));
         if (target < base_address) {
           const auto message =
               fmt::format("cannot move location counter backwards (from {:#x} to {:#x})", base_address, target);

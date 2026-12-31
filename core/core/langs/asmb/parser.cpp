@@ -273,22 +273,21 @@ pepp::tc::asmb::ParseError pepp::tc::asmb::Parser::error(const expr::Error &err)
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_ascii() {
-  const Argument arg{decode_string(parse_string_argument())};
-  return _ctx.make_line<LiteralDirective>(LiteralDirective::Which::ASCII, arg);
+  return _ctx.make_line<LiteralDirective>(LiteralDirective::Which::ASCII, decode_string(parse_string_argument()));
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_literal(LiteralDirective::Which width) {
-  return _ctx.make_line<LiteralDirective>(width, Argument{parse_literal_argument()});
+  return _ctx.make_line<LiteralDirective>(width, parse_literal_argument());
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_block() {
-  return _ctx.make_line<BlockDirective>(Argument{parse_numeric_argument()});
+  return _ctx.make_line<BlockDirective>(parse_numeric_argument());
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_org(core::symbol::Entry *symbol) {
   auto arg = parse_hex_argument();
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-  return _ctx.make_line<OrgDirective>(OrgDirective::Which::ORG, Argument{arg});
+  return _ctx.make_line<OrgDirective>(OrgDirective::Which::ORG, arg);
 }
 
 u32 pepp::tc::asmb::Parser::parse_integer_constant() {
@@ -309,7 +308,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_file(core::symbol::Entry *sym
     if (_ctx.files_by_number().try_emplace(*number, file).first->second != file)
       throw error(NullaryError::File_NumberReassigned);
   }
-  return _ctx.make_line<FileDirective>(number, Argument{name});
+  return _ctx.make_line<FileDirective>(number, name);
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_loc(core::symbol::Entry *symbol) {
@@ -332,7 +331,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_size(core::symbol::Entry *sym
   if (!match_punct(active_tokens(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
   const auto size = parse_literal_argument();
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-  return _ctx.make_line<SizeDirective>(entry_of(name), Argument{size});
+  return _ctx.make_line<SizeDirective>(entry_of(name), size);
 }
 
 u64 pepp::tc::asmb::Parser::constant_value(const Operand &arg, NullaryError not_constant) {
@@ -351,7 +350,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_if(core::symbol::Entry *symbo
   if (is_empty(arg)) throw error(NullaryError::Argument_Missing);
   else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   _conditionals.on_if(condition_holds(arg));
-  return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Which::IF, Argument{arg});
+  return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Which::IF, arg);
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_elseif(core::symbol::Entry *symbol) {
@@ -360,7 +359,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_elseif(core::symbol::Entry *s
   else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   if (const auto ok = _conditionals.on_elseif([&] { return condition_holds(arg); }); !ok)
     throw error(conditional_error(ok.error()));
-  return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Which::ELSEIF, Argument{arg});
+  return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Which::ELSEIF, arg);
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_else(core::symbol::Entry *symbol) {

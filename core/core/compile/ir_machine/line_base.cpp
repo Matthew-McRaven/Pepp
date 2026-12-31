@@ -9,4 +9,6 @@ const pepp::tc::AAttribute *pepp::tc::MachineIR::attribute(int type) const {
 
 std::optional<u64> pepp::tc::MachineIR::object_code_size(u64) const { return std::nullopt; }
 
+const pepp::tc::asmb::Operand *pepp::tc::MachineIR::directive_argument() const { return nullptr; }
+
 std::span<pepp::tc::MachineIR *const> pepp::tc::MachineIR::children() const { return {}; }

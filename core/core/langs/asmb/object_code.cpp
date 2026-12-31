@@ -99,7 +99,7 @@ std::expected<pepp::tc::expr::Value, std::string> size_of(const pepp::tc::SizeDi
                                                           const pepp::core::symbol::SymbolTable &symtab) {
   using E = pepp::tc::asmb::ObjectCodeError;
   const auto name = directive.symbol->name;
-  const auto &operand = directive.size.operand;
+  const auto &operand = directive.size;
   if (directive.symbol->is_undefined()) return std::unexpected(E::to_string(E::UnaryError::Size_UndefinedSymbol, name));
   else if (!pepp::tc::asmb::value_needs_relocation(operand, symtab))
     return typed_value(operand, symtab).transform_error([](const std::string &message) {

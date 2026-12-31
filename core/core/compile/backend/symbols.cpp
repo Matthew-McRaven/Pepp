@@ -19,9 +19,9 @@
 #include <fmt/format.h>
 #include <stdexcept>
 #include <string>
-#include "core/compile/ir_machine/attr_argument.hpp"
 #include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/ir_machine/line_directive.hpp"
+#include "core/compile/ir_machine/operand.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/symbol_table.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
@@ -62,7 +62,7 @@ void append_label(asmb::StreamerBase &streamer, const DataLayout &layout, std::s
   core::symbol::Entry *symbol = defined_symbol(streamer.context(), name);
   if (linkage != tac::Linkage::Internal) {
     symbol->binding = core::symbol::Binding::Global;
-    const Argument reference{asmb::SymbolReference{.target = {.symbol = symbol}, .size = layout.ptr_t.size}};
+    const asmb::SymbolReference reference{.target = {.symbol = symbol}, .size = layout.ptr_t.size};
     if (layout.arch == Architecture::RISCV)
       streamer.allocate_line<asmb_riscv::SymbolDirective>(asmb_riscv::SymbolDirective::Which::Global, reference);
     else streamer.allocate_line<asmb_pep::AnnotateDirective>(asmb_pep::AnnotateDirective::Which::EXPORT, reference);
@@ -81,14 +81,14 @@ void append_function_size(asmb::StreamerBase &streamer, const DataLayout &layout
   const asmb::Expression size{.tree = ctx.arena().make<expr::Tree>(std::move(tree)),
                               .default_type = {static_cast<u8>(layout.ptr_t.size * 8), expr::Signedness::Unsigned},
                               .size = layout.ptr_t.size};
-  auto *line = streamer.allocate_line<SizeDirective>(symbol, Argument{size});
+  auto *line = streamer.allocate_line<SizeDirective>(symbol, size);
   line->insert<LocationCounterDeclaration>(ctx.arena(), counter);
 }
 
 void append_object_size(asmb::StreamerBase &streamer, const DataLayout &layout, std::string_view name, u64 size) {
   core::symbol::Entry *symbol = defined_symbol(streamer.context(), name);
   if (asmb::is_local_label(*symbol)) return;
-  streamer.allocate_line<SizeDirective>(symbol, Argument{asmb::Immediate{.value = size, .size = layout.ptr_t.size}});
+  streamer.allocate_line<SizeDirective>(symbol, asmb::Immediate{.value = size, .size = layout.ptr_t.size});
 }
 
 } // namespace pepp::tc::backend

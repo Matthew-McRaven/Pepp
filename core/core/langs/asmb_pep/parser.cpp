@@ -166,7 +166,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(core::symbol::E
     const auto value = value_as<u64>(arg, *_symtab);
     if (!std::has_single_bit(value) || value > maximum_alignment)
       throw error(NullaryError::Argument_ExpectedPowerOfTwo);
-    return _ctx.make_line<AlignDirective>(AlignDirective::Which::ByteCount, Argument{arg});
+    return _ctx.make_line<AlignDirective>(AlignDirective::Which::ByteCount, arg);
   }
   case D::ASCII: return parse_ascii();
   case D::BLOCK: return parse_block();
@@ -179,33 +179,33 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(core::symbol::E
     const auto value = constant_value(arg, NullaryError::Argument_SymbolicEquate);
     if (minimum_size(arg, *_symtab) > 2) throw error(NullaryError::Argument_Exceeded2Bytes);
     symbol->value = pepp::core::symbol::Constant{value, 2};
-    return _ctx.make_line<EquateDirective>(SymbolDeclaration{symbol}, Argument{arg});
+    return _ctx.make_line<EquateDirective>(SymbolDeclaration{symbol}, arg);
   }
   case D::END: {
     if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-    return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::END, Argument{});
+    return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::END, asmb::Operand{});
   }
   case D::EXPORT: {
     auto arg = parse_identifier_argument();
     if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     entry_of(arg)->binding = pepp::core::symbol::Binding::Global;
-    return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::EXPORT, Argument{arg});
+    return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::EXPORT, arg);
   }
   case D::INPUT: {
     auto arg = parse_identifier_argument();
     if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-    return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::INPUT, Argument{arg});
+    return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::INPUT, arg);
   }
   case D::ORG: return parse_org(symbol);
   case D::OUTPUT: {
     auto arg = parse_identifier_argument();
     if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-    return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::OUTPUT, Argument{arg});
+    return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::OUTPUT, arg);
   }
   case D::SCALL: {
     auto arg = parse_identifier_argument();
     if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-    return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::SCALL, Argument{arg});
+    return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::SCALL, arg);
   }
   case D::SECTION: return parse_section(symbol);
   case D::FILE: return parse_file(symbol);
@@ -220,7 +220,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(core::symbol::E
   case D::ENDM: throw error(NullaryError::Macro_UnmatchedEndm);
   case D::ADDRSS: {
     auto ident = parse_identifier_argument();
-    return _ctx.make_line<LiteralDirective>(LiteralDirective::Which::Address2, Argument{ident});
+    return _ctx.make_line<LiteralDirective>(LiteralDirective::Which::Address2, ident);
   }
   case D::BURN: {
     auto arg = parse_hex_argument();
@@ -230,7 +230,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(core::symbol::E
     auto *burn = _symtab->define(".BURN");
     burn->value = pepp::core::symbol::Constant{value_as<u16>(arg, *_symtab), 2};
     burn->binding = pepp::core::symbol::Binding::Global;
-    return _ctx.make_line<OrgDirective>(OrgDirective::Which::BURN, Argument{arg});
+    return _ctx.make_line<OrgDirective>(OrgDirective::Which::BURN, arg);
   }
   }
   PEPP_UNREACHABLE();

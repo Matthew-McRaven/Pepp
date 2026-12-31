@@ -54,7 +54,7 @@ void define_macro(asmb::Context &ctx, MacroDefinition definition) {
 u16 value_of(const asmb::Context &ctx, const MachineIR *line) {
   const auto *literal = dynamic_cast<const LiteralDirective *>(line);
   REQUIRE(literal);
-  return value_as<u16>(literal->argument.operand, *ctx.symbol_table());
+  return value_as<u16>(literal->argument, *ctx.symbol_table());
 }
 } // namespace
 
@@ -81,7 +81,7 @@ TEST_CASE("Assembler directives",
   SECTION(".FILE and .LOC") {
     const auto *file = parse_line<FileDirective, Parser>(ctx, ".FILE 1 \"a\\\\b.c\"");
     CHECK(file->number == 1);
-    CHECK(file->name.string() == "\"a\\\\b.c\"");
+    CHECK(file->operands() == "1 \"a\\\\b.c\"");
     CHECK(!parse_line<FileDirective, Parser>(ctx, ".FILE \"a.c\"")->number);
     const auto *loc = parse_line<LocDirective, Parser>(ctx, ".LOC 1 22 5");
     CHECK(loc->operands() == "1 22 5");
@@ -101,7 +101,7 @@ TEST_CASE("Assembler directives",
   SECTION(".SIZE") {
     const auto *size = parse_line<SizeDirective, Parser>(ctx, ".SIZE f, .-f+1");
     CHECK(size->symbol->name == "f");
-    CHECK(size->size.string() == ". - f + 1");
+    CHECK(to_string(size->size) == ". - f + 1");
     CHECK(parse_errors<Parser>(ctx, ".SIZE 5, 1\n.SIZE f\n.SIZE f,\nf: .SIZE f, 1") ==
           std::vector<std::string>{"1: " + to_string(NullaryError::Argument_ExpectedIdentifier),
                                    "2: " + to_string(NullaryError::Token_MissingComma),

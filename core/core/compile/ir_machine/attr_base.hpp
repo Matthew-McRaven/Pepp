@@ -2,7 +2,7 @@
 
 namespace pepp::tc {
 struct AAttribute {
-  enum class Type { Comment, Argument, SymbolDeclaration, LocationCounterDeclaration, DebugScope };
+  enum class Type { Comment, SymbolDeclaration, LocationCounterDeclaration, DebugScope };
   virtual int type() const = 0;
 
 protected:

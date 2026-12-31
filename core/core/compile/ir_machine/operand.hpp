@@ -102,6 +102,8 @@ inline bool is_symbol(const Operand &operand) { return std::holds_alternative<Sy
 // Returns the operand's symbol if the operand is a symbol without an offset, otherwise null.
 const core::symbol::Entry *lone_symbol(const Operand &operand);
 
+// Returns the value of an immediate, masked to its size. Throws std::logic_error for any other operand.
+u64 immediate_value(const Operand &operand);
 // Returns the object-code size of the operand, in bytes.
 u64 serialized_size(const Operand &operand);
 // Returns the fewest bytes that hold the operand's value, or serialized_size() for a register, string or empty operand.

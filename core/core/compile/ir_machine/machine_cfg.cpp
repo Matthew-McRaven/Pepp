@@ -20,7 +20,6 @@
 #include <unordered_set>
 #include <utility>
 #include <variant>
-#include "core/compile/ir_machine/attr_argument.hpp"
 #include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_machine/line_function.hpp"
@@ -46,7 +45,7 @@ const core::symbol::Entry *literal_label(const MachineIR &line) {
   const auto &literal = static_cast<const LiteralDirective &>(line);
   if (literal.which != LiteralDirective::Which::Byte2 && literal.which != LiteralDirective::Which::Address2)
     return nullptr;
-  return lone_symbol(literal.argument.operand);
+  return lone_symbol(literal.argument);
 }
 
 struct LineBlocks {
@@ -161,8 +160,8 @@ std::unordered_set<std::string_view> mentioned_labels(std::span<MachineIR *const
   for (std::size_t i = 0; i < lines.size(); ++i)
     if (const auto &flow = flows[i]) {
       if (!flow->branch_target && !flow->jump_table) add_mentions(flow->operand, ret);
-    } else if (const auto *argument = lines[i]->typed_attribute<Argument>(); argument && !in_table[i])
-      add_mentions(argument->operand, ret);
+    } else if (const auto *argument = lines[i]->directive_argument(); argument && !in_table[i])
+      add_mentions(*argument, ret);
   // Code holding a table's address may jump to any of its labels.
   for (const TableEntry &entry : entries)
     if (ret.contains(entry.table->name)) ret.insert(entry.label->name);

@@ -194,13 +194,13 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_directive(core::symbol:
   using D = riscv::Directive;
   switch (*directive) {
   case D::P2ALIGN: {
-    const Argument exponent{parse_numeric_argument()};
-    if (exponent.immediate_value() > max_alignment_exponent) throw error(NullaryError::Alignment_TooLarge);
+    const auto exponent = parse_numeric_argument();
+    if (immediate_value(exponent) > max_alignment_exponent) throw error(NullaryError::Alignment_TooLarge);
     return _ctx.make_line<AlignDirective>(AlignDirective::Which::Pow2, exponent);
   }
   case D::BALIGN: {
-    const Argument alignment{parse_numeric_argument()};
-    const u64 bytes = alignment.immediate_value();
+    const auto alignment = parse_numeric_argument();
+    const u64 bytes = immediate_value(alignment);
     if (bytes != 0 && !std::has_single_bit(bytes)) throw error(NullaryError::Alignment_NotPowerOfTwo);
     return _ctx.make_line<AlignDirective>(AlignDirective::Which::ByteCount, alignment);
   }
@@ -225,14 +225,13 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_directive(core::symbol:
       entry->binding = pepp::core::symbol::Binding::Weak;
     }
 
-    return _ctx.make_line<SymbolDirective>(w, Argument{arg});
+    return _ctx.make_line<SymbolDirective>(w, arg);
   }
 
   case D::ASCII: return parse_ascii();
   case D::ASCIZ: {
     const auto text = std::string{parse_string_argument()} + '\0';
-    const Argument arg{decode_string(text)};
-    return _ctx.make_line<LiteralDirective>(LiteralDirective::Which::ASCII, arg);
+    return _ctx.make_line<LiteralDirective>(LiteralDirective::Which::ASCII, decode_string(text));
   }
   case D::BLOCK: return parse_block();
   case D::BYTE: return parse_literal(LiteralDirective::Which::Byte1);
@@ -355,7 +354,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_type(core::symbol::Entr
   const auto it = std::ranges::find(symbol_types, read_type_name(written), &TypeArgument::name);
   if (it == symbol_types.end()) throw error(UnaryError::Symbol_UnknownType, written);
   entry_of(name)->declared_type = it->type;
-  return _ctx.make_line<SymbolDirective>(it->which, Argument{name});
+  return _ctx.make_line<SymbolDirective>(it->which, name);
 }
 
 namespace {
@@ -458,7 +457,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_equate(core::symbol::En
   else value = Alias{target->symbol, target->addend};
   // A redefinition could close a loop of aliases, so leave it for split_to_sections() to reject.
   if (entry.is_singly_defined()) entry.value = value;
-  return _ctx.make_line<EquateDirective>(SymbolDeclaration{&entry}, Argument{arg});
+  return _ctx.make_line<EquateDirective>(SymbolDeclaration{&entry}, arg);
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_ident(core::symbol::Entry *symbol) {

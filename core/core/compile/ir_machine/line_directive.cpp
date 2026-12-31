@@ -4,15 +4,10 @@
 #include "core/compile/symbol/entry.hpp"
 #include "core/macros.hpp"
 
-pepp::tc::AlignDirective::AlignDirective(Which kind, Argument arg) : which(kind), argument(arg) {}
-
-const pepp::tc::AAttribute *pepp::tc::AlignDirective::attribute(int type) const {
-  if (type == Argument::TYPE) return &argument;
-  else return MachineIR::attribute(type);
-}
+pepp::tc::AlignDirective::AlignDirective(Which kind, asmb::Operand arg) : which(kind), argument(arg) {}
 
 u64 pepp::tc::AlignDirective::alignment() const {
-  const u64 value = argument.immediate_value();
+  const u64 value = immediate_value(argument);
   switch (which) {
   case Which::ByteCount: return std::max<u64>(value, 1);
   case Which::Pow2: return u64{1} << value;
@@ -27,16 +22,11 @@ std::optional<u64> pepp::tc::AlignDirective::object_code_size(u64 base_address) 
 
 int pepp::tc::AlignDirective::type() const { return TYPE; }
 
-const pepp::tc::AAttribute *pepp::tc::LiteralDirective::attribute(int type) const {
-  if (type == Argument::TYPE) return &argument;
-  else return MachineIR::attribute(type);
-}
-
-pepp::tc::LiteralDirective::LiteralDirective(Which kind, Argument arg) : which(kind), argument(arg) {}
+pepp::tc::LiteralDirective::LiteralDirective(Which kind, asmb::Operand arg) : which(kind), argument(arg) {}
 
 std::optional<u64> pepp::tc::LiteralDirective::object_code_size(u64) const {
   switch (which) {
-  case Which::ASCII: return serialized_size(argument.operand);
+  case Which::ASCII: return serialized_size(argument);
   case Which::Byte1: return 1;
   case Which::Byte2: [[fallthrough]];
   case Which::Address2: return 2;
@@ -48,22 +38,17 @@ std::optional<u64> pepp::tc::LiteralDirective::object_code_size(u64) const {
 
 int pepp::tc::LiteralDirective::type() const { return TYPE; }
 
-const pepp::tc::AAttribute *pepp::tc::BlockDirective::attribute(int type) const {
-  if (type == Argument::TYPE) return &argument;
-  else return MachineIR::attribute(type);
-}
+pepp::tc::BlockDirective::BlockDirective(asmb::Operand arg) : argument(arg) {}
 
-pepp::tc::BlockDirective::BlockDirective(Argument arg) : argument(arg) {}
-
-std::optional<u64> pepp::tc::BlockDirective::object_code_size(u64) const { return argument.immediate_value(); }
+std::optional<u64> pepp::tc::BlockDirective::object_code_size(u64) const { return immediate_value(argument); }
 
 int pepp::tc::BlockDirective::type() const { return TYPE; }
 
-pepp::tc::EquateDirective::EquateDirective(SymbolDeclaration symbol, Argument arg) : symbol(symbol), argument(arg) {}
+pepp::tc::EquateDirective::EquateDirective(SymbolDeclaration symbol, asmb::Operand arg)
+    : symbol(symbol), argument(arg) {}
 
 const pepp::tc::AAttribute *pepp::tc::EquateDirective::attribute(int type) const {
   if (type == SymbolDeclaration::TYPE) return &symbol;
-  else if (type == Argument::TYPE) return &argument;
   else return MachineIR::attribute(type);
 }
 
@@ -73,35 +58,20 @@ pepp::tc::SectionDirective::SectionDirective(std::string_view name, SectionFlags
 
 int pepp::tc::SectionDirective::type() const { return TYPE; }
 
-pepp::tc::OrgDirective::OrgDirective(Which which, Argument arg) : which(which), argument(arg) {}
-
-const pepp::tc::AAttribute *pepp::tc::OrgDirective::attribute(int type) const {
-  if (type == Argument::TYPE) return &argument;
-  else return MachineIR::attribute(type);
-}
+pepp::tc::OrgDirective::OrgDirective(Which which, asmb::Operand arg) : which(which), argument(arg) {}
 
 int pepp::tc::OrgDirective::type() const { return TYPE; }
 
 pepp::tc::ConditionalDirective::ConditionalDirective(Which which) : which(which) {}
 
-pepp::tc::ConditionalDirective::ConditionalDirective(Which which, Argument arg) : which(which), argument(arg) {}
+pepp::tc::ConditionalDirective::ConditionalDirective(Which which, asmb::Operand arg) : which(which), argument(arg) {}
 
 int pepp::tc::ConditionalDirective::type() const { return TYPE; }
 
-const pepp::tc::AAttribute *pepp::tc::ConditionalDirective::attribute(int type) const {
-  if (type == Argument::TYPE) return &argument;
-  else return MachineIR::attribute(type);
-}
-
-pepp::tc::FileDirective::FileDirective(std::optional<u32> number, Argument name) : number(number), name(name) {}
+pepp::tc::FileDirective::FileDirective(std::optional<u32> number, asmb::String name) : number(number), name(name) {}
 
 std::string pepp::tc::FileDirective::operands(bits::NumericEscapes numeric) const {
-  return number ? fmt::format("{} {}", *number, name.string(numeric)) : name.string(numeric);
-}
-
-const pepp::tc::AAttribute *pepp::tc::FileDirective::attribute(int type) const {
-  if (type == Argument::TYPE) return &name;
-  else return MachineIR::attribute(type);
+  return number ? fmt::format("{} {}", *number, to_string(name, numeric)) : to_string(name, numeric);
 }
 
 int pepp::tc::FileDirective::type() const { return TYPE; }
@@ -116,13 +86,8 @@ std::string pepp::tc::LocDirective::operands() const {
 
 int pepp::tc::LocDirective::type() const { return TYPE; }
 
-pepp::tc::SizeDirective::SizeDirective(core::symbol::Entry *symbol, Argument size) : symbol(symbol), size(size) {}
+pepp::tc::SizeDirective::SizeDirective(core::symbol::Entry *symbol, asmb::Operand size) : symbol(symbol), size(size) {}
 
-const pepp::tc::AAttribute *pepp::tc::SizeDirective::attribute(int type) const {
-  if (type == Argument::TYPE) return &size;
-  else return MachineIR::attribute(type);
-}
-
-std::string pepp::tc::SizeDirective::operands() const { return fmt::format("{}, {}", symbol->name, size.string()); }
+std::string pepp::tc::SizeDirective::operands() const { return fmt::format("{}, {}", symbol->name, to_string(size)); }
 
 int pepp::tc::SizeDirective::type() const { return TYPE; }

@@ -90,12 +90,12 @@ std::vector<pepp::tc::MachineIR *> pepp::tc::asmb_riscv::allocate_commons(Diagno
   for (const auto *line : prog) {
     if (const auto *directive = dynamic_cast<const SymbolDirective *>(line);
         directive && directive->which == SymbolDirective::Which::Local)
-      locals.insert(asmb::lone_symbol(directive->argument.operand));
+      locals.insert(asmb::lone_symbol(directive->argument));
     const auto *common = dynamic_cast<const CommonDirective *>(line);
     if (!common) continue;
     auto &symbol = *common->symbol;
     if (locals.contains(&symbol)) {
-      const Argument alignment{asmb::Immediate{common->alignment, 4}}, size{asmb::Immediate{common->size, 4}};
+      const asmb::Immediate alignment{common->alignment, 4}, size{common->size, 4};
       append(ctx.make_line<AlignDirective>(AlignDirective::Which::ByteCount, alignment), line->location);
       auto *block = ctx.make_line<BlockDirective>(size);
       block->insert<SymbolDeclaration>(ctx.arena(), &symbol);
@@ -590,7 +590,7 @@ void pepp::tc::asmb_riscv::ObjectVisitor::visit(const AlignDirective *line) {
 
 void pepp::tc::asmb_riscv::ObjectVisitor::visit(const LiteralDirective *line) {
   auto addr_info = ir_to_address.at(line);
-  const auto &value = line->argument.operand;
+  const auto &value = line->argument;
   const auto bytes = out_bytes.first(addr_info.size);
   // RV32 is little-endian.
   if (const auto constraint = argument_constraint(*line); !constraint)

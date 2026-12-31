@@ -123,7 +123,7 @@ void pepp::tc::asmb_pep::SourceVisitor::visit(const AlignDirective *line) {
   std::string symbol = "", comment = comment_of(line);
   if (auto maybe_symbol = line->typed_attribute<SymbolDeclaration>(); maybe_symbol)
     symbol = std::string{maybe_symbol->entry->name} + ":";
-  text = format_as_columns(symbol, ".ALIGN", line->argument.string(), comment);
+  text = format_as_columns(symbol, ".ALIGN", to_string(line->argument), comment);
 }
 
 void pepp::tc::asmb_pep::SourceVisitor::visit(const LiteralDirective *line) {
@@ -139,19 +139,19 @@ void pepp::tc::asmb_pep::SourceVisitor::visit(const LiteralDirective *line) {
   default: throw std::logic_error("Invalid LiteralDirective kind");
   }
 
-  text = format_as_columns(symbol, dot, line->argument.string(), comment);
+  text = format_as_columns(symbol, dot, to_string(line->argument), comment);
 }
 
 void pepp::tc::asmb_pep::SourceVisitor::visit(const BlockDirective *line) {
   std::string symbol = "", comment = comment_of(line);
   if (auto maybe_symbol = line->typed_attribute<SymbolDeclaration>(); maybe_symbol)
     symbol = std::string{maybe_symbol->entry->name} + ":";
-  text = format_as_columns(symbol, ".BLOCK", line->argument.string(), comment);
+  text = format_as_columns(symbol, ".BLOCK", to_string(line->argument), comment);
 }
 
 void pepp::tc::asmb_pep::SourceVisitor::visit(const EquateDirective *line) {
   std::string comment = comment_of(line);
-  text = format_as_columns(std::string{line->symbol.entry->name} + ":", ".EQUATE", line->argument.string(), comment);
+  text = format_as_columns(std::string{line->symbol.entry->name} + ":", ".EQUATE", to_string(line->argument), comment);
 }
 
 void pepp::tc::asmb_pep::SourceVisitor::visit(const SectionDirective *line) {
@@ -174,7 +174,7 @@ void pepp::tc::asmb_pep::SourceVisitor::visit(const AnnotateDirective *line) {
   case Which::SCALL: dot = ".SCALL"; break;
   }
 
-  text = format_as_columns("", dot, line->argument.string(), comment);
+  text = format_as_columns("", dot, to_string(line->argument), comment);
 }
 
 void pepp::tc::asmb_pep::SourceVisitor::visit(const OrgDirective *line) {
@@ -185,7 +185,7 @@ void pepp::tc::asmb_pep::SourceVisitor::visit(const OrgDirective *line) {
   case Which::ORG: dot = ".ORG"; break;
   }
 
-  text = format_as_columns("", dot, line->argument.string(), comment);
+  text = format_as_columns("", dot, to_string(line->argument), comment);
 }
 
 void pepp::tc::asmb_pep::SourceVisitor::visit(const InlineMacroDefinition *line) {
@@ -207,7 +207,7 @@ void pepp::tc::asmb_pep::SourceVisitor::visit(const ConditionalDirective *line) 
   case Which::ELSE: dot = ".ELSE"; break;
   case Which::ENDIF: dot = ".ENDIF"; break;
   }
-  text = format_as_columns("", dot, line->argument.string(), comment);
+  text = format_as_columns("", dot, to_string(line->argument), comment);
 }
 
 void pepp::tc::asmb_pep::SourceVisitor::visit(const FileDirective *line) {

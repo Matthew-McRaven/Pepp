@@ -55,7 +55,7 @@ TEST_CASE("MachineLiveness propagates live registers across branches to a fixed 
   };
   const auto word = [&](const Entry *entry) {
     const asmb::SymbolReference reference{.target = {.symbol = entry}, .size = 2};
-    ctx.append_line(ctx.make_line<LiteralDirective>(LiteralDirective::Which::Byte2, Argument{reference}));
+    ctx.append_line(ctx.make_line<LiteralDirective>(LiteralDirective::Which::Byte2, reference));
   };
   append(0, 0);
   label(loop);

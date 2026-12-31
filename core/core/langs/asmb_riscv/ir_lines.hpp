@@ -79,10 +79,10 @@ struct SymbolDirective : public MachineIR {
   // Function, Object and NoType are the arguments of .type.
   enum class Which { Global, Local, Weak, Hidden, Function, Object, NoType } which;
   // Arg must always be an identifier
-  SymbolDirective(Which which, Argument arg);
-  const AAttribute *attribute(int type) const override;
+  SymbolDirective(Which which, asmb::Operand arg);
+  const asmb::Operand *directive_argument() const override { return &argument; }
   int type() const override;
-  Argument argument;
+  asmb::Operand argument;
 };
 
 struct OptionDirective : public MachineIR {

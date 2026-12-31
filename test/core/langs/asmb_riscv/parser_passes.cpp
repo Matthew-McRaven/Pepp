@@ -251,9 +251,7 @@ TEST_CASE("RISCV ASM parser directives",
     const auto results =
         parse<Parser>(ctx, ".WORD 1 << 4\n.HALF 0xFF + 1\n.BYTE 'a' + 1\na: .EQUATE 2\nb: .EQUATE a * 3\n.WORD 'a'");
     REQUIRE(results.size() == 6);
-    const auto literal = [&](size_t index) {
-      return dynamic_cast<LiteralDirective *>(results[index])->argument.operand;
-    };
+    const auto literal = [&](size_t index) { return dynamic_cast<LiteralDirective *>(results[index])->argument; };
     CHECK(value_as<u32>(literal(0), *ctx.symbol_table()) == 16);
     CHECK(value_as<u16>(literal(1), *ctx.symbol_table()) == 0x100);
     CHECK(value_as<u8>(literal(2), *ctx.symbol_table()) == 'b');

@@ -27,12 +27,8 @@ std::optional<u64> pepp::tc::asmb_pep::InstructionLine::object_code_size(u64) co
 
 int pepp::tc::asmb_pep::InstructionLine::type() const { return TYPE; }
 
-pepp::tc::asmb_pep::AnnotateDirective::AnnotateDirective(Which which, Argument arg) : which(which), argument(arg) {}
-
-const pepp::tc::AAttribute *pepp::tc::asmb_pep::AnnotateDirective::attribute(int type) const {
-  if (type == Argument::TYPE) return &argument;
-  else return MachineIR::attribute(type);
-}
+pepp::tc::asmb_pep::AnnotateDirective::AnnotateDirective(Which which, asmb::Operand arg)
+    : which(which), argument(arg) {}
 
 int pepp::tc::asmb_pep::AnnotateDirective::type() const { return TYPE; }
 
