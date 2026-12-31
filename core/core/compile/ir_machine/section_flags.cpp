@@ -15,9 +15,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "ir_attributes.hpp"
+#include "core/compile/ir_machine/section_flags.hpp"
+#include "fmt/format.h"
 
-int pepp::tc::asmb_riscv::MnemonicAttribute::type() const { return TYPE; }
-
-pepp::tc::asmb_riscv::MnemonicAttribute::MnemonicAttribute(std::string_view name, riscv::MnemonicDescriptor mn)
-    : name(name), mn(mn) {}
+std::string pepp::tc::SectionFlags::to_string() const {
+  return fmt::format("{}{}{}{}", r ? "r" : "", w ? "w" : "", x ? "x" : "", z ? "z" : "");
+}

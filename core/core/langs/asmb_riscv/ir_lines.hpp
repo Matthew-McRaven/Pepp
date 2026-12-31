@@ -28,6 +28,7 @@
 namespace pepp::tc::asmb_riscv {
 enum class IRType : int {
   Instruction = static_cast<int>(MachineIR::Type::FirstUser),
+  Symbol,
   Option,
   Attribute,
   Ident,
@@ -49,11 +50,12 @@ struct IntegerInstruction : public MachineIR {
   IntegerInstruction(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd = 0, u8 rs1 = 0, u8 rs2 = 0,
                      asmb::Operand imm = {});
   explicit IntegerInstruction(const Instruction &instruction);
-  const AAttribute *attribute(int type) const override;
   int type() const override;
   std::optional<u64> object_code_size(u64 base_address) const override;
 
-  MnemonicAttribute mnemonic;
+  // The text must outlive the line.
+  std::string_view name;
+  riscv::MnemonicDescriptor mnemonic;
   u8 rd = 0, rs1 = 0, rs2 = 0;
   asmb::Operand imm;
   // assign_addresses sets far on a conditional branch whose target is undefined, in another section or out of range.
@@ -73,7 +75,7 @@ IntegerInstruction *make_instruction(asmb::Context &ctx, std::string_view name, 
                                      const ParsedOperands &operands);
 
 struct SymbolDirective : public MachineIR {
-  static constexpr int TYPE = static_cast<int>(MachineIR::Type::SymbolDirective);
+  static constexpr int TYPE = static_cast<int>(IRType::Symbol);
   // Function, Object and NoType are the arguments of .type.
   enum class Which { Global, Local, Weak, Hidden, Function, Object, NoType } which;
   // Arg must always be an identifier

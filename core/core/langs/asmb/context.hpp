@@ -25,8 +25,8 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
-#include "core/compile/ir_machine/attr_section.hpp"
 #include "core/compile/ir_machine/line_base.hpp"
+#include "core/compile/ir_machine/section_flags.hpp"
 #include "core/compile/macro/macro_table.hpp"
 #include "core/compile/source/line_directives.hpp"
 #include "core/compile/source/source_table.hpp"
@@ -52,8 +52,7 @@ struct SectionDescriptor {
   u16 section_index = section_base_index;
 };
 
-inline const SectionDescriptor default_descriptor = {.name = ".text",
-                                                     .flags = SectionFlags({.r = true, .w = true, .x = true})};
+inline const SectionDescriptor default_descriptor = {.name = ".text", .flags = {.r = true, .w = true, .x = true}};
 
 // Create one context per assembly.
 class Context {

@@ -2,12 +2,12 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include "core/compile/ir_machine/attr_argument.hpp"
-#include "core/compile/ir_machine/attr_identifier.hpp"
-#include "core/compile/ir_machine/attr_section.hpp"
 #include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/ir_machine/line_base.hpp"
+#include "core/compile/ir_machine/section_flags.hpp"
 
 namespace pepp::tc {
 struct AlignDirective : public MachineIR {
@@ -53,18 +53,18 @@ struct EquateDirective : public MachineIR {
 
 struct SectionDirective : public MachineIR {
   static constexpr int TYPE = static_cast<int>(MachineIR::Type::SectionDirective);
-  SectionDirective(Identifier name, SectionFlags flags);
-  const AAttribute *attribute(int type) const override;
+  // The name must outlive the line.
+  SectionDirective(std::string_view name, SectionFlags flags);
   int type() const override;
-  Identifier name;
+  std::string_view name;
   SectionFlags flags;
 };
 
 struct OrgDirective : public MachineIR {
   static constexpr int TYPE = static_cast<int>(MachineIR::Type::OrgDirective);
-  enum class Behavior { BURN, ORG } behavior = Behavior::ORG;
+  enum class Which { BURN, ORG } which;
   // The argument must be a number.
-  OrgDirective(Behavior behavior, Argument arg);
+  OrgDirective(Which which, Argument arg);
   const AAttribute *attribute(int type) const override;
   int type() const override;
   Argument argument;
@@ -72,11 +72,11 @@ struct OrgDirective : public MachineIR {
 
 struct ConditionalDirective : public MachineIR {
   static constexpr int TYPE = static_cast<int>(MachineIR::Type::ConditionalDirective);
-  enum class Behavior { IF, ELSEIF, ELSE, ENDIF } behavior = Behavior::IF;
+  enum class Which { IF, ELSEIF, ELSE, ENDIF } which;
   // For ELSE and ENDIF.
-  explicit ConditionalDirective(Behavior behavior);
+  explicit ConditionalDirective(Which which);
   // For IF and ELSEIF.
-  ConditionalDirective(Behavior behavior, Argument arg);
+  ConditionalDirective(Which which, Argument arg);
   const AAttribute *attribute(int type) const override;
   int type() const override;
   Argument argument;

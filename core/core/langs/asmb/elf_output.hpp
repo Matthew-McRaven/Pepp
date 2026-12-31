@@ -21,8 +21,8 @@
 #include <string>
 #include <vector>
 #include <zpp_bits.h>
-#include "core/compile/ir_machine/attr_section.hpp"
 #include "core/compile/ir_machine/line_base.hpp"
+#include "core/compile/ir_machine/section_flags.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/symbol_table.hpp"
 #include "core/formats/dwarf/line_table.hpp"

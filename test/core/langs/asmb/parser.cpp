@@ -72,10 +72,10 @@ TEST_CASE("Assembler directives",
   SECTION(".ORG") { CHECK(parse_line<OrgDirective, Parser>(ctx, ".ORG 0xfeed")); }
   SECTION(".SECTION") {
     const auto *text = parse_line<SectionDirective, Parser>(ctx, ".SECTION \".text\", \"rw\"");
-    CHECK(text->name.value == ".text");
+    CHECK(text->name == ".text");
     CHECK((text->flags.r && text->flags.w && !text->flags.x));
     const auto *dot = parse_line<SectionDirective, Parser>(ctx, ".SECTION \".\", \"x\"");
-    CHECK(dot->name.value == ".");
+    CHECK(dot->name == ".");
     CHECK((!dot->flags.r && !dot->flags.w && dot->flags.x));
   }
   SECTION(".FILE and .LOC") {

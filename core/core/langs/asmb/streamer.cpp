@@ -46,7 +46,7 @@ EquateDirective *StreamerBase::append_equate(core::symbol::Entry *symbol, Operan
 }
 
 SectionDirective *StreamerBase::append_section(std::string_view name, SectionFlags flags) {
-  return allocate_line<SectionDirective>(Identifier(_ctx.arena().copy_text(name)), flags);
+  return allocate_line<SectionDirective>(_ctx.arena().copy_text(name), flags);
 }
 
 LiteralDirective *StreamerBase::append_data(LiteralDirective::Which which, Operand operand) {

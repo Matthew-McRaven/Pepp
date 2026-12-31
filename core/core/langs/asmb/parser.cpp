@@ -288,7 +288,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_block() {
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_org(core::symbol::Entry *symbol) {
   auto arg = parse_hex_argument();
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-  return _ctx.make_line<OrgDirective>(OrgDirective::Behavior::ORG, Argument{arg});
+  return _ctx.make_line<OrgDirective>(OrgDirective::Which::ORG, Argument{arg});
 }
 
 u32 pepp::tc::asmb::Parser::parse_integer_constant() {
@@ -351,7 +351,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_if(core::symbol::Entry *symbo
   if (is_empty(arg)) throw error(NullaryError::Argument_Missing);
   else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   _conditionals.on_if(condition_holds(arg));
-  return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Behavior::IF, Argument{arg});
+  return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Which::IF, Argument{arg});
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_elseif(core::symbol::Entry *symbol) {
@@ -360,19 +360,19 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_elseif(core::symbol::Entry *s
   else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   if (const auto ok = _conditionals.on_elseif([&] { return condition_holds(arg); }); !ok)
     throw error(conditional_error(ok.error()));
-  return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Behavior::ELSEIF, Argument{arg});
+  return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Which::ELSEIF, Argument{arg});
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_else(core::symbol::Entry *symbol) {
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   else if (const auto ok = _conditionals.on_else(); !ok) throw error(conditional_error(ok.error()));
-  return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Behavior::ELSE);
+  return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Which::ELSE);
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_endif(core::symbol::Entry *symbol) {
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   else if (const auto ok = _conditionals.on_endif(); !ok) throw error(conditional_error(ok.error()));
-  return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Behavior::ENDIF);
+  return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Which::ENDIF);
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_macro_definition() {

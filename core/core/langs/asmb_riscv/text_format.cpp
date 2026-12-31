@@ -75,7 +75,7 @@ std::string_view reg(u8 n) { return riscv::xname(n); }
 std::string operands_of(const IntegerInstruction *line) {
   using D = riscv::Operand::Destination;
   using OT = riscv::Operand::Type;
-  const auto &desc = line->mnemonic.mn;
+  const auto &desc = line->mnemonic;
   const auto ops = desc.operands();
   std::string out;
   for (std::size_t i = 0; i < ops.size(); ++i) {
@@ -141,8 +141,7 @@ void pepp::tc::asmb_riscv::SourceVisitor::visit(const SymbolLine *line) {
 }
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const IntegerInstruction *line) {
-  text =
-      format_as_columns(::symbol_of(line), std::string{line->mnemonic.name}, ::operands_of(line), ::comment_of(line));
+  text = format_as_columns(::symbol_of(line), std::string{line->name}, ::operands_of(line), ::comment_of(line));
 }
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const AlignDirective *line) {
@@ -175,24 +174,24 @@ void pepp::tc::asmb_riscv::SourceVisitor::visit(const EquateDirective *line) {
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const SectionDirective *line) {
   const auto &flags = line->flags;
-  const auto args = fmt::format("\"{}\", \"{}{}{}\", {}", line->name.value, flags.alloc ? "a" : "", flags.w ? "w" : "",
+  const auto args = fmt::format("\"{}\", \"{}{}{}\", {}", line->name, flags.alloc ? "a" : "", flags.w ? "w" : "",
                                 flags.x ? "x" : "", flags.z ? "@nobits" : "@progbits");
   text = format_as_columns("", ".section", args, ::comment_of(line));
 }
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const OrgDirective *line) {
-  const auto dot = line->behavior == OrgDirective::Behavior::BURN ? ".burn" : ".org";
+  const auto dot = line->which == OrgDirective::Which::BURN ? ".burn" : ".org";
   text = format_as_columns("", dot, line->argument.string(), ::comment_of(line));
 }
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const ConditionalDirective *line) {
   std::string dot = "";
-  using Behavior = ConditionalDirective::Behavior;
-  switch (line->behavior) {
-  case Behavior::IF: dot = ".if"; break;
-  case Behavior::ELSEIF: dot = ".elseif"; break;
-  case Behavior::ELSE: dot = ".else"; break;
-  case Behavior::ENDIF: dot = ".endif"; break;
+  using Which = ConditionalDirective::Which;
+  switch (line->which) {
+  case Which::IF: dot = ".if"; break;
+  case Which::ELSEIF: dot = ".elseif"; break;
+  case Which::ELSE: dot = ".else"; break;
+  case Which::ENDIF: dot = ".endif"; break;
   }
   const auto arg = line->argument.string();
   text = format_as_columns("", dot, arg, ::comment_of(line));

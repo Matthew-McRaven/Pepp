@@ -156,7 +156,7 @@ void pepp::tc::asmb_pep::SourceVisitor::visit(const EquateDirective *line) {
 
 void pepp::tc::asmb_pep::SourceVisitor::visit(const SectionDirective *line) {
   std::array<std::string, 2> args;
-  args[0] = fmt::format("\"{}\"", line->name.value);
+  args[0] = fmt::format("\"{}\"", line->name);
   args[1] = fmt::format("\"{}\"", line->flags.to_string());
   std::string comment = comment_of(line);
   const auto joined_args = fmt::format("{}", fmt::join(args, ", "));
@@ -179,10 +179,10 @@ void pepp::tc::asmb_pep::SourceVisitor::visit(const AnnotateDirective *line) {
 
 void pepp::tc::asmb_pep::SourceVisitor::visit(const OrgDirective *line) {
   std::string dot = "", comment = comment_of(line);
-  using Behavior = OrgDirective::Behavior;
-  switch (line->behavior) {
-  case Behavior::BURN: dot = ".BURN"; break;
-  case Behavior::ORG: dot = ".ORG"; break;
+  using Which = OrgDirective::Which;
+  switch (line->which) {
+  case Which::BURN: dot = ".BURN"; break;
+  case Which::ORG: dot = ".ORG"; break;
   }
 
   text = format_as_columns("", dot, line->argument.string(), comment);
@@ -200,12 +200,12 @@ void pepp::tc::asmb_pep::SourceVisitor::visit(const InlineMacroDefinition *line)
 
 void pepp::tc::asmb_pep::SourceVisitor::visit(const ConditionalDirective *line) {
   std::string dot = "", comment = comment_of(line);
-  using Behavior = ConditionalDirective::Behavior;
-  switch (line->behavior) {
-  case Behavior::IF: dot = ".IF"; break;
-  case Behavior::ELSEIF: dot = ".ELSEIF"; break;
-  case Behavior::ELSE: dot = ".ELSE"; break;
-  case Behavior::ENDIF: dot = ".ENDIF"; break;
+  using Which = ConditionalDirective::Which;
+  switch (line->which) {
+  case Which::IF: dot = ".IF"; break;
+  case Which::ELSEIF: dot = ".ELSEIF"; break;
+  case Which::ELSE: dot = ".ELSE"; break;
+  case Which::ENDIF: dot = ".ENDIF"; break;
   }
   text = format_as_columns("", dot, line->argument.string(), comment);
 }

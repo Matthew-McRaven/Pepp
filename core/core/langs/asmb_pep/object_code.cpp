@@ -143,7 +143,7 @@ pepp::tc::asmb_pep::split_to_sections(DiagnosticTable &diag, std::vector<Machine
       // When the section already exists, ensure that the flags match before switching to that section,
       auto *as_section = static_cast<pepp::tc::SectionDirective *>(line);
       auto flags = as_section->flags;
-      auto name = std::string(as_section->name.value);
+      auto name = std::string(as_section->name);
       auto existing_sec =
           std::find_if(grouped_ir.begin(), grouped_ir.end(), [&name](auto &i) { return i.first.name == name; });
       if (existing_sec == grouped_ir.end()) {
@@ -189,7 +189,7 @@ pepp::tc::asmb_pep::split_to_sections(DiagnosticTable &diag, std::vector<Machine
     case OrgDirective::TYPE: {
       auto *as_org = static_cast<pepp::tc::OrgDirective *>(line);
       // A .ORG's padding is never listed.
-      if (as_org->behavior == OrgDirective::Behavior::ORG) asmb::suppress_object_code(*line);
+      if (as_org->which == OrgDirective::Which::ORG) asmb::suppress_object_code(*line);
       else if (burn_count++ > 0) {
         diag.add_message(line->location, "only one .BURN is allowed", Severity::Fatal);
       }

@@ -1,19 +1,8 @@
 #pragma once
 
 namespace pepp::tc {
-enum class Type {
-  Invalid = 0,
-  Identifier,
-  Comment,
-  Argument,
-  SymbolDeclaration,
-  LocationCounterDeclaration,
-  SectionFlags,
-  DebugScope,
-  FirstUser
-};
-
 struct AAttribute {
+  enum class Type { Comment, Argument, SymbolDeclaration, LocationCounterDeclaration, DebugScope };
   virtual int type() const = 0;
 
 protected:
@@ -23,7 +12,7 @@ protected:
 
 struct AAttributeListNode {
   AAttributeListNode *next = nullptr;
-  AAttribute *attr = nullptr;
+  const AAttribute *attr = nullptr;
 };
 
 } // namespace pepp::tc

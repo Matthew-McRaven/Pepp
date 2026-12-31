@@ -12,9 +12,8 @@ struct SymbolLine : public MachineIR {
   const AAttribute *attribute(int type) const override;
   int type() const override;
   SymbolDeclaration symbol;
-  // When non-nullptr, this line's symbol declaration should mirror the address+type+size of the pointed-to line. When
-  // nullptr, this line is after the last code-generating line in the section and needs special handling to determine
-  // its address+type+size. Assigned during assign_addresses.
+  // The labeled line, or null if no line with an address follows before the next .ORG or the end of the section.
+  // assign_addresses() sets it.
   const MachineIR *target = nullptr;
 };
 

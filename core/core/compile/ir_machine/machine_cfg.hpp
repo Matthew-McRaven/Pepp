@@ -71,7 +71,7 @@ struct MachineBlock {
 };
 
 // The control flow between the blocks of a function or program. Changing the lines invalidates the graph.
-// Assumes that control enters code only at a label or from the line above.
+// Assumes that control enters code only at a label or from the line above, and that a label ends a jump table.
 class MachineCFG {
 public:
   // The lines must be flattened and include every line that mentions a label declared in them.

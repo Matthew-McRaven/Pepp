@@ -40,14 +40,14 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
   SECTION("No input") { CHECK(parse_line<EmptyLine, Parser>(ctx, " ")); }
   SECTION("R Type: add x1, x2, x3") {
     const auto *as_r = parse_line<asmb_riscv::IntegerInstruction, Parser>(ctx, "add x1, x2, x3");
-    CHECK(as_r->mnemonic.mn == riscv::ADD);
+    CHECK(as_r->mnemonic == riscv::ADD);
     CHECK(as_r->rd == 1);
     CHECK(as_r->rs1 == 2);
     CHECK(as_r->rs2 == 3);
   }
   SECTION("I Type: lw x1, 0(x3)") {
     const auto *as_i = parse_line<asmb_riscv::IntegerInstruction, Parser>(ctx, "lw x1, 0(x3)");
-    CHECK(as_i->mnemonic.mn == riscv::LW);
+    CHECK(as_i->mnemonic == riscv::LW);
     CHECK(as_i->rd == 1);
     CHECK(as_i->rs1 == 3);
     CHECK(!is_empty(as_i->imm));
@@ -55,7 +55,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
   }
   SECTION("I Type: addi x1, x7, 0xfeed") {
     const auto *as_i = parse_line<asmb_riscv::IntegerInstruction, Parser>(ctx, "addi x1, x7, 0xfeed");
-    CHECK(as_i->mnemonic.mn == riscv::ADDI);
+    CHECK(as_i->mnemonic == riscv::ADDI);
     CHECK(as_i->rd == 1);
     CHECK(as_i->rs1 == 7);
     CHECK(!is_empty(as_i->imm));
@@ -63,7 +63,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
   }
   SECTION("S Type: sw x1, 0(x3)") {
     const auto *as_s = parse_line<asmb_riscv::IntegerInstruction, Parser>(ctx, "sw x1, 0xfeed(x3)");
-    CHECK(as_s->mnemonic.mn == riscv::SW);
+    CHECK(as_s->mnemonic == riscv::SW);
     CHECK(as_s->rs2 == 1);
     CHECK(as_s->rs1 == 3);
     CHECK(!is_empty(as_s->imm));
@@ -71,13 +71,13 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
   }
   SECTION("An omitted offset is 0: lw x1, (x3)") {
     const auto *as_i = parse_line<asmb_riscv::IntegerInstruction, Parser>(ctx, "lw x1, (x3)");
-    CHECK(as_i->mnemonic.mn == riscv::LW);
+    CHECK(as_i->mnemonic == riscv::LW);
     CHECK(as_i->rs1 == 3);
     CHECK(value_as<u32>(as_i->imm, *ctx.symbol_table()) == 0);
   }
   SECTION("B Type: BEQ x5, x7, 15") {
     const auto *as_b = parse_line<asmb_riscv::IntegerInstruction, Parser>(ctx, "BEQ x5, x7, 15");
-    CHECK(as_b->mnemonic.mn == riscv::BEQ);
+    CHECK(as_b->mnemonic == riscv::BEQ);
     CHECK(as_b->rs1 == 5);
     CHECK(as_b->rs2 == 7);
     CHECK(!is_empty(as_b->imm));
@@ -95,14 +95,14 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
   }
   SECTION("J Type: JaL x31, -72") {
     const auto *as_j = parse_line<asmb_riscv::IntegerInstruction, Parser>(ctx, "JaL x31, -72");
-    CHECK(as_j->mnemonic.mn == riscv::JAL);
+    CHECK(as_j->mnemonic == riscv::JAL);
     CHECK(as_j->rd == 31);
     CHECK(!is_empty(as_j->imm));
     CHECK(value_as<i32>(as_j->imm, *ctx.symbol_table()) == -72);
   }
   SECTION("U Type: auipc x31, 0xcafe") {
     const auto *as_u = parse_line<asmb_riscv::IntegerInstruction, Parser>(ctx, "auipc x31, 0xcafe");
-    CHECK(as_u->mnemonic.mn == riscv::AUIPC);
+    CHECK(as_u->mnemonic == riscv::AUIPC);
     CHECK(as_u->rd == 31);
     CHECK(!is_empty(as_u->imm));
     CHECK(value_as<u32>(as_u->imm, *ctx.symbol_table()) == 0xcafe);
@@ -196,7 +196,7 @@ TEST_CASE("RISCV ASM parser directives",
   SECTION("Directives that select a section") {
     {
       const auto *r0 = parse_line<SectionDirective, Parser>(ctx, ".TEXT");
-      CHECK(r0->name.value == ".text");
+      CHECK(r0->name == ".text");
       CHECK(r0->flags.r == true);
       CHECK(r0->flags.w == false);
       CHECK(r0->flags.x == true);
@@ -204,7 +204,7 @@ TEST_CASE("RISCV ASM parser directives",
     }
     {
       const auto *r0 = parse_line<SectionDirective, Parser>(ctx, ".BSS");
-      CHECK(r0->name.value == ".bss");
+      CHECK(r0->name == ".bss");
       CHECK(r0->flags.r == true);
       CHECK(r0->flags.w == true);
       CHECK(r0->flags.x == false);
@@ -212,7 +212,7 @@ TEST_CASE("RISCV ASM parser directives",
     }
     {
       const auto *r0 = parse_line<SectionDirective, Parser>(ctx, ".data");
-      CHECK(r0->name.value == ".data");
+      CHECK(r0->name == ".data");
       CHECK(r0->flags.r == true);
       CHECK(r0->flags.w == true);
       CHECK(r0->flags.x == false);
@@ -220,7 +220,7 @@ TEST_CASE("RISCV ASM parser directives",
     }
     {
       const auto *r0 = parse_line<SectionDirective, Parser>(ctx, ".rodata");
-      CHECK(r0->name.value == ".rodata");
+      CHECK(r0->name == ".rodata");
       CHECK(r0->flags.r == true);
       CHECK(r0->flags.w == false);
       CHECK(r0->flags.x == false);
@@ -240,7 +240,7 @@ TEST_CASE("RISCV ASM parser directives",
     CHECK(flags_of(".section .text.hot") == "arx");
     CHECK(flags_of(".section .comment") == "");
     CHECK(flags_of(".section .note.GNU-stack,\"\",@progbits") == "");
-    CHECK(parse_line<SectionDirective, Parser>(ctx, ".section foo-bar.x")->name.value == "foo-bar.x");
+    CHECK(parse_line<SectionDirective, Parser>(ctx, ".section foo-bar.x")->name == "foo-bar.x");
     // A name alone selects the section with its first flags.
     const auto lines = parse<Parser>(ctx, ".section .mine, \"aw\"\n.section .mine");
     CHECK(dynamic_cast<SectionDirective *>(lines[1])->flags == dynamic_cast<SectionDirective *>(lines[0])->flags);
@@ -406,9 +406,9 @@ TEST_CASE("RISCV ASM pseudo-instructions",
     const auto srai = dynamic_cast<asmb_riscv::IntegerInstruction *>(macro->lines[1]);
     REQUIRE(slli);
     REQUIRE(srai);
-    CHECK(slli->mnemonic.mn == riscv::SLLI);
+    CHECK(slli->mnemonic == riscv::SLLI);
     CHECK((slli->rd == 1 && slli->rs1 == 2 && value_as<u32>(slli->imm, *ctx.symbol_table()) == 24));
-    CHECK(srai->mnemonic.mn == riscv::SRAI);
+    CHECK(srai->mnemonic == riscv::SRAI);
     CHECK((srai->rd == 1 && srai->rs1 == 1 && value_as<u32>(srai->imm, *ctx.symbol_table()) == 24));
   }
   SECTION("Global loads/stores") {
@@ -462,22 +462,22 @@ TEST_CASE("RISCV ASM pseudo-instructions",
       CAPTURE(source);
       const auto lines = expand(source);
       REQUIRE(lines.size() == 1);
-      CHECK(lines[0]->mnemonic.mn == riscv::ADDI);
+      CHECK(lines[0]->mnemonic == riscv::ADDI);
       CHECK(
           (lines[0]->rd == 5 && lines[0]->rs1 == 0 && value_as<i32>(lines[0]->imm, *local_ctx.symbol_table()) == imm));
     }
     // imm fits in only hi-20
     const auto upper = expand("li x5, 0x10000");
     REQUIRE(upper.size() == 1);
-    CHECK(upper[0]->mnemonic.mn == riscv::LUI);
+    CHECK(upper[0]->mnemonic == riscv::LUI);
     CHECK((upper[0]->rd == 5 && value_as<u32>(upper[0]->imm, *local_ctx.symbol_table()) == 0x10));
 
     // Otherwise a lui+addi pair
     const auto pair = expand("k: .equ 0x7FF\nli x5, k + 1");
     REQUIRE(pair.size() == 2);
-    CHECK(pair[0]->mnemonic.mn == riscv::LUI);
+    CHECK(pair[0]->mnemonic == riscv::LUI);
     CHECK((pair[0]->rd == 5 && value_as<u32>(pair[0]->imm, *local_ctx.symbol_table()) == 1));
-    CHECK(pair[1]->mnemonic.mn == riscv::ADDI);
+    CHECK(pair[1]->mnemonic == riscv::ADDI);
     CHECK((pair[1]->rd == 5 && pair[1]->rs1 == 5 && value_as<i32>(pair[1]->imm, *local_ctx.symbol_table()) == -2048));
   }
   SECTION("Flattened expansions have updated source intervals") {
@@ -502,7 +502,7 @@ TEST_CASE("RISCV ASM pseudo-instructions",
       REQUIRE(auipc);
       REQUIRE(addi);
       CHECK((auipc->rd == rd && to_string(auipc->imm) == "%pcrel_hi(msg)"));
-      CHECK(addi->mnemonic.mn == riscv::ADDI);
+      CHECK(addi->mnemonic == riscv::ADDI);
       CHECK((addi->rd == rd && addi->rs1 == rd &&
              to_string(addi->imm) == "%pcrel_lo(.Lpcrel_hi" + std::to_string(index) + ")"));
     }

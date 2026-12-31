@@ -272,8 +272,8 @@ std::string_view unquoted(std::string_view text) {
 }
 
 // Returns nullopt for an unknown letter. Also accepts r and z, which GNU as lacks.
-std::optional<pepp::tc::SectionFlags::Flags> read_section_flags(std::string_view letters) {
-  pepp::tc::SectionFlags::Flags ret{.alloc = false};
+std::optional<pepp::tc::SectionFlags> read_section_flags(std::string_view letters) {
+  pepp::tc::SectionFlags ret{.alloc = false};
   for (const char letter : letters) {
     switch (letter) {
     case 'a': [[fallthrough]];
@@ -306,9 +306,9 @@ std::optional<bool> read_nobits(std::string_view type) {
 
 pepp::tc::SectionDirective *pepp::tc::asmb_riscv::Parser::select_section(std::string_view name) {
   // As in GNU as, a section with an ordinary name has no flags by default.
-  const auto flags = special_section_flags(name).value_or(SectionFlags({.alloc = false}));
+  const auto flags = special_section_flags(name).value_or(SectionFlags{.alloc = false});
   const auto section = _section_flags.try_emplace(std::string(name), flags).first;
-  return _ctx.make_line<SectionDirective>(Identifier(_ctx.arena().copy_text(name)), section->second);
+  return _ctx.make_line<SectionDirective>(_ctx.arena().copy_text(name), section->second);
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_section(core::symbol::Entry *symbol) {
@@ -327,7 +327,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_section(core::symbol::E
     flags->z = *nobits;
   } else if (const auto special = special_section_flags(name); special) flags->z |= special->z;
   _section_flags.try_emplace(std::string(name), *flags);
-  return _ctx.make_line<SectionDirective>(Identifier(_ctx.arena().copy_text(name)), *flags);
+  return _ctx.make_line<SectionDirective>(_ctx.arena().copy_text(name), *flags);
 }
 
 namespace {

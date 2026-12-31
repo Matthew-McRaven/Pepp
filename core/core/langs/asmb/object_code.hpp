@@ -49,8 +49,7 @@ struct SectionOffsets {
 } // namespace detail
 
 inline bool is_org(const MachineIR &line) {
-  return line.type() == OrgDirective::TYPE &&
-         static_cast<const OrgDirective &>(line).behavior == OrgDirective::Behavior::ORG;
+  return line.type() == OrgDirective::TYPE && static_cast<const OrgDirective &>(line).which == OrgDirective::Which::ORG;
 }
 
 // For all symbol-only lines, find the next line which generates object code and assign it to the SymbolLine's target
@@ -90,7 +89,7 @@ inline void suppress_zeroed_object_code(std::vector<std::pair<SectionDescriptor,
 inline void suppress_object_code_before_burn(std::vector<MachineIR *> &prog) {
   const auto is_burn = [](const auto &line) {
     return line->type() == OrgDirective::TYPE &&
-           static_cast<const OrgDirective &>(*line).behavior == OrgDirective::Behavior::BURN;
+           static_cast<const OrgDirective &>(*line).which == OrgDirective::Which::BURN;
   };
   const auto burn = std::ranges::find_if(prog, is_burn);
   if (burn == prog.end()) return;

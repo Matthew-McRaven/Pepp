@@ -1,11 +1,13 @@
 #pragma once
 
-#include "core/compile/ir_machine/attr_identifier.hpp"
+#include <string_view>
+#include "core/compile/ir_machine/attr_base.hpp"
 
 namespace pepp::tc {
-struct Comment : public Identifier {
+struct Comment : public AAttribute {
   static constexpr int TYPE = static_cast<int>(Type::Comment);
   int type() const override;
   Comment(std::string_view v);
+  std::string_view value;
 };
 } // namespace pepp::tc

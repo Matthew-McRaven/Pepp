@@ -85,7 +85,7 @@ TEST_CASE("RISCV ASM object code", "[scope:core][scope:core.langs][level:asmb3][
     CHECK(addresses.container.size() == 1);
     auto instr = dynamic_cast<asmb_riscv::IntegerInstruction *>(sections[0].second[0]);
     CHECK(instr != nullptr);
-    CHECK(instr->mnemonic.mn == riscv::ADD);
+    CHECK(instr->mnemonic == riscv::ADD);
     CHECK(addresses.count(instr) == 1);
     CHECK(addresses.at(&*instr).address == 0);
     CHECK(addresses.at(&*instr).size == 4);

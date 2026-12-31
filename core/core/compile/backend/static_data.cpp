@@ -35,10 +35,10 @@ namespace {
 // Returns .rodata for a constant, .bss if every item is a run of zeros, and otherwise .data.
 asmb::SectionDescriptor section_for(const tac::DataDefinition &data) {
   const auto is_zeros = [](const tac::DataItem &item) { return std::holds_alternative<tac::DataZeros>(item); };
-  if (data.constant) return {.name = ".rodata", .flags = SectionFlags({.r = true})};
+  if (data.constant) return {.name = ".rodata", .flags = {.r = true}};
   else if (std::ranges::all_of(data.items, is_zeros))
-    return {.name = ".bss", .flags = SectionFlags({.r = true, .w = true, .z = true})};
-  return {.name = ".data", .flags = SectionFlags({.r = true, .w = true})};
+    return {.name = ".bss", .flags = {.r = true, .w = true, .z = true}};
+  return {.name = ".data", .flags = {.r = true, .w = true}};
 }
 
 void append_zeros(asmb::StreamerBase &streamer, const DataLayout &layout, u64 count) {

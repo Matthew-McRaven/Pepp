@@ -69,17 +69,11 @@ const pepp::tc::AAttribute *pepp::tc::EquateDirective::attribute(int type) const
 
 int pepp::tc::EquateDirective::type() const { return TYPE; }
 
-pepp::tc::SectionDirective::SectionDirective(Identifier name, SectionFlags flags) : name(name), flags(flags) {}
-
-const pepp::tc::AAttribute *pepp::tc::SectionDirective::attribute(int type) const {
-  if (type == Identifier::TYPE) return &name;
-  else if (type == SectionFlags::TYPE) return &flags;
-  else return MachineIR::attribute(type);
-}
+pepp::tc::SectionDirective::SectionDirective(std::string_view name, SectionFlags flags) : name(name), flags(flags) {}
 
 int pepp::tc::SectionDirective::type() const { return TYPE; }
 
-pepp::tc::OrgDirective::OrgDirective(Behavior behavior, Argument arg) : behavior(behavior), argument(arg) {}
+pepp::tc::OrgDirective::OrgDirective(Which which, Argument arg) : which(which), argument(arg) {}
 
 const pepp::tc::AAttribute *pepp::tc::OrgDirective::attribute(int type) const {
   if (type == Argument::TYPE) return &argument;
@@ -88,10 +82,9 @@ const pepp::tc::AAttribute *pepp::tc::OrgDirective::attribute(int type) const {
 
 int pepp::tc::OrgDirective::type() const { return TYPE; }
 
-pepp::tc::ConditionalDirective::ConditionalDirective(Behavior behavior) : behavior(behavior) {}
+pepp::tc::ConditionalDirective::ConditionalDirective(Which which) : which(which) {}
 
-pepp::tc::ConditionalDirective::ConditionalDirective(Behavior behavior, Argument arg)
-    : behavior(behavior), argument(arg) {}
+pepp::tc::ConditionalDirective::ConditionalDirective(Which which, Argument arg) : which(which), argument(arg) {}
 
 int pepp::tc::ConditionalDirective::type() const { return TYPE; }
 

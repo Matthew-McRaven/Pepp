@@ -46,7 +46,7 @@
 namespace {
 struct SpecialSection {
   std::string_view name;
-  pepp::tc::SectionFlags::Flags flags;
+  pepp::tc::SectionFlags flags;
 };
 // See "Special Sections" in the System V gABI.
 constexpr auto special_sections = std::to_array<SpecialSection>({
@@ -112,7 +112,7 @@ std::vector<pepp::tc::MachineIR *> pepp::tc::asmb_riscv::allocate_commons(Diagno
   }
   std::vector<MachineIR *> ret(prog.begin(), prog.end());
   if (allocated.empty()) return ret;
-  ret.push_back(ctx.make_line<SectionDirective>(Identifier(".bss"), *special_section_flags(".bss")));
+  ret.push_back(ctx.make_line<SectionDirective>(".bss", *special_section_flags(".bss")));
   ret.insert(ret.end(), allocated.begin(), allocated.end());
   return ret;
 }
@@ -174,7 +174,7 @@ pepp::tc::asmb_riscv::split_to_sections(DiagnosticTable &diag, std::span<Machine
       // When the section already exists, ensure that the flags match before switching to that section,
       auto *as_section = static_cast<pepp::tc::SectionDirective *>(line);
       auto flags = as_section->flags;
-      auto name = std::string(as_section->name.value);
+      auto name = std::string(as_section->name);
       auto existing_sec =
           std::find_if(grouped_ir.begin(), grouped_ir.end(), [&name](auto &i) { return i.first.name == name; });
       if (existing_sec == grouped_ir.end()) {
@@ -232,7 +232,7 @@ std::optional<pepp::tc::asmb::SymbolOffset> branch_target(const pepp::tc::Machin
                                                           const pepp::core::symbol::SymbolTable &symtab) {
   if (line.type() != IntegerInstruction::TYPE) return std::nullopt;
   const auto &branch = static_cast<const IntegerInstruction &>(line);
-  if (branch.mnemonic.mn.type() != riscv::MnemonicDescriptor::Type::B) return std::nullopt;
+  if (branch.mnemonic.type() != riscv::MnemonicDescriptor::Type::B) return std::nullopt;
   const auto target = pepp::tc::asmb::symbol_offset(branch.imm, symtab);
   return target && target->symbol->is_constant() ? std::nullopt : target;
 }
@@ -262,7 +262,7 @@ bool mark_out_of_range_branches(
       auto &branch = static_cast<IntegerInstruction &>(*line);
       const i64 symbol = numeric_value(*target->symbol);
       const i64 offset = symbol + target->addend - addresses.at(line).address;
-      if (branch.far || branch.mnemonic.mn.imm_fits(static_cast<i32>(offset))) continue;
+      if (branch.far || branch.mnemonic.imm_fits(static_cast<i32>(offset))) continue;
       branch.far = marked = true;
     }
   return marked;
@@ -430,7 +430,7 @@ std::optional<IRFormat> format_of(const pepp::tc::MachineIR &line) {
   using Type = riscv::MnemonicDescriptor::Type;
   using Which = pepp::tc::LiteralDirective::Which;
   if (const auto *instruction = dynamic_cast<const IntegerInstruction *>(&line)) {
-    switch (instruction->mnemonic.mn.type()) {
+    switch (instruction->mnemonic.type()) {
     case Type::B: return IRFormat::B;
     case Type::J: return IRFormat::J;
     case Type::U: return IRFormat::U;
@@ -530,7 +530,7 @@ std::optional<u32> pepp::tc::asmb_riscv::ObjectVisitor::fixup_value(const Machin
 std::optional<pepp::tc::asmb::SymbolOffset> pepp::tc::asmb_riscv::ObjectVisitor::pcrel_hi_value(u32 address) const {
   if (const auto found = lines_by_address.find(address); found == lines_by_address.end()) return std::nullopt;
   else if (const auto *instr = dynamic_cast<const IntegerInstruction *>(found->second);
-           !instr || instr->mnemonic.mn.type() != riscv::MnemonicDescriptor::Type::U)
+           !instr || instr->mnemonic.type() != riscv::MnemonicDescriptor::Type::U)
     return std::nullopt;
   else if (const auto operand = simplify_operand(instr->imm, symtab); !operand) return std::nullopt;
   else if (const auto *rule = find_fixup_rule<FixupRule>(fixup_rules, IRFormat::U, *operand); !rule)
@@ -547,7 +547,7 @@ void pepp::tc::asmb_riscv::ObjectVisitor::emit_line(const IntegerInstruction *li
   if (const auto constraint = argument_constraint(*line); !is_empty(line->imm) && constraint)
     imm = operand_field(*line, line->imm, *constraint, ir_to_address.at(line).address).value_or(0);
   riscv::Values vals{.rs1 = line->rs1, .rs2 = line->rs2, .rd = line->rd, .imm = imm};
-  auto encoded = line->mnemonic.mn.encode(vals).bits();
+  auto encoded = line->mnemonic.encode(vals).bits();
   bits::span<const u8> span{(const u8 *)&encoded, 4};
   bits::memcpy_endian(out_bytes.first(4), bits::Order::LittleEndian, span, bits::hostOrder());
   out_bytes = out_bytes.subspan(4);
@@ -561,7 +561,7 @@ void pepp::tc::asmb_riscv::ObjectVisitor::emit_far_branch(const IntegerInstructi
   using enum RV;
   const u32 address = ir_to_address.at(line).address;
   // Flipping funct3's low bit inverts every branch condition (e.g., beq to bne).
-  const u32 skip = line->mnemonic.mn.encode(riscv::Values{.rs1 = line->rs1, .rs2 = line->rs2, .imm = 8}).bits();
+  const u32 skip = line->mnemonic.encode(riscv::Values{.rs1 = line->rs1, .rs2 = line->rs2, .imm = 8}).bits();
   const u32 inverted_branch = skip ^ (1u << 12);
   // assign_addresses only marks a branch to a symbol, so the jal always has a relocation.
   const auto target = symbol_offset(line->imm, symtab);
@@ -683,7 +683,7 @@ std::optional<pepp::tc::asmb::ArgumentConstraint> pepp::tc::asmb_riscv::argument
     case Which::Byte4: return asmb::ArgumentConstraint{32, Bits};
     }
   } else if (const auto *instruction = dynamic_cast<const IntegerInstruction *>(&line)) {
-    const auto &desc = instruction->mnemonic.mn;
+    const auto &desc = instruction->mnemonic;
     // Fence orderings are decoded by the parser rather than written as a value.
     if (desc.width_imm() == 0 || desc.sources(Destination::PRED) || desc.sources(Destination::SUCC))
       return std::nullopt;

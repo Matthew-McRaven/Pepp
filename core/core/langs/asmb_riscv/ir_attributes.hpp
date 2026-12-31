@@ -16,24 +16,9 @@
  */
 
 #pragma once
-#include <memory>
-#include <string>
-#include "core/arch/riscv/asmb/rv_mnemonics.hpp"
-#include "core/compile/ir_machine/attr_base.hpp"
+#include "core/integers.h"
 
 namespace pepp::tc::asmb_riscv {
-enum class IRAttr {
-  Mnemonic = static_cast<int>(Type::FirstUser),
-};
-
-struct MnemonicAttribute : public AAttribute {
-  static constexpr int TYPE = static_cast<int>(IRAttr::Mnemonic);
-  int type() const override;
-  MnemonicAttribute(std::string_view name, riscv::MnemonicDescriptor mn);
-  std::string_view name;
-  riscv::MnemonicDescriptor mn;
-};
-
 // Intentionally NOT an AAttribute, because I do not want it stored in my primary IR.
 // I want it stored in a side table
 struct Address {

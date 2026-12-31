@@ -33,7 +33,7 @@ TEST_CASE("RISCV ASM lines from a streamer", "[scope:core][scope:core.langs][kin
   const auto modified = [&](std::string_view modifier, const auto &symbol, i64 offset) {
     return asmb_riscv::modified_symbol(*context, modifier, *symbol, offset);
   };
-  streamer.append_section(".text", SectionFlags({.r = true, .x = true}));
+  streamer.append_section(".text", {.r = true, .x = true});
   streamer.append_instruction({.op = AUIPC, .rd = 1, .imm = modified("%call_plt", f, 0)});
   streamer.append_instruction({.op = JALR, .rd = 1, .rs1 = 1, .imm = asmb::Immediate{.value = 0, .size = 4}});
   streamer.append_instruction({.op = LUI, .rd = 31, .imm = modified("%hi", x, -4)});

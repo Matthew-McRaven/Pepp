@@ -298,7 +298,7 @@ std::vector<JumpTable> append_function(const Function &fn, const Module &module,
 
 void append_jump_tables(asmb::StreamerBase &streamer, std::span<const JumpTable> tables) {
   if (tables.empty()) return;
-  streamer.append_section(".rodata", SectionFlags({.r = true}));
+  streamer.append_section(".rodata", {.r = true});
   const asmb::Immediate alignment{.value = word_bytes, .size = word_bytes};
   streamer.allocate_line<AlignDirective>(AlignDirective::Which::ByteCount, Argument{alignment});
   for (const auto &[label, targets] : tables) {
@@ -307,7 +307,7 @@ void append_jump_tables(asmb::StreamerBase &streamer, std::span<const JumpTable>
       streamer.append_data(LiteralDirective::Which::Byte4,
                            asmb::SymbolReference{.target = {.symbol = target}, .size = word_bytes});
   }
-  streamer.append_section(".text", SectionFlags({.r = true, .x = true}));
+  streamer.append_section(".text", {.r = true, .x = true});
 }
 
 } // namespace pepp::tc::backend::riscv

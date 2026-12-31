@@ -230,7 +230,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(core::symbol::E
     auto *burn = _symtab->define(".BURN");
     burn->value = pepp::core::symbol::Constant{value_as<u16>(arg, *_symtab), 2};
     burn->binding = pepp::core::symbol::Binding::Global;
-    return _ctx.make_line<OrgDirective>(OrgDirective::Behavior::BURN, Argument{arg});
+    return _ctx.make_line<OrgDirective>(OrgDirective::Which::BURN, Argument{arg});
   }
   }
   PEPP_UNREACHABLE();
@@ -255,7 +255,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_section(core::symbol::Ent
   else {
     const auto flags = bits::to_lower(maybeFlags->text);
     bool r = flags.contains('r'), w = flags.contains('w'), x = flags.contains('x'), z = flags.contains('z');
-    return _ctx.make_line<SectionDirective>(Identifier(_ctx.arena().copy_text(maybeSecName->text)),
-                                            SectionFlags({.r = r, .w = w, .x = x, .z = z}));
+    return _ctx.make_line<SectionDirective>(_ctx.arena().copy_text(maybeSecName->text),
+                                            SectionFlags{.r = r, .w = w, .x = x, .z = z});
   }
 }
