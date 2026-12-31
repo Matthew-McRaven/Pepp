@@ -26,10 +26,10 @@ TEST_CASE("C line directives retain the presumed file when the name is omitted",
   LineTable table;
   const SourceFileID physical_file{1};
   const SourceFileID presumed_file{2};
-  table.add(physical_file, 10, 20, presumed_file);
-  table.add(physical_file, 5, 10, {});
-  table.add(physical_file, 10, 30, {});
-  table.add(physical_file, 15, 40, {});
+  table.add(physical_file, 10, {presumed_file, 30});
+  table.add(physical_file, 5, {{}, 15});
+  table.add(physical_file, 10, {{}, 40});
+  table.add(physical_file, 15, {{}, 55});
 
   const auto before_rename = table.presumed_location(physical_file, 5);
   CHECK(before_rename.file == physical_file);
@@ -37,7 +37,7 @@ TEST_CASE("C line directives retain the presumed file when the name is omitted",
   const auto replacement = table.presumed_location(physical_file, 10);
   CHECK(replacement.file == presumed_file);
   CHECK(replacement.line == 40);
-  const auto later = table.presumed_location(physical_file, 15);
+  const auto later = table.presumed_location(physical_file, 17);
   CHECK(later.file == presumed_file);
-  CHECK(later.line == 55);
+  CHECK(later.line == 57);
 }

@@ -29,6 +29,7 @@
 #include "core/compile/ir_tac/pass_context.hpp"
 #include "core/compile/ir_tac/pass_manager.hpp"
 #include "core/compile/remarks/pass_log.hpp"
+#include "core/langs/asmb/loc_directives.hpp"
 #include "core/langs/c/ast/printer.hpp"
 #include "core/langs/c/debug_info/debug_info.hpp"
 #include "core/langs/c/lower/lower.hpp"

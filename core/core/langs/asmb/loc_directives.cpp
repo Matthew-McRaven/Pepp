@@ -16,7 +16,6 @@
  */
 #include "core/langs/asmb/loc_directives.hpp"
 #include <algorithm>
-#include <iterator>
 #include <span>
 #include <vector>
 #include "core/compile/ir_machine/line_directive.hpp"
@@ -24,26 +23,6 @@
 #include "core/langs/asmb/context.hpp"
 
 namespace pepp::tc::asmb {
-
-bool LocDirectives::add_file(u32 number, support::SourceFileID file) {
-  return _files.try_emplace(number, file).first->second == file;
-}
-
-support::SourceFileID LocDirectives::file(u32 number) const {
-  const auto it = _files.find(number);
-  return it == _files.end() ? support::SourceFileID{} : it->second;
-}
-
-void LocDirectives::add_loc(support::SourceFileID source, u32 first_line, support::PresumedLocation location) {
-  _locations[source].insert_or_assign(first_line, location);
-}
-
-support::PresumedLocation LocDirectives::find(support::SourceFileID source, u32 line) const {
-  const auto locations = _locations.find(source);
-  if (locations == _locations.end()) return {};
-  const auto after = locations->second.upper_bound(line);
-  return after == locations->second.begin() ? support::PresumedLocation{} : std::prev(after)->second;
-}
 
 namespace {
 class LocDirectiveInserter {

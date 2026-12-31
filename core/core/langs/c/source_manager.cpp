@@ -24,9 +24,8 @@ void SourceManager::clear() {
   _expansions.clear();
 }
 
-void SourceManager::add_line_directive(support::SourceFileID file, u32 first_line, i64 delta,
-                                       support::SourceFileID presumed_file) {
-  _lines.add(file, first_line, delta, presumed_file);
+void SourceManager::add_line_directive(support::SourceFileID file, u32 first_line, support::PresumedLocation location) {
+  _lines.add(file, first_line, location);
 }
 
 ExpansionID SourceManager::add_expansion(const Expansion &expansion) { return _expansions.add(expansion); }

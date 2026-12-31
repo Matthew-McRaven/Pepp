@@ -20,11 +20,11 @@
 namespace pepp::tc::support {
 void LineTable::clear() { _entries.clear(); }
 
-void LineTable::add(SourceFileID file, u32 first_line, i64 delta, SourceFileID presumed_file) {
-  if (const Entry *previous = presumed_file ? nullptr : find(file, first_line)) presumed_file = previous->presumed_file;
+void LineTable::add(SourceFileID file, u32 first_line, PresumedLocation location) {
+  if (const Entry *previous = location.file ? nullptr : find(file, first_line)) location.file = previous->location.file;
   auto &entries = _entries[file];
   const auto at = std::ranges::lower_bound(entries, first_line, {}, &Entry::first_line);
-  const Entry entry{first_line, delta, presumed_file};
+  const Entry entry{first_line, location};
   if (at != entries.end() && at->first_line == first_line) *at = entry;
   else entries.insert(at, entry);
 }
@@ -39,7 +39,8 @@ const LineTable::Entry *LineTable::find(SourceFileID file, u32 line) const {
 PresumedLocation LineTable::presumed_location(SourceFileID file, u32 line) const {
   const Entry *entry = find(file, line);
   if (!entry) return {file, line};
-  return {entry->presumed_file ? entry->presumed_file : file, static_cast<u32>(line + entry->delta)};
+  const auto &[first_line, location] = *entry;
+  return {location.file ? location.file : file, location.line + (line - first_line)};
 }
 
 } // namespace pepp::tc::support

@@ -24,28 +24,29 @@
 
 namespace pepp::tc::support {
 
-// Track the #line directives of each file, which renumber later lines and rename the file.
+// Track the directives of each file that set the location reported for later lines (e.g., #line, .loc).
 // Re-reading a file will share its directives.
 // TODO: Key the directives by inclusion, as Clang's FileID does. A macro-dependent #line in a header read twice leaves
 // a stale entry from the first inclusion, which skews the lines reported for the second.
 class LineTable {
 public:
+  struct Entry {
+    // The first physical line covered by the directive.
+    u32 first_line;
+    // The location reported for first_line. An invalid file means the physical file.
+    PresumedLocation location;
+  };
+
   void clear();
-  // Record a #line directive. Later lines shift by a delta and report a new file, or the previous directive's file if
-  // none is given.
-  void add(SourceFileID file, u32 first_line, i64 delta, SourceFileID presumed_file);
-  // Apply the latest #line directive at or before the physical line.
+  // Record a directive. An invalid file inherits the file of the preceding line's directive.
+  void add(SourceFileID file, u32 first_line, PresumedLocation location);
+  bool contains(SourceFileID file) const { return _entries.contains(file); }
+  // Returns the last directive starting at or before a physical line, or null. add() and clear() invalidate it.
+  const Entry *find(SourceFileID file, u32 line) const;
+  // Returns a line's location, counting lines from the last directive (like #line).
   PresumedLocation presumed_location(SourceFileID file, u32 line) const;
 
 private:
-  struct Entry {
-    u32 first_line;
-    i64 delta;
-    SourceFileID presumed_file;
-  };
-  // Returns the last directive starting at or before a line, or null if there is none.
-  const Entry *find(SourceFileID file, u32 line) const;
-
   // Directives of each file sorted by first_line, keyed by file ID.
   std::unordered_map<SourceFileID, std::vector<Entry>, bts::handle_hash<SourceFileID>> _entries;
 };

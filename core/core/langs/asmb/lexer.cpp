@@ -182,9 +182,8 @@ bool match_line_marker(Cursor &cursor, const Lexer &lexer, Context &ctx) {
   if (!marker->location.file) return true;
   const auto presumed_name = string_operand(ctx.arena(), marker->text, lexer.options().numeric_escapes).bytes;
   const auto presumed_file = ctx.sources().find_or_add(std::string(presumed_name));
-  const u32 next_line = marker->location.physical_line() + 1;
-  ctx.line_directives().add(marker->location.file, next_line, static_cast<i64>(marker->value) - next_line,
-                            presumed_file);
+  ctx.line_directives().add(marker->location.file, marker->location.physical_line() + 1,
+                            {presumed_file, static_cast<u32>(marker->value)});
   return true;
 }
 

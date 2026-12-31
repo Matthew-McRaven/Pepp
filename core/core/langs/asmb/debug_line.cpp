@@ -31,10 +31,11 @@ pepp::tc::asmb::DebugFileTable::coordinates(const support::SourceLocation &locat
 
 std::optional<pepp::tc::asmb::DeclarationCoordinates>
 pepp::tc::asmb::DebugFileTable::instruction_coordinates(const support::SourceLocation &location) {
-  if (!_context || !_context->loc_directives().has_loc(location.file)) return coordinates(location);
-  const auto [file, line] = _context->loc_directives().find(location.file, location.physical_line());
-  if (!file) return std::nullopt;
-  else return DeclarationCoordinates{file_number(file), line};
+  if (!_context || !_context->loc_directives().contains(location.file)) return coordinates(location);
+  const auto *loc = _context->loc_directives().find(location.file, location.physical_line());
+  if (!loc) return std::nullopt;
+  // Unlike #line, .loc gives every line up to the next .loc the same location.
+  return DeclarationCoordinates{file_number(loc->location.file), loc->location.line};
 }
 
 u32 pepp::tc::asmb::DebugFileTable::file_number(support::SourceFileID file) {

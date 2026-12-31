@@ -237,8 +237,7 @@ void DirectiveProcessor::run_line(const Token &hash, const SpanCursor &cursor, D
   if (directive->presumed_name) presumed_file = _ctx.sources().find_or_add(std::string(*directive->presumed_name));
   // Use the original operand's physical line even when expansion supplies the line number.
   const u32 next_line = first.location.physical_line() + 1;
-  _ctx.locations().add_line_directive(hash.location.file, next_line, static_cast<i64>(directive->number) - next_line,
-                                      presumed_file);
+  _ctx.locations().add_line_directive(hash.location.file, next_line, {presumed_file, directive->number});
 }
 
 bool DirectiveProcessor::read_defined_operand(const Token &hash, SpanCursor &cursor, PPNullaryError missing_name) {

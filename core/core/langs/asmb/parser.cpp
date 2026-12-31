@@ -306,15 +306,18 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_file(OptionalSymbol symbol) {
   if (number == 0) throw error(NullaryError::File_NumberZero);
   const auto name = decode_string(parse_string_argument());
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-  else if (number && !_ctx.loc_directives().add_file(*number, _ctx.sources().find_or_add(std::string(name.bytes))))
-    throw error(NullaryError::File_NumberReassigned);
+  else if (number) {
+    const auto file = _ctx.sources().find_or_add(std::string(name.bytes));
+    if (_ctx.files_by_number().try_emplace(*number, file).first->second != file)
+      throw error(NullaryError::File_NumberReassigned);
+  }
   return _ctx.make_line<FileDirective>(number, Argument{name});
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_loc(OptionalSymbol symbol) {
   const u32 number = parse_integer_constant();
-  const auto file = _ctx.loc_directives().file(number);
-  if (!file) throw error(NullaryError::Loc_UnassignedFile);
+  const auto numbered = _ctx.files_by_number().find(number);
+  if (numbered == _ctx.files_by_number().end()) throw error(NullaryError::Loc_UnassignedFile);
   const u32 line = parse_integer_constant();
   std::optional<u32> column;
   if (active_cursor().peek().category == lex::TokenCategory::IntegerConstant) column = parse_integer_constant();
@@ -322,7 +325,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_loc(OptionalSymbol symbol) {
   // Every line of an expansion has the location of its instantiation.
   else if (_instantiation_location) throw error(NullaryError::Loc_InMacro);
   const support::SourceLocation location{active_lexer().file(), matched_interval(active_cursor())};
-  _ctx.loc_directives().add_loc(location.file, location.physical_line() + 1, {file, line});
+  _ctx.loc_directives().add(location.file, location.physical_line() + 1, {numbered->second, line});
   return _ctx.make_line<LocDirective>(number, line, column);
 }
 

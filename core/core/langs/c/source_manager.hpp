@@ -30,7 +30,7 @@ struct Token;
 class SourceManager {
 public:
   void clear();
-  void add_line_directive(support::SourceFileID file, u32 first_line, i64 delta, support::SourceFileID presumed_file);
+  void add_line_directive(support::SourceFileID file, u32 first_line, support::PresumedLocation location);
   ExpansionID add_expansion(const Expansion &expansion);
   const Expansion &expansion(ExpansionID id) const;
   // Returns the outermost ancestor of an expansion, or the expansion itself if it has none.
