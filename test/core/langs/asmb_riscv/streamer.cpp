@@ -19,7 +19,7 @@
 #include <memory>
 #include <string>
 #include <vector>
-#include "core/compile/symbol/leaf_table.hpp"
+#include "core/compile/symbol/symbol_table.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/langs/asmb_riscv/expression_options.hpp"
 #include "core/langs/asmb_riscv/ir_lines.hpp"

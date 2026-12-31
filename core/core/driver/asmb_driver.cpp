@@ -48,7 +48,7 @@ std::expected<std::vector<std::string>, std::string> DriverResult::listing(asmb:
   return format_listing(to_input_elf(*_elf), it->second);
 }
 
-void inject_symdefs(std::span<const std::pair<std::string, u32>> symdefs, core::symbol::LeafTable &symtab,
+void inject_symdefs(std::span<const std::pair<std::string, u32>> symdefs, core::symbol::SymbolTable &symtab,
                     u8 byte_width) {
   for (const auto &[name, value] : symdefs) {
     auto *s = symtab.define(name);

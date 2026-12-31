@@ -107,7 +107,7 @@ template <ElfBits B, ElfEndian E>
 WrittenSymbols
 write_symbols(PackedGrowableElfFile<B, E> &elf,
               const std::vector<std::pair<pepp::tc::asmb::SectionDescriptor, std::vector<pepp::tc::MachineIR *>>> &prog,
-              const pepp::core::symbol::LeafTable &table,
+              const pepp::core::symbol::SymbolTable &table,
               const std::set<const pepp::core::symbol::Entry *> &preserved) {
   using namespace pepp::core::symbol;
   using Symbol = PackedElfSymbol<B, E>;
@@ -200,7 +200,7 @@ template <ElfBits B, ElfEndian E>
 pepp::tc::asmb::ElfResult
 build(ElfMachineType machine,
       const std::vector<std::pair<pepp::tc::asmb::SectionDescriptor, std::vector<pepp::tc::MachineIR *>>> &prog,
-      const pepp::tc::asmb::ProgramObjectCodeResult &object_code, const pepp::core::symbol::LeafTable &symbols,
+      const pepp::tc::asmb::ProgramObjectCodeResult &object_code, const pepp::core::symbol::SymbolTable &symbols,
       const pepp::tc::asmb::DebugLineFiles &files) {
   pepp::tc::asmb::ElfResult ret;
   using File = PackedGrowableElfFile<B, E>;
@@ -250,7 +250,7 @@ pepp::tc::asmb::ElfResult
 pepp::tc::asmb::sections_to_elf(ElfBits bits, ElfEndian endian, ElfMachineType machine,
                                 const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
                                 const ProgramObjectCodeResult &object_code,
-                                const pepp::core::symbol::LeafTable &symbols, const DebugLineFiles &files) {
+                                const pepp::core::symbol::SymbolTable &symbols, const DebugLineFiles &files) {
   using enum ElfBits;
   using enum ElfEndian;
   if (bits == b32 && endian == le) return build<b32, le>(machine, prog, object_code, symbols, files);

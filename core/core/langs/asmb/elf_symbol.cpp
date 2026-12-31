@@ -18,7 +18,7 @@
 #include <optional>
 #include <variant>
 #include "core/compile/symbol/entry.hpp"
-#include "core/compile/symbol/leaf_table.hpp"
+#include "core/compile/symbol/symbol_table.hpp"
 #include "core/formats/elf/enums_sections.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/math/bitmanip/enums.hpp"

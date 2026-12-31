@@ -30,7 +30,7 @@
 #include "core/compile/macro/macro_table.hpp"
 #include "core/compile/source/line_directives.hpp"
 #include "core/compile/source/source_table.hpp"
-#include "core/compile/symbol/leaf_table.hpp"
+#include "core/compile/symbol/symbol_table.hpp"
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb/ir_program.hpp"
@@ -76,8 +76,8 @@ public:
   const support::LineDirectives &loc_directives() const noexcept { return _loc_directives; }
   // Keyed by the number in each .file directive.
   std::unordered_map<u32, support::SourceFileID> &files_by_number() noexcept { return _files_by_number; }
-  std::shared_ptr<core::symbol::LeafTable> symbol_table() noexcept;
-  std::shared_ptr<const core::symbol::LeafTable> symbol_table() const noexcept;
+  std::shared_ptr<core::symbol::SymbolTable> symbol_table() noexcept;
+  std::shared_ptr<const core::symbol::SymbolTable> symbol_table() const noexcept;
   std::shared_ptr<MacroTable> macros() noexcept;
   // Returns the allocator for IR lines and attributes. The context frees its memory when destroyed.
   bts::ObjectArena &arena() noexcept;
@@ -104,7 +104,7 @@ private:
   support::LineDirectives _line_directives;
   support::LineDirectives _loc_directives;
   std::unordered_map<u32, support::SourceFileID> _files_by_number;
-  std::shared_ptr<core::symbol::LeafTable> _symtab = std::make_shared<core::symbol::LeafTable>();
+  std::shared_ptr<core::symbol::SymbolTable> _symtab = std::make_shared<core::symbol::SymbolTable>();
   // Declared before _arena, so the definitions outlive the lines that point to them. A purge frees a definition that a
   // line still points to.
   std::shared_ptr<MacroTable> _macros = std::make_shared<MacroTable>();

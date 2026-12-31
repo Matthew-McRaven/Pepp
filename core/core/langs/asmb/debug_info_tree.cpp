@@ -79,14 +79,14 @@ void append_block_ranges(pepp::bts::DebugInfoTree &tree, const pepp::tc::asmb::d
 }
 } // namespace
 
-const pepp::core::symbol::Entry *pepp::tc::asmb::detail::find_placed_symbol(const pepp::core::symbol::LeafTable &table,
-                                                                            std::string_view name) {
+const pepp::core::symbol::Entry *
+pepp::tc::asmb::detail::find_placed_symbol(const pepp::core::symbol::SymbolTable &table, std::string_view name) {
   const auto *entry = table.get(name);
   return entry && location_of(*entry) ? entry : nullptr;
 }
 
 pepp::bts::DebugInfoTree pepp::tc::asmb::detail::resolve_values(pepp::bts::DebugInfoTree tree,
-                                                                const pepp::core::symbol::LeafTable &table,
+                                                                const pepp::core::symbol::SymbolTable &table,
                                                                 bits::span<const SizedFunction> functions,
                                                                 DebugFileTable &file_table) {
   std::unordered_map<std::string_view, const SizedFunction *> functions_by_name;

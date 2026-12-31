@@ -26,7 +26,7 @@
 #include "core/langs/expr/parser.hpp"
 
 namespace pepp::core::symbol {
-class LeafTable;
+class SymbolTable;
 }
 
 namespace pepp::tc::asmb {
@@ -44,7 +44,7 @@ std::expected<ExpressionResult, expr::Error> parse_expression(Tokens &tokens, Le
 // pattern matches, make an Expression over a copy of the tree in the arena. Return an error if a symbol-free expression
 // fails to evaluate.
 std::expected<Operand, expr::Error> lower(bts::ObjectArena &arena, const expr::Parsed &operand,
-                                          core::symbol::LeafTable &symtab, expr::Type default_type, u8 size);
+                                          core::symbol::SymbolTable &symtab, expr::Type default_type, u8 size);
 
 // Decode the escape sequences of a string token into bytes in the arena. Throws std::logic_error for an invalid escape.
 String string_operand(bts::ObjectArena &arena, std::string_view text,
@@ -64,7 +64,7 @@ inline bool is_symbol(const Operand &operand) { return std::holds_alternative<Sy
 // The value of an argument which must be known as it is parsed (e.g., .EQUATE, .IF), or nullopt if it names a symbol
 // which is not yet a constant, or the location counter. consteval could fail because a symbolic argument refers to a
 // program location, or because the symbol has not been defined (e.g., a later equate).
-std::expected<std::optional<u64>, expr::Error> equate_value(const Operand &arg, const core::symbol::LeafTable &symtab,
+std::expected<std::optional<u64>, expr::Error> equate_value(const Operand &arg, const core::symbol::SymbolTable &symtab,
                                                             support::LocationInterval location);
 
 } // namespace pepp::tc::asmb

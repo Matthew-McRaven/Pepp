@@ -24,7 +24,7 @@
 #include "core/compile/ir_machine/attr_section.hpp"
 #include "core/compile/ir_machine/line_base.hpp"
 #include "core/compile/symbol/entry.hpp"
-#include "core/compile/symbol/leaf_table.hpp"
+#include "core/compile/symbol/symbol_table.hpp"
 #include "core/formats/dwarf/line_table.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_io.hpp"
@@ -73,7 +73,7 @@ struct ElfResult {
 // then call write_debug_info().
 ElfResult sections_to_elf(pepp::bts::ElfBits bits, pepp::bts::ElfEndian endian, pepp::bts::ElfMachineType machine,
                           const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                          const ProgramObjectCodeResult &object_code, const pepp::core::symbol::LeafTable &symbols,
+                          const ProgramObjectCodeResult &object_code, const pepp::core::symbol::SymbolTable &symbols,
                           const DebugLineFiles &files);
 
 // Lay the file out and return its bytes. Empty if there is no file.

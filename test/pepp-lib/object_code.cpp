@@ -32,7 +32,6 @@ static auto data = [](std::string_view str) { return pepp::tc::support::Seekable
 TEST_CASE("Pepp ASM object code .INPUT and .OUTPUT",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
   using Parser = pepp::tc::asmb_pep::Parser;
-  using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
   pepp::tc::asmb::Context ctx;
 

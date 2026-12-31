@@ -218,7 +218,7 @@ struct Relocation {
 
 // True if the operand depends on a symbol which can move (e.g., a label or undefined symbol) or it uses a relocation
 // function (%pcrel).
-bool value_needs_relocation(const Operand &operand, const pepp::core::symbol::LeafTable &symtab);
+bool value_needs_relocation(const Operand &operand, const pepp::core::symbol::SymbolTable &symtab);
 
 // Describe an operand which needs relocation, e.g., %hi(constant + symbol) is {Constant, Symbolic, Add, Call} with
 // function "%hi".
@@ -246,9 +246,10 @@ struct SimplifiedOperand {
   SymbolOffset target() const { return SymbolOffset{symbols[0], addend}; }
 };
 // Returns nullopt if the operand is neither a symbol nor an expression.
-std::optional<SimplifiedOperand> simplify_operand(const Operand &operand, const pepp::core::symbol::LeafTable &symtab);
+std::optional<SimplifiedOperand> simplify_operand(const Operand &operand,
+                                                  const pepp::core::symbol::SymbolTable &symtab);
 // The operand as `symbol [+ constant]` where symbol may be a constant.
-std::optional<SymbolOffset> symbol_offset(const Operand &operand, const pepp::core::symbol::LeafTable &symtab);
+std::optional<SymbolOffset> symbol_offset(const Operand &operand, const pepp::core::symbol::SymbolTable &symtab);
 
 // Append the relocation of type against operand's `[constant +] symbol` at offset.
 template <typename Type>
@@ -269,14 +270,14 @@ const Rule *find_fixup_rule(std::span<const Rule> rules, IRFormat format, const 
 // Report a diagnostic and return false if the operand cannot be encoded under the constraint. If narrowing_relocation
 // is set, a symbol too large for the field passes, since it needs a relocation.
 bool validate_argument(DiagnosticTable &diag, const MachineIR &line, const Operand &operand,
-                       const pepp::core::symbol::LeafTable &symtab, ArgumentConstraint constraint, u8 address_bits,
+                       const pepp::core::symbol::SymbolTable &symtab, ArgumentConstraint constraint, u8 address_bits,
                        bool narrowing_relocation = false);
 // As above, for a value computed while generating object code (e.g., a branch's offset to its target).
 bool validate_value(DiagnosticTable &diag, const MachineIR &line, expr::Value value, ArgumentConstraint constraint);
 
 // Must follow assign_addresses(), since .SIZE may subtract addresses.
 void assign_symbol_sizes(DiagnosticTable &diag, std::span<MachineIR *const> lines,
-                         const pepp::core::symbol::LeafTable &symtab);
+                         const pepp::core::symbol::SymbolTable &symtab);
 
 struct ProgramObjectCodeResult {
   // Indexed like prog, with each sections' relocations kept in insertion order.

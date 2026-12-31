@@ -17,7 +17,7 @@
 #include <array>
 #include <catch.hpp>
 #include "core/compile/symbol/entry.hpp"
-#include "core/compile/symbol/leaf_table.hpp"
+#include "core/compile/symbol/symbol_table.hpp"
 #include "core/langs/asmb/instruction.hpp"
 #include "core/langs/expr/parser.hpp"
 
@@ -31,7 +31,7 @@ pepp::tc::expr::Tree tree_of(const char *source) {
 
 TEST_CASE("Operands format and evaluate", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc;
-  pepp::core::symbol::LeafTable symtab;
+  pepp::core::symbol::SymbolTable symtab;
 
   SECTION("Immediates and symbols format as written") {
     CHECK(to_string(asmb::Immediate{.value = 0x10, .size = 1, .format = asmb::LiteralFormat::Hexadecimal}) == "0x10");

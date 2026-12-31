@@ -55,7 +55,6 @@ MyByte 0
 TEST_CASE("Pepp macro ASM object code address assignment",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
   using Parser = pepp::tc::asmb_pep::Parser;
-  using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
   pepp::tc::asmb::Context ctx;
   SECTION("No ORG") {

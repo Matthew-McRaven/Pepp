@@ -229,7 +229,7 @@ using pepp::tc::asmb_riscv::IntegerInstruction;
 
 // Returns the target of a conditional branch to a symbol which is not a constant, otherwise nullopt.
 std::optional<pepp::tc::asmb::SymbolOffset> branch_target(const pepp::tc::MachineIR &line,
-                                                          const pepp::core::symbol::LeafTable &symtab) {
+                                                          const pepp::core::symbol::SymbolTable &symtab) {
   if (line.type() != IntegerInstruction::TYPE) return std::nullopt;
   const auto &branch = static_cast<const IntegerInstruction &>(line);
   if (branch.mnemonic.mn.type() != riscv::MnemonicDescriptor::Type::B) return std::nullopt;
@@ -240,7 +240,7 @@ std::optional<pepp::tc::asmb::SymbolOffset> branch_target(const pepp::tc::Machin
 // Mark as far each branch whose distance only the linker knows, since it may override a weak definition.
 void mark_unresolved_branches(
     std::vector<std::pair<pepp::tc::asmb::SectionDescriptor, std::vector<pepp::tc::MachineIR *>>> &prog,
-    const pepp::core::symbol::LeafTable &symtab) {
+    const pepp::core::symbol::SymbolTable &symtab) {
   for (auto &[desc, ir] : prog)
     for (auto *line : ir)
       if (const auto target = branch_target(*line, symtab); target)
@@ -253,7 +253,7 @@ void mark_unresolved_branches(
 bool mark_out_of_range_branches(
     std::vector<std::pair<pepp::tc::asmb::SectionDescriptor, std::vector<pepp::tc::MachineIR *>>> &prog,
     const pepp::tc::asmb::IRMemoryAddressTable<pepp::tc::asmb_riscv::Address> &addresses,
-    const pepp::core::symbol::LeafTable &symtab) {
+    const pepp::core::symbol::SymbolTable &symtab) {
   bool marked = false;
   for (auto &[desc, ir] : prog)
     for (auto *line : ir) {
@@ -272,7 +272,7 @@ bool mark_out_of_range_branches(
 pepp::tc::asmb::IRMemoryAddressTable<pepp::tc::asmb_riscv::Address>
 pepp::tc::asmb_riscv::assign_addresses(DiagnosticTable &diag,
                                        std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                                       const pepp::core::symbol::LeafTable &symtab) {
+                                       const pepp::core::symbol::SymbolTable &symtab) {
   static constexpr auto is_code = [](const MachineIR &line) { return line.type() == IntegerInstruction::TYPE; };
   DiagnosticTable address_diag;
   // Finding the unresolved branches needs the section of each label.
@@ -297,10 +297,10 @@ struct ObjectVisitor : public IRVisitor {
   // On each call, out_bytes will be shortened by the size of the visited line;
   bits::span<u8> out_bytes;
   std::vector<asmb::Relocation> &relocations;
-  const pepp::core::symbol::LeafTable &symtab;
+  const pepp::core::symbol::SymbolTable &symtab;
   ObjectVisitor(DiagnosticTable &, const asmb::IRMemoryAddressTable<Address> &, const asmb::LinesByAddress &,
                 const asmb::SectionDescriptor &, bits::span<u8>, std::vector<asmb::Relocation> &,
-                const pepp::core::symbol::LeafTable &);
+                const pepp::core::symbol::SymbolTable &);
   // Integer instructions can delegate to a shared implementation.
   void emit_line(const IntegerInstruction *line);
   // The value to encode for a line's operand at address, recording the relocation it needs (if any). nullopt if the
@@ -346,7 +346,7 @@ pepp::tc::asmb_riscv::ObjectVisitor::ObjectVisitor(DiagnosticTable &diag,
                                                    const asmb::LinesByAddress &lines_by_address,
                                                    const asmb::SectionDescriptor &section, bits::span<u8> out_bytes,
                                                    std::vector<asmb::Relocation> &relocs,
-                                                   const pepp::core::symbol::LeafTable &symtab)
+                                                   const pepp::core::symbol::SymbolTable &symtab)
     : diag(diag), ir_to_address(ir_to_address), lines_by_address(lines_by_address), section(section),
       out_bytes(out_bytes), relocations(relocs), symtab(symtab) {}
 
@@ -465,7 +465,7 @@ struct AppendFixup {
 
 // If operand violates constraint then nullopt else value.
 std::optional<u32> checked_value(pepp::tc::DiagnosticTable &diag, const pepp::tc::MachineIR &line,
-                                 const pepp::tc::asmb::Operand &value, const pepp::core::symbol::LeafTable &symtab,
+                                 const pepp::tc::asmb::Operand &value, const pepp::core::symbol::SymbolTable &symtab,
                                  pepp::tc::asmb::ArgumentConstraint constraint) {
   if (!pepp::tc::asmb::validate_argument(diag, line, value, symtab, constraint, 32)) return std::nullopt;
   return pepp::tc::asmb::value_as<u32>(value, symtab);
@@ -700,14 +700,14 @@ std::optional<pepp::tc::asmb::ArgumentConstraint> pepp::tc::asmb_riscv::argument
 pepp::tc::asmb::ProgramObjectCodeResult
 pepp::tc::asmb_riscv::to_object_code(DiagnosticTable &diag, const asmb::IRMemoryAddressTable<Address> &addresses,
                                      std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                                     const pepp::core::symbol::LeafTable &symtab) {
+                                     const pepp::core::symbol::SymbolTable &symtab) {
   return asmb::to_object_code<Address, ObjectVisitor>(diag, addresses, prog, symtab);
 }
 
 pepp::tc::asmb::ElfResult pepp::tc::asmb_riscv::to_elf(
     std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
     const asmb::IRMemoryAddressTable<Address> &addrs, const asmb::ProgramObjectCodeResult &object_code,
-    const pepp::core::symbol::LeafTable &symbols, const asmb::DebugLineFiles &files,
+    const pepp::core::symbol::SymbolTable &symbols, const asmb::DebugLineFiles &files,
     const std::vector<const InlineMacroDefinition *> &macros, bits::span<const asmb::Listing> listings) {
   using namespace pepp::bts;
   SPDLOG_INFO("Creating RISC-V ELF");

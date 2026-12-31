@@ -23,7 +23,7 @@
 #include <vector>
 #include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/symbol/entry.hpp"
-#include "core/compile/symbol/leaf_table.hpp"
+#include "core/compile/symbol/symbol_table.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/elf_symbol.hpp"
 
@@ -135,7 +135,7 @@ pepp::tc::asmb::detail::defined_symbols(const std::vector<std::pair<SectionDescr
   return ret;
 }
 
-std::vector<std::string_view> pepp::tc::asmb::detail::undefined_symbols(const pepp::core::symbol::LeafTable &table) {
+std::vector<std::string_view> pepp::tc::asmb::detail::undefined_symbols(const pepp::core::symbol::SymbolTable &table) {
   std::vector<pepp::core::symbol::Entry *> entries;
   pepp::core::symbol::enumerate(table, entries);
   std::vector<std::string_view> ret;

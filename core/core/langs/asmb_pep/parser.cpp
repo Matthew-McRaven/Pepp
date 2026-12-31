@@ -21,7 +21,7 @@
 #include <utility>
 #include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/symbol/entry.hpp"
-#include "core/compile/symbol/leaf_table.hpp"
+#include "core/compile/symbol/symbol_table.hpp"
 #include "core/compile/symbol/types.hpp"
 #include "core/langs/asmb/expression_operand.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"

@@ -109,7 +109,7 @@ DriverResult assemble_pep10(const asmb::DebugLineFiles &debug_files, const Forma
 DriverResult assemble_pep9(const Pep9DriverOptions &options, const FormattingOptions &, std::string source);
 
 // Defines each external symbol (e.g., from the command line) as a weak constant.
-void inject_symdefs(std::span<const std::pair<std::string, u32>> symdefs, core::symbol::LeafTable &symtab,
+void inject_symdefs(std::span<const std::pair<std::string, u32>> symdefs, core::symbol::SymbolTable &symtab,
                     u8 byte_width);
 
 } // namespace pepp::tc

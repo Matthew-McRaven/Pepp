@@ -17,7 +17,7 @@
 #include <array>
 #include <stdexcept>
 #include "core/compile/symbol/entry.hpp"
-#include "core/compile/symbol/leaf_table.hpp"
+#include "core/compile/symbol/symbol_table.hpp"
 #include "core/langs/expr/traversal.hpp"
 #include "core/text/escaping.hpp"
 #include "core/text/numbers.hpp"
@@ -28,7 +28,7 @@ namespace expr = pepp::tc::expr;
 
 std::expected<pepp::tc::asmb::Operand, pepp::tc::expr::Error> pepp::tc::asmb::lower(bts::ObjectArena &arena,
                                                                                     const expr::Parsed &operand,
-                                                                                    core::symbol::LeafTable &symtab,
+                                                                                    core::symbol::SymbolTable &symtab,
                                                                                     expr::Type default_type, u8 size) {
   using namespace bits;
   using K = expr::Kind;
@@ -86,7 +86,7 @@ pepp::tc::asmb::String pepp::tc::asmb::string_operand(bts::ObjectArena &arena, s
 }
 
 std::expected<std::optional<u64>, pepp::tc::expr::Error>
-pepp::tc::asmb::equate_value(const Operand &arg, const core::symbol::LeafTable &symtab,
+pepp::tc::asmb::equate_value(const Operand &arg, const core::symbol::SymbolTable &symtab,
                              support::LocationInterval location) {
   using namespace bits;
   if (const auto *symbolic = std::get_if<SymbolReference>(&arg)) {

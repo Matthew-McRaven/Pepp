@@ -34,8 +34,8 @@ support::SourceFileTable &Context::sources() noexcept { return _sources; }
 const support::SourceFileTable &Context::sources() const noexcept { return _sources; }
 support::LineDirectives &Context::line_directives() noexcept { return _line_directives; }
 const support::LineDirectives &Context::line_directives() const noexcept { return _line_directives; }
-std::shared_ptr<core::symbol::LeafTable> Context::symbol_table() noexcept { return _symtab; }
-std::shared_ptr<const core::symbol::LeafTable> Context::symbol_table() const noexcept { return _symtab; }
+std::shared_ptr<core::symbol::SymbolTable> Context::symbol_table() noexcept { return _symtab; }
+std::shared_ptr<const core::symbol::SymbolTable> Context::symbol_table() const noexcept { return _symtab; }
 std::shared_ptr<MacroTable> Context::macros() noexcept { return _macros; }
 bts::ObjectArena &Context::arena() noexcept { return _arena; }
 

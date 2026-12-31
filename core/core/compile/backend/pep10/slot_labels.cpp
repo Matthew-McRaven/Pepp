@@ -22,7 +22,7 @@
 #include "core/compile/ir_machine/attr_comment.hpp"
 #include "core/compile/ir_tac/traversal.hpp"
 #include "core/compile/symbol/entry.hpp"
-#include "core/compile/symbol/leaf_table.hpp"
+#include "core/compile/symbol/symbol_table.hpp"
 #include "core/langs/asmb/lexer.hpp"
 
 namespace pepp::tc::backend::pep10 {

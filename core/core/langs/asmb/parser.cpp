@@ -28,7 +28,7 @@
 #include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/compile/macro/macro_table.hpp"
 #include "core/compile/symbol/entry.hpp"
-#include "core/compile/symbol/leaf_table.hpp"
+#include "core/compile/symbol/symbol_table.hpp"
 #include "core/ds/unicode/utf.hpp"
 #include "core/macros.hpp"
 #include "core/math/bitmanip/mask.hpp"

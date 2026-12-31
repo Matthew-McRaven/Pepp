@@ -21,7 +21,7 @@
 #include <variant>
 #include <vector>
 #include "core/compile/symbol/entry.hpp"
-#include "core/compile/symbol/leaf_table.hpp"
+#include "core/compile/symbol/symbol_table.hpp"
 
 using namespace pepp::bts;
 using namespace pepp::tc;
@@ -29,7 +29,7 @@ using namespace pepp::tc;
 TEST_CASE("Addresses of lexical blocks", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using enum Tags;
   using enum AttributeNames;
-  pepp::core::symbol::LeafTable symbols;
+  pepp::core::symbol::SymbolTable symbols;
   auto *symbol = symbols.define("f");
   DebugInfoTree tree;
   const auto function = tree.append_child(tree.root(), DW_TAG_subprogram);

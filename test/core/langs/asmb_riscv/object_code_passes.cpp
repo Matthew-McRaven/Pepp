@@ -26,7 +26,7 @@
 #include "core/compile/ir_machine/line_empty.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/compile/symbol/entry.hpp"
-#include "core/compile/symbol/leaf_table.hpp"
+#include "core/compile/symbol/symbol_table.hpp"
 #include "core/driver/executable.hpp"
 #include "core/formats/dwarf/symbols.hpp"
 #include "core/formats/elf/riscv_attributes.hpp"
@@ -70,7 +70,6 @@ std::map<std::string, SymbolFields> symbols_of(pepp::tc::DriverResult &result) {
 
 TEST_CASE("RISCV ASM object code", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
   using Parser = pepp::tc::asmb_riscv::Parser;
-  using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
   pepp::tc::asmb::Context ctx;
   SECTION("R Type: add x1, x2, x3") { // matches sources of samples add.S

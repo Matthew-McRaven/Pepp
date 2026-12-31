@@ -24,24 +24,19 @@
 #include "core/integers.h"
 namespace pepp::core::symbol {
 class Entry;
-/*
- * Some implementation ideas drawn from:
- * Design and Implementation of the Symbol Table for Object-Oriented Programming
- * Language, Yangsun Lee 2017, http://dx.doi.org/10.14257/ijdta.2017.10.7.03
- */
 
 // The symbols of one assembly, indexed by name. A language with nested scopes needs a ScopedMap (ds/scoped_map.hpp).
-class LeafTable {
+class SymbolTable {
 public:
   using map_t = std::unordered_map<bts::StringID, Entry *, bts::handle_hash<bts::StringID>>;
 
-  LeafTable() = default;
-  ~LeafTable() noexcept = default;
+  SymbolTable() = default;
+  ~SymbolTable() noexcept = default;
 
-  LeafTable(const LeafTable &) = delete;
-  LeafTable &operator=(const LeafTable &) = delete;
-  LeafTable(LeafTable &&) noexcept = delete;
-  LeafTable &operator=(LeafTable &&) noexcept = delete;
+  SymbolTable(const SymbolTable &) = delete;
+  SymbolTable &operator=(const SymbolTable &) = delete;
+  SymbolTable(SymbolTable &&) noexcept = delete;
+  SymbolTable &operator=(SymbolTable &&) noexcept = delete;
 
   // Either returns an existing symbol entry or creates a new, undefined one.
   Entry *reference(std::string_view name) noexcept;
@@ -72,6 +67,6 @@ private:
 bool is_location_counter(const Entry &entry) noexcept;
 
 // Fill a vector with all symbols within this table excluding location counters.
-void enumerate(LeafTable const &table, std::vector<Entry *> &out);
+void enumerate(SymbolTable const &table, std::vector<Entry *> &out);
 
 } // namespace pepp::core::symbol

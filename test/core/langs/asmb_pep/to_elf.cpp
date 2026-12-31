@@ -140,7 +140,7 @@ std::vector<Rela> relocations_of(ELFIO::elfio &elf, const std::string &name, con
 struct Assembled {
   // Owns the context that the lines and tables point into, so it must outlive them. Null unless assemble() sets it.
   std::unique_ptr<pepp::tc::asmb::Context> context;
-  std::shared_ptr<pepp::core::symbol::LeafTable> symbols;
+  std::shared_ptr<pepp::core::symbol::SymbolTable> symbols;
   std::vector<pepp::tc::MachineIR *> code; // Flattened, in source order.
   pepp::tc::asmb_pep::SectionAnalysisResults split;
   pepp::tc::asmb::IRMemoryAddressTable<pepp::tc::asmb_pep::Address> addresses;
@@ -190,7 +190,6 @@ Assembled assemble(const char *source, Options options = {}) {
 
 TEST_CASE("Pepp ASM object code elf", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
   using Parser = pepp::tc::asmb_pep::Parser;
-  using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
   SECTION("No ORG") {
     auto a = assemble(ex1, {.listing = true});

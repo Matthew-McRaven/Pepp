@@ -26,7 +26,7 @@
 #include "ir_attributes.hpp"
 
 namespace pepp::core::symbol {
-class LeafTable;
+class SymbolTable;
 }
 namespace pepp::tc {
 class DiagnosticTable;
@@ -50,7 +50,7 @@ struct SectionAnalysisResults {
 // Also extracts system-calls and memory-mapped IO declarations since this is the one time we iterate overthe whole IR
 // at once.
 SectionAnalysisResults split_to_sections(DiagnosticTable &diag, std::vector<MachineIR *> &prog,
-                                         const pepp::core::symbol::LeafTable &symtab,
+                                         const pepp::core::symbol::SymbolTable &symtab,
                                          asmb::SectionDescriptor initial_section = asmb::default_descriptor);
 
 // Lay out sections using assign_addresses.
@@ -66,12 +66,12 @@ std::optional<asmb::ArgumentConstraint> argument_constraint(const MachineIR &lin
 asmb::ProgramObjectCodeResult
 to_object_code(DiagnosticTable &diag, const asmb::IRMemoryAddressTable<Address> &,
                std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
-               const pepp::core::symbol::LeafTable &symtab);
+               const pepp::core::symbol::SymbolTable &symtab);
 
 // Writes one listing line program per listing.
 asmb::ElfResult to_elf(std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
                        const asmb::IRMemoryAddressTable<Address> &addrs,
-                       const asmb::ProgramObjectCodeResult &object_code, const pepp::core::symbol::LeafTable &symbols,
+                       const asmb::ProgramObjectCodeResult &object_code, const pepp::core::symbol::SymbolTable &symbols,
                        const std::vector<asmb::IO> &mmios, const asmb::DebugLineFiles &files = {},
                        const std::vector<const InlineMacroDefinition *> &macros = {},
                        pepp::bts::ElfMachineType machine = pepp::bts::ElfMachineType::EM_PEP10,

@@ -40,7 +40,7 @@
 #include "core/math/bitmanip/span.hpp"
 
 namespace pepp::core::symbol {
-class LeafTable;
+class SymbolTable;
 }
 
 namespace pepp::tc::asmb {
@@ -70,7 +70,7 @@ std::vector<DefinedSymbol>
 defined_symbols(const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
                 DebugFileTable &file_table);
 // Returns all undefined symbols of a table.
-std::vector<std::string_view> undefined_symbols(const pepp::core::symbol::LeafTable &table);
+std::vector<std::string_view> undefined_symbols(const pepp::core::symbol::SymbolTable &table);
 
 // Write the attributes shared by every compilation unit.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
@@ -160,7 +160,7 @@ template <typename Address>
 std::vector<pepp::bts::LineRow>
 write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_relocation, u32 offset_relocation,
                  const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                 const IRMemoryAddressTable<Address> &addrs, const pepp::core::symbol::LeafTable &table,
+                 const IRMemoryAddressTable<Address> &addrs, const pepp::core::symbol::SymbolTable &table,
                  bits::span<const Listing> listings, const DebugLineFiles &files = {},
                  const std::vector<const InlineMacroDefinition *> &macros = {}) {
   const auto source_name = source_unit_name(files);

@@ -14,13 +14,13 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/symbol/leaf_table.hpp"
+#include "core/compile/symbol/symbol_table.hpp"
 #include <catch/catch.hpp>
 #include "core/compile/symbol/entry.hpp"
 
-TEST_CASE("Leaf symbol tables", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+TEST_CASE("Symbol tables", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::core::symbol;
-  LeafTable table;
+  SymbolTable table;
   SECTION("a name has one entry and is case sensitive") {
     CHECK(table.get("hello") == nullptr);
     CHECK(!table.exists("hello"));

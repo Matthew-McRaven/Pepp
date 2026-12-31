@@ -38,7 +38,7 @@
 
 namespace pepp::core::symbol {
 class Entry;
-class LeafTable;
+class SymbolTable;
 } // namespace pepp::core::symbol
 
 namespace pepp::tc {
@@ -129,7 +129,7 @@ protected:
   Lexer &active_lexer() { return *_lexer_stack.top().first; }
 
   Context &_ctx;
-  std::shared_ptr<core::symbol::LeafTable> _symtab;
+  std::shared_ptr<core::symbol::SymbolTable> _symtab;
   std::shared_ptr<MacroTable> _macros;
 
 private:

@@ -19,7 +19,7 @@
 #include <string_view>
 #include <variant>
 #include <vector>
-#include "core/compile/symbol/leaf_table.hpp"
+#include "core/compile/symbol/symbol_table.hpp"
 #include "core/formats/dwarf/abbrev.hpp"
 #include "core/formats/dwarf/die_tree.hpp"
 #include "core/formats/dwarf/rnglists.hpp"
@@ -33,16 +33,17 @@
 namespace pepp::tc::asmb {
 namespace detail {
 // Returns the entry of a symbol with an address in the program, or null if there is none (e.g., after inlining).
-const pepp::core::symbol::Entry *find_placed_symbol(const pepp::core::symbol::LeafTable &table, std::string_view name);
+const pepp::core::symbol::Entry *find_placed_symbol(const pepp::core::symbol::SymbolTable &table,
+                                                    std::string_view name);
 
 // Fills in offsets, sizes, file numbers and block ranges. Omits attributes of symbols and objects without an address.
-pepp::bts::DebugInfoTree resolve_values(pepp::bts::DebugInfoTree tree, const pepp::core::symbol::LeafTable &table,
+pepp::bts::DebugInfoTree resolve_values(pepp::bts::DebugInfoTree tree, const pepp::core::symbol::SymbolTable &table,
                                         bits::span<const SizedFunction> functions, DebugFileTable &file_table);
 
 // Write the tree's range lists into one table of .debug_rnglists, and replace each by its offset.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 void write_range_lists(DwarfOutput<B, E> &out, pepp::bts::DebugInfoTree &tree,
-                       const pepp::core::symbol::LeafTable &table) {
+                       const pepp::core::symbol::SymbolTable &table) {
   std::vector<pepp::bts::DebugInfoTree::Value *> lists;
   for (auto &entry : tree.entries())
     for (auto &attribute : entry.attributes)
@@ -66,7 +67,7 @@ void write_range_lists(DwarfOutput<B, E> &out, pepp::bts::DebugInfoTree &tree,
 // Write a tree from detail::resolve_values() as a compilation unit, adding the attributes of Section 3.1.1.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 void write_tree_unit(DwarfOutput<B, E> &out, pepp::bts::DebugInfoTree tree, std::string_view name,
-                     size_t line_unit_offset, size_t range_list_offset, const pepp::core::symbol::LeafTable &table) {
+                     size_t line_unit_offset, size_t range_list_offset, const pepp::core::symbol::SymbolTable &table) {
   using enum pepp::bts::AttributeNames;
   using enum pepp::bts::AttributeForms;
   const auto root = tree.root();

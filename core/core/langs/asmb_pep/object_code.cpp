@@ -26,7 +26,7 @@
 #include "core/compile/ir_machine/line_function.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/symbol/entry.hpp"
-#include "core/compile/symbol/leaf_table.hpp"
+#include "core/compile/symbol/symbol_table.hpp"
 #include "core/formats/elf/enums.hpp"
 #include "core/langs/asmb/debug_info.hpp"
 #include "core/langs/asmb/object_code.hpp"
@@ -91,7 +91,7 @@ const FixupRule *find_fixup(const pepp::tc::MachineIR &line,
 
 pepp::tc::asmb_pep::SectionAnalysisResults
 pepp::tc::asmb_pep::split_to_sections(DiagnosticTable &diag, std::vector<MachineIR *> &prog,
-                                      const pepp::core::symbol::LeafTable &symtab,
+                                      const pepp::core::symbol::SymbolTable &symtab,
                                       asmb::SectionDescriptor initial_section) {
   SectionAnalysisResults ret;
   auto &grouped_ir = ret.grouped_ir;
@@ -243,11 +243,11 @@ struct ObjectVisitor : public IRVisitor {
   // On each call, out_bytes will be shortened by the size of the visited line;
   bits::span<u8> out_bytes;
   std::vector<asmb::Relocation> &relocations;
-  const pepp::core::symbol::LeafTable &symtab;
+  const pepp::core::symbol::SymbolTable &symtab;
   // Lines by address and the section are unused, since every Pep relocation is absolute.
   ObjectVisitor(DiagnosticTable &, const asmb::IRMemoryAddressTable<Address> &, const asmb::LinesByAddress &,
                 const asmb::SectionDescriptor &, bits::span<u8>, std::vector<asmb::Relocation> &,
-                const pepp::core::symbol::LeafTable &);
+                const pepp::core::symbol::SymbolTable &);
   // Record a relocation for the argument at offset into the section. False if it can't be relocated.
   bool relocate(const MachineIR &line, const asmb::Operand &arg, u16 offset);
   void visit(const EmptyLine *) override;
@@ -273,7 +273,7 @@ pepp::tc::asmb_pep::ObjectVisitor::ObjectVisitor(DiagnosticTable &diag,
                                                  const asmb::IRMemoryAddressTable<Address> &ir_to_address,
                                                  const asmb::LinesByAddress &, const asmb::SectionDescriptor &,
                                                  bits::span<u8> out_bytes, std::vector<asmb::Relocation> &relocs,
-                                                 const pepp::core::symbol::LeafTable &symtab)
+                                                 const pepp::core::symbol::SymbolTable &symtab)
     : diag(diag), ir_to_address(ir_to_address), out_bytes(out_bytes), relocations(relocs), symtab(symtab) {}
 
 bool pepp::tc::asmb_pep::ObjectVisitor::relocate(const MachineIR &line, const asmb::Operand &arg, u16 offset) {
@@ -401,7 +401,7 @@ std::optional<asmb::ArgumentConstraint> argument_constraint(const MachineIR &lin
 asmb::ProgramObjectCodeResult
 to_object_code(DiagnosticTable &diag, const asmb::IRMemoryAddressTable<Address> &addresses,
                std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
-               const pepp::core::symbol::LeafTable &symtab) {
+               const pepp::core::symbol::SymbolTable &symtab) {
   // Every section shares the 16-bit address space, so their sizes are summed, NOBITS included.
   u64 total = 0;
   for (const auto &[desc, ir] : prog) total += desc.byte_count;
@@ -421,7 +421,7 @@ pepp::tc::asmb::ElfResult
 pepp::tc::asmb_pep::to_elf(std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
                            const asmb::IRMemoryAddressTable<Address> &addrs,
                            const asmb::ProgramObjectCodeResult &object_code,
-                           const pepp::core::symbol::LeafTable &symbols, const std::vector<asmb::IO> &mmios,
+                           const pepp::core::symbol::SymbolTable &symbols, const std::vector<asmb::IO> &mmios,
                            const asmb::DebugLineFiles &files, const std::vector<const InlineMacroDefinition *> &macros,
                            pepp::bts::ElfMachineType machine, bits::span<const asmb::Listing> listings) {
   using namespace pepp::bts;

@@ -17,7 +17,7 @@
 #include <algorithm>
 #include <array>
 #include <stdexcept>
-#include "core/compile/symbol/leaf_table.hpp"
+#include "core/compile/symbol/symbol_table.hpp"
 #include "core/langs/asmb/object_code_error.hpp"
 #include "core/langs/expr/evaluator.hpp"
 #include "core/langs/expr/ir.hpp"
@@ -28,14 +28,14 @@ using pepp::tc::asmb::SymbolOffset;
 namespace expr = pepp::tc::expr;
 
 // Simplify first, so that e.g. sym - 1 + 3 becomes the constant + symbol which is easy to match against a relocation.
-expr::Tree simplified(const pepp::tc::asmb::Expression &exp, const pepp::core::symbol::LeafTable &symtab) {
+expr::Tree simplified(const pepp::tc::asmb::Expression &exp, const pepp::core::symbol::SymbolTable &symtab) {
   return expr::simplify(*exp.tree, exp.default_type, pepp::tc::asmb::types_of(symtab, exp.default_type),
                         pepp::tc::asmb::constants_of(symtab, exp.default_type));
 }
 
 // The value an argument encodes, typed so that its sign can be checked against a constraint.
 std::expected<pepp::tc::expr::Value, std::string> typed_value(const pepp::tc::asmb::Operand &operand,
-                                                              const pepp::core::symbol::LeafTable &symtab) {
+                                                              const pepp::core::symbol::SymbolTable &symtab) {
   using pepp::tc::expr::Value;
   using enum pepp::tc::expr::Signedness;
   if (std::holds_alternative<pepp::tc::asmb::Expression>(operand)) {
@@ -56,7 +56,7 @@ bool reject(pepp::tc::DiagnosticTable &diag, const pepp::tc::MachineIR &line, st
 } // namespace
 
 bool pepp::tc::asmb::validate_argument(DiagnosticTable &diag, const MachineIR &line, const Operand &operand,
-                                       const core::symbol::LeafTable &symtab, ArgumentConstraint constraint,
+                                       const core::symbol::SymbolTable &symtab, ArgumentConstraint constraint,
                                        u8 address_bits, bool narrowing_relocation) {
   using E = ObjectCodeError;
   // A symbol which can move is address-sized, whatever its current value.
@@ -78,7 +78,7 @@ bool pepp::tc::asmb::validate_value(DiagnosticTable &diag, const MachineIR &line
   return true;
 }
 
-bool pepp::tc::asmb::value_needs_relocation(const Operand &operand, const core::symbol::LeafTable &symtab) {
+bool pepp::tc::asmb::value_needs_relocation(const Operand &operand, const core::symbol::SymbolTable &symtab) {
   if (const auto *reference = std::get_if<SymbolReference>(&operand)) return !reference->target.symbol->is_constant();
   // Simplification replaces constant symbols with their values, so all remaining symbols need relocation.
   else if (const auto *expression = std::get_if<Expression>(&operand))
@@ -96,7 +96,7 @@ constexpr pepp::tc::asmb::OperandPattern constant_plus_difference_pattern{.kinds
 
 // Returns the value of a constant or of "end - start [+ constant]" within one section, otherwise an error message.
 std::expected<pepp::tc::expr::Value, std::string> size_of(const pepp::tc::SizeDirective &directive,
-                                                          const pepp::core::symbol::LeafTable &symtab) {
+                                                          const pepp::core::symbol::SymbolTable &symtab) {
   using E = pepp::tc::asmb::ObjectCodeError;
   const auto name = directive.symbol->name;
   const auto &operand = directive.size.operand;
@@ -119,7 +119,7 @@ std::expected<pepp::tc::expr::Value, std::string> size_of(const pepp::tc::SizeDi
 } // namespace
 
 void pepp::tc::asmb::assign_symbol_sizes(DiagnosticTable &diag, std::span<MachineIR *const> lines,
-                                         const core::symbol::LeafTable &symtab) {
+                                         const core::symbol::SymbolTable &symtab) {
   // The width of st_size in a 32-bit ELF file.
   static constexpr ArgumentConstraint st_size_constraint{32, expr::Signedness::Unsigned};
   for (const auto *line : lines) {
@@ -144,7 +144,7 @@ bool pepp::tc::asmb::SimplifiedOperand::matches(const OperandPattern &pattern) c
 }
 
 std::optional<pepp::tc::asmb::SimplifiedOperand>
-pepp::tc::asmb::simplify_operand(const Operand &operand, const core::symbol::LeafTable &symtab) {
+pepp::tc::asmb::simplify_operand(const Operand &operand, const core::symbol::SymbolTable &symtab) {
   using namespace bits;
   if (const auto *reference = std::get_if<SymbolReference>(&operand))
     return SimplifiedOperand{.symbols = {reference->target.symbol}, .addend = reference->target.addend};
@@ -173,7 +173,7 @@ pepp::tc::asmb::simplify_operand(const Operand &operand, const core::symbol::Lea
 }
 
 std::optional<SymbolOffset> pepp::tc::asmb::symbol_offset(const Operand &operand,
-                                                          const core::symbol::LeafTable &symtab) {
+                                                          const core::symbol::SymbolTable &symtab) {
   const auto simplified_operand = simplify_operand(operand, symtab);
   if (simplified_operand &&
       (simplified_operand->matches(symbol_pattern) || simplified_operand->matches(constant_plus_symbol_pattern)))

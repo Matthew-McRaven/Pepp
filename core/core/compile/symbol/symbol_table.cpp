@@ -15,19 +15,19 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/symbol/leaf_table.hpp"
+#include "core/compile/symbol/symbol_table.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/types.hpp"
 #include "fmt/format.h"
 
-pepp::core::symbol::Entry *pepp::core::symbol::LeafTable::reference(std::string_view name) noexcept {
+pepp::core::symbol::Entry *pepp::core::symbol::SymbolTable::reference(std::string_view name) noexcept {
   const auto id = _names.intern(name);
   auto &entry = _entries[id];
   if (!entry) entry = _arena.make<Entry>(_names.text(id));
   return entry;
 }
 
-pepp::core::symbol::Entry *pepp::core::symbol::LeafTable::define(std::string_view name) noexcept {
+pepp::core::symbol::Entry *pepp::core::symbol::SymbolTable::define(std::string_view name) noexcept {
   auto *entry = reference(name);
 
   if (entry->is_undefined()) entry->state = DefinitionState::Single;
@@ -35,27 +35,27 @@ pepp::core::symbol::Entry *pepp::core::symbol::LeafTable::define(std::string_vie
   return entry;
 }
 
-pepp::core::symbol::Entry *pepp::core::symbol::LeafTable::location_counter() noexcept {
+pepp::core::symbol::Entry *pepp::core::symbol::SymbolTable::location_counter() noexcept {
   auto *entry = define(fmt::format("<.{}>", _location_counters++));
   entry->value = Location{};
   entry->visibility = Visibility::Protected;
   return entry;
 }
 
-pepp::core::symbol::Entry *pepp::core::symbol::LeafTable::get(std::string_view name) const noexcept {
+pepp::core::symbol::Entry *pepp::core::symbol::SymbolTable::get(std::string_view name) const noexcept {
   if (const auto it = _entries.find(_names.find(name)); it != _entries.end()) return it->second;
   return nullptr;
 }
 
-bool pepp::core::symbol::LeafTable::exists(std::string_view name) const noexcept {
+bool pepp::core::symbol::SymbolTable::exists(std::string_view name) const noexcept {
   return _entries.contains(_names.find(name));
 }
 
-auto pepp::core::symbol::LeafTable::entries() const noexcept -> const pepp::core::symbol::LeafTable::map_t & {
+auto pepp::core::symbol::SymbolTable::entries() const noexcept -> const pepp::core::symbol::SymbolTable::map_t & {
   return _entries;
 }
 
-void pepp::core::symbol::enumerate(const LeafTable &table, std::vector<Entry *> &out) {
+void pepp::core::symbol::enumerate(const SymbolTable &table, std::vector<Entry *> &out) {
   for (const auto &[_, entry] : table.entries())
     if (!is_location_counter(*entry)) out.push_back(entry);
 }

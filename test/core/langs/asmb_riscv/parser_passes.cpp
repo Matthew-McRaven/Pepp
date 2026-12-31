@@ -22,7 +22,7 @@
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/compile/symbol/entry.hpp"
-#include "core/compile/symbol/leaf_table.hpp"
+#include "core/compile/symbol/symbol_table.hpp"
 #include "core/langs/asmb/macros.hpp"
 #include "core/langs/asmb/parser_error.hpp"
 #include "core/langs/asmb_riscv/parser.hpp"
