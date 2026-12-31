@@ -1,5 +1,8 @@
 #include "customgate.hpp"
 
+#include <QDebug>
+#include <QFile>
+
 #include "svgdom/SvgDocument.hpp"
 #include "svgdom/SvgLineElement.hpp"
 
