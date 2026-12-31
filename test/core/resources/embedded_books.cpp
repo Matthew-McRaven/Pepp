@@ -52,7 +52,7 @@ TEST_CASE("TarFilesystemProvider drives BuiltinRegistry", "[scope:core][scope:co
                         make_storage(R"({"version":2,"type":"figure","name":"05:03","arch":"pep10",)"
                                      R"("abstraction":"ASMB3","default_os":"os:pep10os","tests":["io0"],)"
                                      R"("fragments":[{"name":"pep","format":"pep","isDefault":true,)"
-                                     R"("from":{"file":"{ch}{fig}.pep"}}]})"))
+                                     R"("from":{"file":"../fig0503/{ch}{fig}.pep"}}]})"))
               .has_value());
   REQUIRE(writer.add_file("csde/ch05/fig0503/0503.pep", make_storage("LDBA 'H',i\r\n.END\r\n")).has_value());
   REQUIRE(writer.add_file("csde/ch05/fig0503/io0/input.txt", make_storage("in\n")).has_value());
@@ -63,10 +63,7 @@ TEST_CASE("TarFilesystemProvider drives BuiltinRegistry", "[scope:core][scope:co
   REQUIRE(tar.has_value());
 
   auto provider = pepp::TarFilesystemProvider::from_tar(std::move(*tar)).value();
-  CHECK(provider->dir_of("csde/ch05") == "csde/ch05");
-  CHECK(provider->dir_of("csde/ch05/fig0503/manifest.json") == "csde/ch05/fig0503");
-  CHECK(provider->join("../os/os.pep", "csde/ch05") == "csde/os/os.pep");
-  CHECK(!provider->read_file(provider->join("../../escape", "csde")).has_value());
+  CHECK(!provider->read_file("csde/../../escape").has_value());
   CHECK(provider->read_file("csde/empty.txt") == "");
 
   pepp::BuiltinRegistry reg(std::move(provider));

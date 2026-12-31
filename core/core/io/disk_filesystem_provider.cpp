@@ -38,22 +38,6 @@ std::optional<std::filesystem::path> DiskFilesystemProvider::resolve(const std::
   return target;
 }
 
-std::string DiskFilesystemProvider::join(const std::string &path, const std::string &parent) const {
-  const std::filesystem::path child(path);
-  if (child.is_absolute() || parent.empty()) return child.generic_string();
-  return (std::filesystem::path(parent) / child).lexically_normal().generic_string();
-}
-
-std::string DiskFilesystemProvider::dir_of(const std::string &path) const {
-  const auto resolved = resolve(path);
-  if (!resolved) return {};
-  std::error_code ec;
-  const auto target = std::filesystem::is_regular_file(*resolved, ec) ? resolved->parent_path() : *resolved;
-  const auto rel = std::filesystem::proximate(target, _base, ec);
-  if (ec || rel == ".") return {};
-  return rel.generic_string();
-}
-
 std::optional<std::string> DiskFilesystemProvider::read_file(const std::string &path) const {
   const auto resolved = resolve(path);
   std::error_code ec;

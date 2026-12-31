@@ -206,21 +206,6 @@ std::optional<std::string> TarFilesystemProvider::normalize_path(std::string_vie
   return clean_path;
 }
 
-std::string TarFilesystemProvider::join(const std::string &path, const std::string &parent) const {
-  const bool rooted = !path.empty() && (path.front() == '/' || path.front() == '\\');
-  const std::string raw_path = (rooted || parent.empty()) ? path : fmt::format("{}/{}", parent, path);
-  const auto clean_path = normalize_path(raw_path);
-  return clean_path.value_or("..");
-}
-
-std::string TarFilesystemProvider::dir_of(const std::string &path) const {
-  const auto clean_path = normalize_path(path);
-  if (!clean_path || clean_path->empty()) return {};
-  else if (_index->dirs.contains(*clean_path)) return *clean_path;
-  const auto slash = clean_path->rfind('/');
-  return (slash == std::string::npos) ? std::string{} : clean_path->substr(0, slash);
-}
-
 std::optional<std::string> TarFilesystemProvider::read_file(const std::string &path) const {
   const auto clean_path = normalize_path(path);
   if (!clean_path) return std::nullopt;

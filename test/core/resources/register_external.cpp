@@ -86,7 +86,6 @@ TEST_CASE("Registry using external data", "[scope:core][scope:core.io][kind:unit
     CHECK(!fs->read_file("../outer.txt").has_value());
     CHECK(!fs->read_file((dir.path / "outer.txt").string()).has_value());
     CHECK(fs->enumerate_files("..").empty());
-    CHECK(fs->dir_of("..").empty());
     const pepp::bts::DiskFilesystemProvider disk({});
     CHECK(disk.read_file((dir.path / "outer.txt").string()) == "outer\r\n");
     const auto children = disk.enumerate_files(dir.path.string());

@@ -1,6 +1,7 @@
 #include "builtin_registry.hpp"
 #include <algorithm>
 #include <deque>
+#include <filesystem>
 #include <optional>
 #include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
@@ -111,6 +112,13 @@ int int_at(const nlohmann::json &lines, std::size_t i, int fallback) {
   return (i < lines.size() && lines[i].is_number_integer()) ? lines[i].get<int>() : fallback;
 };
 
+// An absolute path replaces the directory.
+std::string join_path(const std::string &directory, const std::string &path) {
+  return (std::filesystem::path(directory) / path).lexically_normal().generic_string();
+}
+
+std::string parent_path(const std::string &path) { return std::filesystem::path(path).parent_path().generic_string(); }
+
 // Returns the file's text without '\r', since a checkout may convert line endings to CRLF.
 std::optional<std::string> read_text(const pepp::bts::FilesystemProvider &fs, const std::string &path) {
   auto text = fs.read_file(path);
@@ -171,7 +179,7 @@ std::unique_ptr<pepp::Fragment> load_fragment(const nlohmann::json &item, const 
     // Require one of "element" or "file" to be present.
     if (from.contains("file") && from["file"].is_string()) {
       auto rel_path = str_of(from, "file");
-      auto abs_path = fs->join(rel_path, manifest_dir);
+      auto abs_path = join_path(manifest_dir, rel_path);
       fragment->contents_fn = [fs, abs_path]() { return read_text(*fs, abs_path).value_or(""); };
     } else if (from.contains("element") && from["element"].is_string()) {
       auto key = str_of(from, "element");
@@ -212,7 +220,7 @@ std::unique_ptr<pepp::Fragment> load_fragment(const nlohmann::json &item, const 
 std::variant<std::monostate, _Figure, _Macro> load_figure(const nlohmann::json &manifest, const std::string &path,
                                                           const pepp::bts::FilesystemProvider *fs,
                                                           pepp::BuiltinRegistry *registry) {
-  const auto manifest_dir = fs->dir_of(path);
+  const auto manifest_dir = parent_path(path);
   const auto type = str_of(manifest, "type");
   // Extract chapter/figure name
   auto ch_fig = ch_fig_from_str(str_of(manifest, "name"));
@@ -245,7 +253,7 @@ std::variant<std::monostate, _Figure, _Macro> load_figure(const nlohmann::json &
         return std::monostate();
       }
       auto io_str = tests_it.get<std::string>();
-      auto abs_dir = fs->join(io_str, manifest_dir);
+      auto abs_dir = join_path(manifest_dir, io_str);
       auto io = load_test(abs_dir, fs);
       if (io == nullptr) {
         SPDLOG_WARN("Failed to load test from directory {}", abs_dir);
@@ -284,7 +292,7 @@ std::variant<std::monostate, _Figure, _Macro> load_figure(const nlohmann::json &
 std::variant<std::monostate, _Figure, _Macro> load_macro(const nlohmann::json &manifest, const std::string &path,
                                                          const pepp::bts::FilesystemProvider *fs) {
   _Macro ret;
-  auto manifest_dir = fs->dir_of(path);
+  auto manifest_dir = parent_path(path);
   if (!manifest.contains("fragments") || !manifest["fragments"].is_object()) {
     SPDLOG_WARN("Manifest missing required fragments object");
     return std::monostate();
@@ -302,7 +310,7 @@ std::variant<std::monostate, _Figure, _Macro> load_macro(const nlohmann::json &m
     const auto path = templatize(value.get<std::string>(), substitutions);
 
     // Load the macro
-    const auto macro_file_path = fs->join(path, manifest_dir);
+    const auto macro_file_path = join_path(manifest_dir, path);
     const auto macro_text = read_text(*fs, macro_file_path);
     if (!macro_text) continue;
     const bool is_hidden = bool_of(manifest, "isHidden", false);
@@ -429,7 +437,7 @@ void pepp::BuiltinRegistry::compute_dependencies(const Fragment *dependee) {
 std::shared_ptr<pepp::Book> pepp::BuiltinRegistry::load_book(const std::string &book_dir) {
   static const auto bookNameKey = "bookName";
   // Read ToC to get book name
-  const auto toc_path = _fs->join("toc.json", book_dir);
+  const auto toc_path = join_path(book_dir, "toc.json");
   auto toc_bytes = read_text(*_fs, toc_path);
   if (!toc_bytes) return nullptr;
   nlohmann::json toc;

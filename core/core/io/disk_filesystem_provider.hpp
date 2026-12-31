@@ -30,8 +30,6 @@ public:
   // An empty base allows any file and resolves relative paths against the working directory.
   explicit DiskFilesystemProvider(std::filesystem::path base_path);
 
-  std::string join(const std::string &path, const std::string &parent) const override;
-  std::string dir_of(const std::string &path) const override;
   std::optional<std::string> read_file(const std::string &path) const override;
   std::vector<std::string> enumerate_files(const std::string &directory) const override;
 
