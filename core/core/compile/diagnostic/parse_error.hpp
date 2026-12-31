@@ -31,7 +31,8 @@ template <typename Code> struct ParseError : std::runtime_error {
       : std::runtime_error(to_string(code, argument)), code(std::move(code)), location(location), argument(argument) {}
 
   Code code;
-  support::SourceLocation location; // The file is invalid if the parser does not know it.
+  // May be invalid when the parser cannot determine the source of the error.
+  support::SourceLocation location;
   std::string argument;
 };
 

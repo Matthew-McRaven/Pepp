@@ -233,11 +233,11 @@ void Parser::parse_instruction(Body &body) {
   const Token &next = _cursor.peek();
   if (!is_bare_id(next)) throw missing(NullaryError::Operation_Expected);
   const auto opcode = find_opcode_name(next.text);
-  if (!opcode) throw ParserError(UnaryError::Operation_Unknown, next.location, next.text);
+  if (!opcode) throw ParseError(UnaryError::Operation_Unknown, next.location, next.text);
   const Token name = _cursor.advance();
   if (*opcode != Opcode::Call) parse_operation_instruction(body, result, name, *opcode);
   else if (name.text == opcode_info(*opcode).name) parse_call_instruction(body, result, name);
-  else throw ParserError(UnaryError::Suffix_Invalid, name.location, name.text);
+  else throw ParseError(UnaryError::Suffix_Invalid, name.location, name.text);
 }
 
 void Parser::parse_call_instruction(Body &body, const std::optional<Token> &result, const Token &name) {
@@ -247,8 +247,8 @@ void Parser::parse_call_instruction(Body &body, const std::optional<Token> &resu
   const Attributes attributes = parse_instruction_attributes(Opcode::Call);
   expect_punct(Punct::Colon);
   const Signature signature = parse_function_type();
-  if (result && !signature.result.type.bits) throw ParserError(NullaryError::Result_Mismatch, name.location);
-  else if (args.size() != signature.params.size()) throw ParserError(NullaryError::Type_Count, name.location);
+  if (result && !signature.result.type.bits) throw ParseError(NullaryError::Result_Mismatch, name.location);
+  else if (args.size() != signature.params.size()) throw ParseError(NullaryError::Type_Count, name.location);
 
   const Ref target = operand_ref(body, callee, pointer_class(_module.subtarget.layout));
   std::vector<Ref> refs;
@@ -268,7 +268,7 @@ void Parser::parse_operation_instruction(Body &body, const std::optional<Token> 
   expect_punct(Punct::Arrow);
   const auto where = _cursor.peek().location;
   const auto returned = parse_result_class();
-  if (returned.has_value() != result.has_value()) throw ParserError(NullaryError::Result_Mismatch, where);
+  if (returned.has_value() != result.has_value()) throw ParseError(NullaryError::Result_Mismatch, where);
   const ValueClass cls = returned.value_or(ValueClass::None);
   const auto [operation, args] = bind_operands(body, name, opcode, operands, classes, cls, attributes);
   append_instruction(body, result, operation, cls, args, attributes.location);
@@ -306,25 +306,25 @@ std::pair<Operation, std::array<Ref, 2>> Parser::bind_operands(Body &body, const
   const std::size_t arity =
       (info.first_operand != OperandConstraint::None) + (info.second_operand != OperandConstraint::None);
   const auto constraints = info.operand_constraints();
-  if (operands.size() != arity) throw ParserError(VerifierErrorCode::Operand_Count, name.location, name.text);
-  else if (classes.size() != arity) throw ParserError(NullaryError::Type_Count, name.location);
+  if (operands.size() != arity) throw ParseError(VerifierErrorCode::Operand_Count, name.location, name.text);
+  else if (classes.size() != arity) throw ParseError(NullaryError::Type_Count, name.location);
   else if (info.format == OperationFormat::Alignment && !attributes.alignment)
-    throw ParserError(NullaryError::Alignment_Expected, name.location);
+    throw ParseError(NullaryError::Alignment_Expected, name.location);
   else if (info.format == OperationFormat::Size && !attributes.size)
-    throw ParserError(NullaryError::Size_Expected, name.location);
+    throw ParseError(NullaryError::Size_Expected, name.location);
   std::optional<std::string_view> suffix;
   // Skip the period.
   if (name.text.size() > info.name.size()) suffix = name.text.substr(info.name.size() + 1);
   const auto operation =
       make_operation(opcode, suffix, classes.empty() ? ValueClass::I16 : classes.front(), attributes);
-  if (!operation) throw ParserError(UnaryError::Suffix_Invalid, name.location, name.text);
+  if (!operation) throw ParseError(UnaryError::Suffix_Invalid, name.location, name.text);
 
   std::array<Ref, 2> args;
   for (std::size_t i = 0; i < arity; ++i) {
     const Token &tok = operands[i].token;
     if (tok.is_category(Category::ValueId)) typed_entry(body, tok, classes[i]);
     else if (classes[i] != operand_class(constraints[i], cls, _module.subtarget.layout, operation->unchecked_type()))
-      throw ParserError(UnaryError::Operand_Class, tok.location, tok.text);
+      throw ParseError(UnaryError::Operand_Class, tok.location, tok.text);
     args[i] = operand_ref(body, operands[i], classes[i]);
   }
   return {*operation, args};
@@ -503,7 +503,7 @@ Ref Parser::dollar_ref(const Function &fn, const Token &tok) {
     if (index && *index < fn.stack_slots.size() - 1) return Ref::slot(SlotID{*index + 1});
   } else if (const auto number = find_register(_module.subtarget.layout.arch, tok.text))
     return Ref::reg(RegID{*number});
-  throw ParserError(UnaryError::DollarId_Unknown, tok.location, tok.text);
+  throw ParseError(UnaryError::DollarId_Unknown, tok.location, tok.text);
 }
 
 Con Parser::operand_con(const Operand &operand, std::optional<ValueClass> cls) {
@@ -531,7 +531,7 @@ i64 Parser::parse_offset() {
 
 bool Parser::finish(Body &body) {
   bool complete = true;
-  const auto report = [&](const ParserErrorCode &error, bts::StringID name, const support::SourceLocation &where) {
+  const auto report = [&](const ParseErrorCode &error, bts::StringID name, const support::SourceLocation &where) {
     _diag.add_message(where, to_string(error, _module.names.text(name)), Severity::Error);
     complete = false;
   };
@@ -548,7 +548,7 @@ bool Parser::finish(Body &body) {
     // Catch here, because synchronize() would pass over text after this function.
     try {
       call.args[arg_index] = body.fn.get_con(literal_con(literal, cls));
-    } catch (const ParserError &e) {
+    } catch (const ParseError &e) {
       _diag.add_message(e.location, e.what(), Severity::Error);
       complete = false;
     }
@@ -572,7 +572,7 @@ NameEntry<Block *> &Parser::block_entry(Body &body, const Token &label) {
 NameEntry<Ref> &Parser::typed_entry(Body &body, const Token &name, ValueClass cls) {
   NameEntry<Ref> &entry = value_entry(body, name);
   if (entry.typed && body.fn.tmps[entry.target.index].cls != cls)
-    throw ParserError(VerifierErrorCode::Class_Mismatch, name.location, name.text);
+    throw ParseError(VerifierErrorCode::Class_Mismatch, name.location, name.text);
   body.builder.set_tmp_class(entry.target, cls);
   entry.typed = true;
   return entry;
@@ -590,7 +590,7 @@ Ref Parser::define_result(Body &body, const Token &name, ValueClass cls) {
 
 Block *Parser::define_block(Body &body, const Token &label) {
   auto &block = block_entry(body, label);
-  if (block.defined) throw ParserError(UnaryError::Block_Redefined, label.location, label.text);
+  if (block.defined) throw ParseError(UnaryError::Block_Redefined, label.location, label.text);
   block.defined = true;
   return block.target;
 }

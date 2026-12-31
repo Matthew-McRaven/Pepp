@@ -50,7 +50,7 @@ std::span<pepp::tc::MachineIR *const> pepp::tc::asmb::Parser::parse(DiagnosticTa
 
 namespace {
 using pepp::tc::asmb::NullaryError;
-using pepp::tc::asmb::ParserError;
+using pepp::tc::asmb::ParseError;
 using pepp::tc::asmb::UnaryError;
 
 NullaryError conditional_error(pepp::tc::asmb::Conditionals::Error error) {
@@ -64,12 +64,12 @@ NullaryError conditional_error(pepp::tc::asmb::Conditionals::Error error) {
   PEPP_UNREACHABLE();
 }
 
-ParserError macro_error(const pepp::tc::asmb::MacroCapture::Error &error, pepp::tc::support::SourceFileID file) {
+ParseError macro_error(const pepp::tc::asmb::MacroCapture::Error &error, pepp::tc::support::SourceFileID file) {
   using K = pepp::tc::asmb::MacroCapture::Error::Kind;
   switch (error.kind) {
-  case K::MissingNewline: return ParserError(NullaryError::Token_MissingNewline, {file, error.location});
-  case K::Unterminated: return ParserError(NullaryError::Macro_Unterminated, {file, error.location});
-  case K::Redefinition: return ParserError(UnaryError::Macro_Redefinition, {file, error.location}, error.macro);
+  case K::MissingNewline: return ParseError(NullaryError::Token_MissingNewline, {file, error.location});
+  case K::Unterminated: return ParseError(NullaryError::Macro_Unterminated, {file, error.location});
+  case K::Redefinition: return ParseError(UnaryError::Macro_Redefinition, {file, error.location}, error.macro);
   }
   PEPP_UNREACHABLE();
 }
@@ -91,7 +91,7 @@ void pepp::tc::asmb::Parser::parse_statements(DiagnosticTable &diag, std::vector
     try {
       if (auto *line = parse_statement(diag); line && lines) lines->push_back(line);
       else if (line) _streamer.append_line(line);
-    } catch (const ParserError &e) {
+    } catch (const ParseError &e) {
       synchronize();
       diag.add_message(_instantiation_location.value_or(e.location), e.what(), Severity::Fatal);
     }
@@ -134,9 +134,9 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_statement(DiagnosticTable &di
       if (!ret) {
         // The matched interval is invalid if the unrecognized token starts the line.
         const auto matched = matched_interval(cursor);
-        throw ParserError(UnaryError::Token_Invalid,
-                          {lexer.file(), matched.valid() ? matched : cursor.peek().location.span},
-                          token_repr(cursor.peek()));
+        throw ParseError(UnaryError::Token_Invalid,
+                         {lexer.file(), matched.valid() ? matched : cursor.peek().location.span},
+                         token_repr(cursor.peek()));
       } else {
         ret->location = {lexer.file(), matched_interval(cursor)};
       }
@@ -159,7 +159,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_statement(DiagnosticTable &di
   }
 
   if (!input_remains(cursor, lexer) && _conditionals.depth() > _conditional_floor)
-    throw ParserError(NullaryError::Conditional_Unterminated, {lexer.file(), {start_ival, lexer.cursor().location()}});
+    throw ParseError(NullaryError::Conditional_Unterminated, {lexer.file(), {start_ival, lexer.cursor().location()}});
 
   return ret;
 }
@@ -266,12 +266,12 @@ std::string pepp::tc::asmb::Parser::location_counter() {
   return std::string{_location_counter->name};
 }
 
-pepp::tc::asmb::ParserError pepp::tc::asmb::Parser::error(ParserErrorCode code, std::string_view argument) {
-  return ParserError(code, {active_lexer().file(), matched_interval(active_cursor())}, argument);
+pepp::tc::asmb::ParseError pepp::tc::asmb::Parser::error(ParseErrorCode code, std::string_view argument) {
+  return ParseError(code, {active_lexer().file(), matched_interval(active_cursor())}, argument);
 }
 
-pepp::tc::asmb::ParserError pepp::tc::asmb::Parser::error(const expr::Error &err) {
-  return ParserError(UnaryError::Expression_Invalid, {active_lexer().file(), err.location}, err.message());
+pepp::tc::asmb::ParseError pepp::tc::asmb::Parser::error(const expr::Error &err) {
+  return ParseError(UnaryError::Expression_Invalid, {active_lexer().file(), err.location}, err.message());
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_ascii() {
@@ -388,10 +388,10 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_macro_definition() {
   return definition;
 }
 
-pepp::tc::MachineIR *
-pepp::tc::asmb::Parser::parse_macro_instantiation(DiagnosticTable &diag, const std::string &macro,
-                                                  std::string_view written_name, Cursor::TokenIndex arguments_start,
-                                                  const std::optional<ParserError> &operand_error) {
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_macro_instantiation(DiagnosticTable &diag, const std::string &macro,
+                                                                       std::string_view written_name,
+                                                                       Cursor::TokenIndex arguments_start,
+                                                                       const std::optional<ParseError> &operand_error) {
   const auto args = split_arguments_after(arguments_start);
   // A name may have one definition per number of parameters.
   const auto definition = _macros->find(macro, args.size());

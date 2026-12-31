@@ -160,8 +160,8 @@ private:
   // Interval spanning from first to the last matched token or expression.
   LocationInterval matched_since(const Token &first) const;
   void expect_punct(Punct p);
-  ParserError missing(NullaryError error);
-  ParserError invalid();
+  ParseError missing(NullaryError error);
+  ParseError invalid();
 
   // Skip to the end of the command that failed, so that parsing resumes at the next command. A command ends at a ; or
   // at the } that closes it.
@@ -204,7 +204,7 @@ Script Parser::parse_script() {
       if (match_punct(_cursor, Punct::Semi)) continue;
       else if (auto command = parse_command()) ret.commands.emplace_back(std::move(*command));
       else throw invalid();
-    } catch (const ParserError &e) {
+    } catch (const ParseError &e) {
       _diag.add_message(e.location, e.what(), pepp::tc::Severity::Fatal);
       synchronize(cmd_mark.token_index());
     }
@@ -264,13 +264,13 @@ pepp::tc::ldscript::OutputFormat::Format Parser::parse_format() {
   const auto token = parse_name();
   if (!token) throw missing(NullaryError::Name_Expected);
   else if (const auto ret = pepp::tc::ldscript::output_format(token->text)) return *ret;
-  throw ParserError(UnaryError::Format_Unknown, token->location, token->text);
+  throw ParseError(UnaryError::Format_Unknown, token->location, token->text);
 }
 
 pepp::tc::ldscript::OutputArch Parser::parse_output_arch(const Token &keyword) {
   const Token token = parse_parenthesized_name();
   const auto machine = architecture(token.text);
-  if (!machine) throw ParserError(UnaryError::Architecture_Unknown, token.location, token.text);
+  if (!machine) throw ParseError(UnaryError::Architecture_Unknown, token.location, token.text);
   return OutputArch{*machine, matched_since(keyword)};
 }
 
@@ -397,7 +397,7 @@ std::optional<expr::Tree> Parser::parse_expression() {
   const auto start = _lexer.first_character();
   auto result = expr::parse(_lexer.cursor(), _options, dot);
   if (const auto *error = std::get_if<expr::Error>(&result))
-    throw ParserError(UnaryError::Expression_Invalid, {_lexer.file(), error->location}, error->message());
+    throw ParseError(UnaryError::Expression_Invalid, {_lexer.file(), error->location}, error->message());
   auto *parsed = std::get_if<expr::Parsed>(&result);
   if (!parsed) return std::nullopt;
   _cursor.push(_lexer.resume_after(parsed->after, start));
@@ -415,13 +415,13 @@ LocationInterval Parser::matched_since(const Token &first) const {
 }
 
 void Parser::expect_punct(Punct p) {
-  if (!match_punct(_cursor, p)) throw ParserError(UnaryError::Token_Expected, _cursor.peek().location, to_string(p));
+  if (!match_punct(_cursor, p)) throw ParseError(UnaryError::Token_Expected, _cursor.peek().location, to_string(p));
 }
 
-ParserError Parser::missing(NullaryError error) { return ParserError(error, _cursor.peek().location); }
-pepp::tc::ldscript::ParserError Parser::invalid() {
+ParseError Parser::missing(NullaryError error) { return ParseError(error, _cursor.peek().location); }
+pepp::tc::ldscript::ParseError Parser::invalid() {
   const Token &next = _cursor.peek();
-  return ParserError(UnaryError::Token_Invalid, next.location, token_repr(next));
+  return ParseError(UnaryError::Token_Invalid, next.location, token_repr(next));
 }
 
 void Parser::synchronize(Cursor::TokenIndex start) {

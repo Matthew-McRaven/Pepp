@@ -76,14 +76,14 @@ void Parser::parse_module() {
       else if (_cursor.peek().is_category(Category::SymbolRefId)) parse_data_def();
       else if (_cursor.peek().is_category(Category::TypeAlias)) parse_type_def();
       else if (const auto keyword = match_keyword(Keyword::Target)) {
-        if (!first) throw ParserError(NullaryError::Target_Misplaced, keyword->location);
+        if (!first) throw ParseError(NullaryError::Target_Misplaced, keyword->location);
         form_may_follow = true;
         parse_target();
       } else if (const auto form_keyword = match_keyword(Keyword::Form)) {
-        if (!form_allowed) throw ParserError(NullaryError::Form_Misplaced, form_keyword->location);
+        if (!form_allowed) throw ParseError(NullaryError::Form_Misplaced, form_keyword->location);
         parse_form();
-      } else throw ParserError(UnaryError::Token_Invalid, _cursor.peek().location, token_repr(_cursor.peek()));
-    } catch (const ParserError &e) {
+      } else throw ParseError(UnaryError::Token_Invalid, _cursor.peek().location, token_repr(_cursor.peek()));
+    } catch (const ParseError &e) {
       _diag.add_message(e.location, e.what(), Severity::Error);
       synchronize();
     }
@@ -94,7 +94,7 @@ void Parser::parse_module() {
 void Parser::parse_target() {
   const Token name = expect_bare_id();
   const auto layout = find_data_layout(name.text);
-  if (!layout) throw ParserError(UnaryError::Target_Unknown, name.location, name.text);
+  if (!layout) throw ParseError(UnaryError::Target_Unknown, name.location, name.text);
   _module.subtarget.layout = *layout;
 }
 
@@ -102,7 +102,7 @@ void Parser::parse_form() {
   const Token name = expect_bare_id();
   const auto tac_form = find_tac_form(name.text);
   // Only an omitted form line selects non-SSA IL.
-  if (!tac_form || *tac_form == TACForm::NonSSA) throw ParserError(UnaryError::Form_Unknown, name.location, name.text);
+  if (!tac_form || *tac_form == TACForm::NonSSA) throw ParseError(UnaryError::Form_Unknown, name.location, name.text);
   _module.form = *tac_form;
 }
 
@@ -119,7 +119,7 @@ void Parser::parse_type_def() {
   const Token name = _cursor.advance();
   AggregateType type;
   type.name = _module.names.intern(name.text);
-  if (find_type(type.name)) throw ParserError(UnaryError::Type_Redefined, name.location, name.text);
+  if (find_type(type.name)) throw ParseError(UnaryError::Type_Redefined, name.location, name.text);
   expect_punct(Punct::Eq);
   std::vector<Field> fields;
   expect_punct(Punct::LBrace);
@@ -134,7 +134,7 @@ void Parser::parse_type_def() {
   }
   type.fields = _module.arena.copy_array<Field>(fields);
   const auto layout = object_layout(type, _module.types, _module.subtarget.layout);
-  if (!layout) throw ParserError(NullaryError::Type_TooLarge, name.location);
+  if (!layout) throw ParseError(NullaryError::Type_TooLarge, name.location);
   type.layout = *layout;
   _types.emplace(type.name, TypeID{static_cast<u32>(_module.types.size())});
   _module.types.push_back(type);
@@ -144,7 +144,7 @@ Field Parser::parse_field() {
   if (!match_punct(Punct::LBrack)) return {parse_element_type()};
   const Token length = parse_array_length();
   if (length.value > std::numeric_limits<u32>::max())
-    throw ParserError(UnaryError::Literal_OutOfRange, length.location, length.text);
+    throw ParseError(UnaryError::Literal_OutOfRange, length.location, length.text);
   const Field ret{parse_element_type(), static_cast<u32>(length.value)};
   expect_punct(Punct::RBrack);
   return ret;
@@ -156,14 +156,14 @@ std::variant<DataType, TypeID> Parser::parse_element_type() {
   const DataType ret = parse_data_type().first;
   // A sign does not affect a layout.
   if (ret.encoding != Encoding::Bits && ret.encoding != Encoding::Float)
-    throw ParserError(NullaryError::FieldType_Expected, location);
+    throw ParseError(NullaryError::FieldType_Expected, location);
   return ret;
 }
 
 TypeID Parser::parse_type_alias() {
   const Token name = expect(Category::TypeAlias, NullaryError::Aggregate_Expected);
   const TypeID ret = find_type(_module.names.find(name.text));
-  if (!ret) throw ParserError(UnaryError::Type_Unknown, name.location, name.text);
+  if (!ret) throw ParseError(UnaryError::Type_Unknown, name.location, name.text);
   return ret;
 }
 
@@ -225,13 +225,13 @@ DataItem Parser::parse_data_item() {
   // i8 is a data type, not a keyword.
   const Token &element = _cursor.peek();
   if (element.category != TokenCategory::Identifier || element.text != "i8")
-    throw ParserError(UnaryError::Token_Expected, element.location, "i8");
+    throw ParseError(UnaryError::Token_Expected, element.location, "i8");
   _cursor.advance();
   expect_punct(Punct::RBrack);
   if (match_keyword(Keyword::Zeroinitializer)) return DataZeros{length.value};
   expect_keyword(Keyword::C);
   const std::string bytes = expect(TokenCategory::StringLiteral, NullaryError::String_Expected).string_value();
-  if (bytes.size() != length.value) throw ParserError(UnaryError::Length_Mismatch, length.location, length.text);
+  if (bytes.size() != length.value) throw ParseError(UnaryError::Length_Mismatch, length.location, length.text);
   return DataString{_module.names.intern(bytes)};
 }
 
@@ -241,7 +241,7 @@ Con Parser::parse_constant(DataType type, ValueClass cls) {
   const Token &tok = operand.token;
   if (tok.category == TokenCategory::IntegerConstant && is_integer(cls) &&
       !bits::fits_signed_or_unsigned(tok.value, tok.text.starts_with('-'), type.bits))
-    throw ParserError(UnaryError::Literal_OutOfRange, tok.location, tok.text);
+    throw ParseError(UnaryError::Literal_OutOfRange, tok.location, tok.text);
   return operand_con(operand, cls);
 }
 
@@ -255,14 +255,14 @@ bool Parser::parse_section_attribute(AttributeKey key, Section &section) {
 
 void Parser::check_section(const Section &section, const support::SourceLocation &location) const {
   if (!is_valid(section, _module.names))
-    throw ParserError(VerifierErrorCode::Section_Invalid, location, _module.names.text(section.flags));
+    throw ParseError(VerifierErrorCode::Section_Invalid, location, _module.names.text(section.flags));
 }
 
 bts::StringID Parser::parse_new_symbol() {
   const Token token = expect(Category::SymbolRefId, NullaryError::Symbol_Expected);
   const std::string symbol = token.string_value();
   const bts::StringID ret = _module.names.intern(symbol);
-  if (_symbols.contains(ret)) throw ParserError(VerifierErrorCode::Symbol_Redefined, token.location, symbol);
+  if (_symbols.contains(ret)) throw ParseError(VerifierErrorCode::Symbol_Redefined, token.location, symbol);
   return ret;
 }
 
@@ -283,7 +283,7 @@ AbiParam Parser::parse_abi_param() {
     return true;
   });
   if (ret.type != pointer_type(_module.subtarget.layout))
-    throw ParserError(VerifierErrorCode::Aggregate_Mismatch, location, to_string(ret.type));
+    throw ParseError(VerifierErrorCode::Aggregate_Mismatch, location, to_string(ret.type));
   return ret;
 }
 
@@ -316,7 +316,7 @@ const Token *Parser::match_keyword(Keyword keyword) {
 }
 
 void Parser::expect_punct(Punct p) {
-  if (!match_punct(p)) throw ParserError(UnaryError::Token_Expected, _cursor.peek().location, to_string(p));
+  if (!match_punct(p)) throw ParseError(UnaryError::Token_Expected, _cursor.peek().location, to_string(p));
 }
 
 Token Parser::expect(TokenCategory category, NullaryError error) {
@@ -326,7 +326,7 @@ Token Parser::expect(TokenCategory category, NullaryError error) {
 
 void Parser::expect_keyword(Keyword keyword) {
   if (!match_keyword(keyword))
-    throw ParserError(UnaryError::Token_Expected, _cursor.peek().location, to_string(keyword));
+    throw ParseError(UnaryError::Token_Expected, _cursor.peek().location, to_string(keyword));
 }
 
 Token Parser::expect_bare_id() {
@@ -334,7 +334,7 @@ Token Parser::expect_bare_id() {
   return _cursor.advance();
 }
 
-ParserError Parser::missing(NullaryError error) { return ParserError(error, _cursor.peek().location); }
+ParseError Parser::missing(NullaryError error) { return ParseError(error, _cursor.peek().location); }
 
 void Parser::synchronize() {
   while (!_cursor.peek().is_eof() && !starts_function(_cursor.peek()) && !at_definition()) _cursor.advance();

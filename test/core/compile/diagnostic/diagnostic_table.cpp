@@ -18,7 +18,6 @@
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include <algorithm>
 #include <catch/catch.hpp>
-#include <iterator>
 #include <string>
 #include <vector>
 
@@ -40,11 +39,6 @@ TEST_CASE("Diagnostic table", "[scope:core][scope:core.compile][kind:unit][arch:
   // File-less diagnostics sort before every file.
   CHECK(order == std::vector<std::string>{"none3", "a2", "a5", "b1"});
   CHECK(table.count(Severity::Error) == 3);
-
-  const auto [lower, upper] = table.overlapping_interval(LocationInterval(Location(0, 0), Location(9, 0)));
-  REQUIRE(lower != upper);
-  CHECK(lower->second.message == "none3");
-  CHECK(std::next(lower) == upper);
 
   table.add_message(SourceLocation{a, Location(7, 0)}, "with notes", Severity::Error,
                     {{SourceLocation{b, Location(0, 0)}, "first"}, {SourceLocation{a, Location(1, 0)}, "second"}});

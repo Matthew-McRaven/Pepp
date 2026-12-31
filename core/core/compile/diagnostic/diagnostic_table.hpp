@@ -33,7 +33,7 @@ struct DiagnosticNote {
 struct Diagnostic {
   std::string message;
   Severity severity;
-  // Printed after the diagnostic, in order.
+  // Printed after the diagnostic, in insertion order.
   std::vector<DiagnosticNote> notes = {};
 };
 
@@ -53,12 +53,6 @@ public:
   auto end() const { return _raw.cend(); }
   auto cbegin() const { return _raw.cbegin(); }
   auto cend() const { return _raw.cend(); }
-  // Finds the diagnostics without a file that lie within i.
-  auto overlapping_interval(support::LocationInterval i) const {
-    auto lb = i.lower().valid() ? _raw.lower_bound({{}, i.lower()}) : _raw.cbegin();
-    auto ub = i.upper().valid() ? _raw.upper_bound({{}, i.upper()}) : _raw.cend();
-    return std::pair{lb, ub};
-  }
   size_t count() const;
   // Number of Diagnostics at or above a given severity.
   size_t count(Severity minimum) const;

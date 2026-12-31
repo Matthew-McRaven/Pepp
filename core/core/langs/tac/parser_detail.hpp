@@ -247,7 +247,7 @@ private:
   template <typename Item> bool parse_param_list(Item &&item);
   // { <attribute-entry> (, <attribute-entry>)* }. The callback reads any value and returns false to reject the key.
   template <typename Value> void parse_dictionary_attribute(Value &&value);
-  ParserError missing(NullaryError error);
+  ParseError missing(NullaryError error);
   // Skip to the next define, declare, or type or data definition.
   void synchronize();
 
@@ -304,11 +304,11 @@ template <typename Value> void Parser::parse_dictionary_attribute(Value &&value)
   do {
     const Token key = expect_bare_id();
     if (std::ranges::contains(keys, key.text))
-      throw ParserError(UnaryError::Attribute_Duplicate, key.location, key.text);
+      throw ParseError(UnaryError::Attribute_Duplicate, key.location, key.text);
     keys.push_back(key.text);
     const auto attribute = find_attribute(key.text);
     if (!attribute || attribute->takes_value) expect_punct(Punct::Eq);
-    if (!attribute || !value(attribute->key)) throw ParserError(UnaryError::Attribute_Unknown, key.location, key.text);
+    if (!attribute || !value(attribute->key)) throw ParseError(UnaryError::Attribute_Unknown, key.location, key.text);
   } while (match_punct(Punct::Comma));
   expect_punct(Punct::RBrace);
 }

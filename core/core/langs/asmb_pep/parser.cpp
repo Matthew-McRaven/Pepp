@@ -33,7 +33,7 @@
 
 namespace {
 using pepp::tc::asmb::NullaryError;
-using pepp::tc::asmb::ParserError;
+using pepp::tc::asmb::ParseError;
 using pepp::tc::asmb::UnaryError;
 using pepp::tc::expr::Options;
 constexpr Options expression_options{.default_type = {16, pepp::tc::expr::Signedness::Unsigned},
@@ -61,30 +61,30 @@ std::optional<std::string> identifier_of(const pepp::tc::asmb::ExpressionResult 
 
 // Why the written operands do not fit an alternative, or nullopt if they do. Nothing is lowered, so trying an
 // alternative has no effect on the symbol table.
-std::optional<ParserError> mismatch(const pep::Dialect &dialect, const pep::MnemonicDescriptor &mn,
-                                    std::span<const pepp::tc::asmb::ExpressionResult> ops,
-                                    const pepp::tc::support::SourceLocation &location) {
+std::optional<ParseError> mismatch(const pep::Dialect &dialect, const pep::MnemonicDescriptor &mn,
+                                   std::span<const pepp::tc::asmb::ExpressionResult> ops,
+                                   const pepp::tc::support::SourceLocation &location) {
   const auto operands = mn.operands();
   for (std::size_t it = 0; it < operands.size(); it++) {
     const bool present = it < ops.size();
     switch (operands[it]) {
     case OT::Value:
-      if (!present) return ParserError(NullaryError::Operand_Missing, location);
+      if (!present) return ParseError(NullaryError::Operand_Missing, location);
       break;
     case OT::AddressingMode: {
-      if (!present) return ParserError(NullaryError::AddressingMode_Required, location);
+      if (!present) return ParseError(NullaryError::AddressingMode_Required, location);
       const auto name = identifier_of(ops[it]);
-      if (!name) return ParserError(NullaryError::AddressingMode_Missing, location);
+      if (!name) return ParseError(NullaryError::AddressingMode_Missing, location);
       else if (const auto mode = dialect.parse_addressing_mode(*name); !mode)
-        return ParserError(NullaryError::AddressingMode_Invalid, location);
+        return ParseError(NullaryError::AddressingMode_Invalid, location);
       else if (!mn.allows(*mode))
-        return ParserError(UnaryError::AddressingMode_InvalidForMnemonic, location, bits::to_upper(*name));
+        return ParseError(UnaryError::AddressingMode_InvalidForMnemonic, location, bits::to_upper(*name));
       break;
     }
     case OT::None: break;
     }
   }
-  if (ops.size() > operands.size()) return ParserError(NullaryError::Token_MissingNewline, location);
+  if (ops.size() > operands.size()) return ParseError(NullaryError::Token_MissingNewline, location);
   return std::nullopt;
 }
 } // namespace
@@ -133,7 +133,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_instruction(DiagnosticTab
 
   // Parse the operands once and try to match them against each alternative. On failure, keep the error of the
   // alternative with the most operands, since it is the most general.
-  std::optional<ParserError> mismatch_error;
+  std::optional<asmb::ParseError> mismatch_error;
   if (first != last) {
     const auto ops = parse_operands();
     std::size_t problem_arity = 0;

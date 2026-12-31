@@ -74,7 +74,7 @@ std::string to_string(UnaryError err, std::string_view arg) {
   throw std::logic_error("to_string: UnaryError out of range");
 }
 
-std::string to_string(const ParserErrorCode &code, std::string_view arg) {
+std::string to_string(const ParseErrorCode &code, std::string_view arg) {
   if (const auto *nullary = std::get_if<NullaryError>(&code)) return to_string(*nullary);
   else if (const auto *unary = std::get_if<UnaryError>(&code)) return to_string(*unary, arg);
   return to_string(std::get<VerifierErrorCode>(code), arg);

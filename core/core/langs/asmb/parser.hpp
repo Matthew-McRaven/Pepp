@@ -95,7 +95,7 @@ protected:
   // Expands a macro. If an instruction shares its name, pass the operand error to throw if the macro fails too.
   MachineIR *parse_macro_instantiation(DiagnosticTable &, const std::string &macro, std::string_view written_name,
                                        Cursor::TokenIndex arguments_start,
-                                       const std::optional<ParserError> &operand_error);
+                                       const std::optional<ParseError> &operand_error);
   // Consumes the line up to any comment, and returns its comma-separated arguments.
   std::vector<std::string> split_remaining_arguments();
   // Like split_remaining_arguments(), but the arguments start at an earlier token.
@@ -106,7 +106,7 @@ protected:
   Operand lower(const expr::Parsed &expression);
   // Returns an empty operand if there is no argument.
   Operand parse_argument();
-  // The parse_*_argument functions below throw a ParserError for a missing or mistyped argument.
+  // The parse_*_argument functions below throw a ParseError for a missing or mistyped argument.
   Operand parse_numeric_argument();
   Operand parse_hex_argument();
   Operand parse_identifier_argument();
@@ -121,9 +121,9 @@ protected:
   // Returns the value of an argument, or throws the given error if a symbol in it is not yet a constant.
   u64 constant_value(const Operand &arg, NullaryError not_constant);
   // Returns an error at the matched tokens.
-  ParserError error(ParserErrorCode code, std::string_view argument = {});
+  ParseError error(ParseErrorCode code, std::string_view argument = {});
   // Returns an Expression_Invalid error at the expression parser's location.
-  ParserError error(const expr::Error &err);
+  ParseError error(const expr::Error &err);
 
   // The lexer for the text being parsed, either the source or a macro body expanded within it.
   Cursor &active_cursor() { return *_lexer_stack.top().second; }

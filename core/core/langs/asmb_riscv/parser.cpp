@@ -43,7 +43,6 @@
 namespace {
 namespace expr = pepp::tc::expr;
 using pepp::tc::asmb::NullaryError;
-using pepp::tc::asmb::ParserError;
 using pepp::tc::asmb::UnaryError;
 } // namespace
 
@@ -486,7 +485,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_instruction(DiagnosticT
   // A macro rereads everything after its name as text, even tokens already parsed as operands.
   asmb::Cursor::Mark after_name(cursor);
 
-  std::optional<ParserError> mismatch_error;
+  std::optional<asmb::ParseError> mismatch_error;
   if (first != last) {
     const auto ops = parse_operands();
     std::optional<NullaryError> problem;

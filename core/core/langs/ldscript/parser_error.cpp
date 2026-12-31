@@ -36,7 +36,7 @@ std::string pepp::tc::ldscript::to_string(UnaryError err, std::string_view arg) 
   PEPP_UNREACHABLE();
 }
 
-std::string pepp::tc::ldscript::to_string(const ParserErrorCode &code, std::string_view arg) {
+std::string pepp::tc::ldscript::to_string(const ParseErrorCode &code, std::string_view arg) {
   if (const auto *nullary = std::get_if<NullaryError>(&code)) return to_string(*nullary);
   return to_string(std::get<UnaryError>(code), arg);
 }

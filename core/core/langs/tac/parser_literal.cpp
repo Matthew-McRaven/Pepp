@@ -48,7 +48,7 @@ template <std::floating_point T> T float_value(const Token &tok) {
   if (tok.text.find_first_of("IN") == std::string_view::npos) {
     if (const auto value = bits::from_chars_exact<T>(tok.text)) return *value;
   } else if (const auto value = nonfinite_value<T>(tok.text)) return *value;
-  throw ParserError(UnaryError::Literal_OutOfRange, tok.location, tok.text);
+  throw ParseError(UnaryError::Literal_OutOfRange, tok.location, tok.text);
 }
 } // namespace
 
@@ -56,7 +56,7 @@ Con literal_con(const Token &tok, std::optional<ValueClass> cls) {
   const bool is_float = tok.is_category(Category::Float);
   if (cls == ValueClass::F32) return Con{float_value<float>(tok)};
   else if (cls == ValueClass::F64 || (is_float && !cls)) return Con{float_value<double>(tok)};
-  else if (is_float) throw ParserError(UnaryError::Operand_Class, tok.location, tok.text);
+  else if (is_float) throw ParseError(UnaryError::Operand_Class, tok.location, tok.text);
   return Con{static_cast<i64>(tok.value)};
 }
 

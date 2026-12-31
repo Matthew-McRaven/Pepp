@@ -76,12 +76,12 @@ enum class UnaryError : u8 {
 };
 
 // A VerifierErrorCode reports a rule checked by both the parser and verify().
-using ParserErrorCode = std::variant<NullaryError, UnaryError, VerifierErrorCode>;
+using ParseErrorCode = std::variant<NullaryError, UnaryError, VerifierErrorCode>;
 
 std::string to_string(NullaryError err);
 std::string to_string(UnaryError err, std::string_view arg);
-std::string to_string(const ParserErrorCode &code, std::string_view arg);
+std::string to_string(const ParseErrorCode &code, std::string_view arg);
 
-using ParserError = ParseError<ParserErrorCode>;
+using ParseError = pepp::tc::ParseError<ParseErrorCode>;
 
 } // namespace pepp::tc::tac

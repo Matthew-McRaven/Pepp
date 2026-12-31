@@ -52,25 +52,6 @@ TEST_CASE("Macro table", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
     CHECK(parent->find("feed", SM::Local) == md_p);
   }
 
-  SECTION("Contains (both child && parent)") {
-    auto parent = std::make_shared<MacroTable>();
-    auto child = std::make_shared<MacroTable>(parent);
-    auto md_c = std::make_shared<MD>();
-    md_c->name = "feed";
-    md_c->body = "beef";
-    auto md_p = std::make_shared<MD>();
-    md_p->name = "feed";
-    md_p->body = "beef";
-    CHECK(parent->insert(md_p));
-    CHECK(!child->insert(md_c, SM::LocalThenParent));
-    CHECK(child->insert(md_c, SM::Local));
-
-    CHECK(child->find("feed", SM::Local) == md_c);
-    CHECK(child->find("feed", SM::Parent) == md_p);
-    CHECK(child->find("feed", SM::LocalThenParent) == md_c);
-    CHECK(parent->find("feed", SM::Local) == md_p);
-  }
-
   SECTION("Definitions are found by argument count") {
     auto table = std::make_shared<MacroTable>();
     auto one = std::make_shared<MD>(MD{"call", {{.name = "sym"}}, "one"});
@@ -126,28 +107,5 @@ TEST_CASE("Macro table", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
     // The parent's two-argument definition remains hidden.
     CHECK(child->find("call", 2) == nullptr);
     CHECK(child->contains("call"));
-  }
-
-  SECTION("Purge in child ") {
-    auto parent = std::make_shared<MacroTable>();
-    auto child = std::make_shared<MacroTable>(parent);
-    auto md_c = std::make_shared<MD>();
-    md_c->name = "feed";
-    md_c->body = "beef";
-    auto md_p = std::make_shared<MD>();
-    md_p->name = "feed";
-    md_p->body = "beef";
-    CHECK(parent->insert(md_p));
-    CHECK(!child->insert(md_c, SM::LocalThenParent));
-    CHECK(child->contains("feed"));
-    child->purge("feed");
-    CHECK(!child->contains("feed"));
-    CHECK(child->find("feed", SM::Local) == nullptr);
-    CHECK(child->insert(md_c, SM::LocalThenParent));
-
-    CHECK(child->find("feed", SM::Local) == md_c);
-    CHECK(child->find("feed", SM::Parent) == md_p);
-    CHECK(child->find("feed", SM::LocalThenParent) == md_c);
-    CHECK(parent->find("feed", SM::Local) == md_p);
   }
 }

@@ -28,7 +28,8 @@ namespace pepp::tc {
 
 using PresumedLocationOf = std::function<support::PresumedLocation(const support::SourceLocation &)>;
 
-// Returns one line per diagnostic or note (e.g., "main.c:1:5: error: ..."). One without a file gets the default file.
+// Returns one line per diagnostic or note (e.g., "main.c:1:5: error: ...").
+// If the source file is not found, the default is used instead.
 std::string format_diagnostics(const DiagnosticTable &diagnostics, const support::SourceFileTable &sources,
                                std::string_view default_file = {}, Severity least_severity = Severity::Note,
                                const PresumedLocationOf &presumed_location = {});

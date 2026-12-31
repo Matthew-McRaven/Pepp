@@ -24,8 +24,8 @@
 
 namespace pepp::tc::support {
 
-// The #line directives of each file, which renumber later lines and rename the file. A file read twice shares its
-// directives.
+// Track the #line directives of each file, which renumber later lines and rename the file.
+// Re-reading a file will share its directives.
 // TODO: Key the directives by inclusion, as Clang's FileID does. A macro-dependent #line in a header read twice leaves
 // a stale entry from the first inclusion, which skews the lines reported for the second.
 class LineTable {
