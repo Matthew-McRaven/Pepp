@@ -29,7 +29,7 @@
 #include <stdexcept>
 #include <utility>
 #include "core/ds/graph/undirected_graph.hpp"
-#include "core/ds/insert_sorted.hpp"
+#include "core/ds/sorted_vector.hpp"
 
 namespace pepp::tc::regalloc {
 

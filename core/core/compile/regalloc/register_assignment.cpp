@@ -33,7 +33,7 @@
 #include <utility>
 #include "core/compile/regalloc/elimination_ordering.hpp"
 #include "core/compile/regalloc/tree_decomposition.hpp"
-#include "core/ds/sort_unique.hpp"
+#include "core/ds/sorted_vector.hpp"
 
 namespace pepp::tc::regalloc {
 

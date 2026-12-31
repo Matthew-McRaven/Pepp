@@ -42,7 +42,7 @@
 #include <stdexcept>
 #include <utility>
 #include "core/ds/dynamic_bitset.hpp"
-#include "core/ds/sort_unique.hpp"
+#include "core/ds/sorted_vector.hpp"
 
 namespace pepp::tc::tac {
 

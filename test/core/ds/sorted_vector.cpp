@@ -14,16 +14,19 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#pragma once
 
-#include <algorithm>
+#include "core/ds/sorted_vector.hpp"
+#include <catch/catch.hpp>
 #include <vector>
+#include "core/integers.h"
 
-namespace pepp::bts {
-
-// Inserts into a sorted vector, before any equal value.
-template <typename T> void insert_sorted(std::vector<T> &values, const T &value) {
-  values.insert(std::ranges::lower_bound(values, value), value);
+TEST_CASE("Sorted vector", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
+  using namespace pepp::bts;
+  std::vector<u32> values{5, 2, 9, 5, 2};
+  sort_unique(values);
+  CHECK(values == std::vector<u32>{2, 5, 9});
+  for (const u32 value : {1, 5, 11}) insert_sorted_unique(values, value);
+  CHECK(values == std::vector<u32>{1, 2, 5, 9, 11});
+  for (const u32 value : {0, 5, 12}) insert_sorted(values, value);
+  CHECK(values == std::vector<u32>{0, 1, 2, 5, 5, 9, 11, 12});
 }
-
-} // namespace pepp::bts

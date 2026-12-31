@@ -39,11 +39,32 @@
  */
 
 #include "core/ds/unicode/xid.hpp"
-#include "core/ds/unicode/code_point_range.hpp"
+#include <algorithm>
+#include <cstddef>
+#include <span>
 
 namespace pepp::bts {
 namespace {
 
+// An inclusive range of code points.
+struct CodePointRange {
+  char32_t first;
+  char32_t last;
+};
+
+constexpr bool are_sorted_disjoint(std::span<const CodePointRange> ranges) noexcept {
+  for (std::size_t i = 0; i < ranges.size(); ++i) {
+    if (ranges[i].first > ranges[i].last || (i > 0 && ranges[i - 1].last >= ranges[i].first)) return false;
+  }
+  return true;
+}
+
+constexpr bool contains_code_point(std::span<const CodePointRange> ranges, char32_t code_point) noexcept {
+  const auto range = std::ranges::lower_bound(ranges, code_point, {}, &CodePointRange::last);
+  return range != ranges.end() && range->first <= code_point;
+}
+
+// XID_Start in DerivedCoreProperties.txt of Unicode 15.1.0.
 // clang-format off
 constexpr CodePointRange xid_start[] = {
   {0x41, 0x5A},       {0x61, 0x7A},       {0xAA, 0xAA},       {0xB5, 0xB5},
@@ -215,6 +236,7 @@ constexpr CodePointRange xid_start[] = {
   {0x2F800, 0x2FA1D}, {0x30000, 0x3134A}, {0x31350, 0x323AF},
 };
 
+// The XID_Continue code points outside XID_Start, also from Unicode 15.1.0.
 constexpr CodePointRange xid_cont[] = {
   {0x30, 0x39},       {0x5F, 0x5F},       {0xB7, 0xB7},       {0x300, 0x36F},
   {0x387, 0x387},     {0x483, 0x487},     {0x591, 0x5BD},     {0x5BF, 0x5BF},

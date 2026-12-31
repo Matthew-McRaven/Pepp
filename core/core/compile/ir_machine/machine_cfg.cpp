@@ -26,7 +26,7 @@
 #include "core/compile/ir_machine/line_function.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/symbol/entry.hpp"
-#include "core/ds/sort_unique.hpp"
+#include "core/ds/sorted_vector.hpp"
 #include "core/langs/expr/traversal.hpp"
 
 namespace pepp::tc {

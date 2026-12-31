@@ -27,7 +27,7 @@
 #include <utility>
 #include "core/compile/ir_tac/traversal.hpp"
 #include "core/ds/disjoint_set.hpp"
-#include "core/ds/sort_unique.hpp"
+#include "core/ds/sorted_vector.hpp"
 
 namespace pepp::tc::regalloc {
 

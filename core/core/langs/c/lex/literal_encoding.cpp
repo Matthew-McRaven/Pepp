@@ -117,7 +117,6 @@ bool take_closing_quote(std::string_view &body, char quote) noexcept {
   return true;
 }
 
-// Encode a character in code units of the given byte width.
 bts::CodeUnits encode_code_point(char32_t code_point, u8 size) {
   if (size == 1) return bts::encode_utf8(code_point);
   else if (size == 2) return bts::encode_utf16(code_point);

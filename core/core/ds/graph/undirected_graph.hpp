@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <span>
 #include <vector>
+#include "core/ds/sorted_vector.hpp"
 #include "core/integers.h"
 
 namespace pepp::bts {
@@ -37,8 +38,8 @@ public:
     // Look up both nodes before changing either.
     std::vector<u32> &of_a = _neighbors.at(a), &of_b = _neighbors.at(b);
     if (a == b) return;
-    insert(of_a, b);
-    insert(of_b, a);
+    insert_sorted_unique(of_a, b);
+    insert_sorted_unique(of_b, a);
   }
 
   bool has_edge(u32 a, u32 b) const {
@@ -51,12 +52,6 @@ public:
   std::span<const u32> neighbors(u32 node) const { return _neighbors.at(node); }
 
 private:
-  // Inserts a node into a sorted list if absent.
-  static void insert(std::vector<u32> &list, u32 node) {
-    const auto at = std::ranges::lower_bound(list, node);
-    if (at == list.end() || *at != node) list.insert(at, node);
-  }
-
   // Indexed by node. Each list is sorted and has no repeats.
   std::vector<std::vector<u32>> _neighbors;
 };

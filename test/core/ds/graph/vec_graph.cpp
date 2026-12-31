@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <array>
 #include <catch.hpp>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -30,5 +31,6 @@ TEST_CASE("VecGraph", "[scope:core][scope:core.ds][kind:unit][arch:*][!throws]")
   CHECK(graph.size() == 3);
   CHECK(graph.successors(1).empty());
   CHECK_THROWS_AS(graph.successors(3), std::out_of_range);
+  CHECK_THROWS_AS(graph.successors(std::numeric_limits<u32>::max()), std::out_of_range);
   CHECK_THROWS_AS((pepp::bts::VecGraph<int>{2, edges}), std::out_of_range);
 }

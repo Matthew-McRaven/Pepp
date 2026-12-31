@@ -26,4 +26,15 @@ template <typename T> void sort_unique(std::vector<T> &values) {
   values.erase(std::ranges::unique(values).begin(), values.end());
 }
 
+// Inserts into a sorted vector, before any equal value.
+template <typename T> void insert_sorted(std::vector<T> &values, const T &value) {
+  values.insert(std::ranges::lower_bound(values, value), value);
+}
+
+// Inserts into a sorted vector unless it already has an equal value.
+template <typename T> void insert_sorted_unique(std::vector<T> &values, const T &value) {
+  const auto at = std::ranges::lower_bound(values, value);
+  if (at == values.end() || *at != value) values.insert(at, value);
+}
+
 } // namespace pepp::bts

@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <stdexcept>
 #include <unordered_map>
 #include <vector>
 #include "core/ds/opaque_handle.hpp"
@@ -28,7 +29,8 @@ public:
   void push_scope() { _scopes.emplace_back(); }
   std::size_t depth() const { return _scopes.size(); }
   void pop_scope() {
-    if (!_scopes.empty()) _scopes.pop_back();
+    check_open();
+    _scopes.pop_back();
   }
 
   // Returns the key's value from the nearest scope that defines it, or null.
@@ -43,12 +45,21 @@ public:
     const auto found = _scopes.back().find(key);
     return found != _scopes.back().end() ? &found->second : nullptr;
   }
-  // Returns the entries of the innermost scope. Requires a scope.
-  const std::unordered_map<Key, Value, Hash> &innermost_entries() const { return _scopes.back(); }
-  // Replaces an earlier value for the key in the innermost scope. Requires a scope.
-  void define(const Key &key, const Value &value) { _scopes.back().insert_or_assign(key, value); }
+  const std::unordered_map<Key, Value, Hash> &innermost_entries() const {
+    check_open();
+    return _scopes.back();
+  }
+  // Replaces an earlier value for the key in the innermost scope.
+  void define(const Key &key, const Value &value) {
+    check_open();
+    _scopes.back().insert_or_assign(key, value);
+  }
 
 private:
+  void check_open() const {
+    if (_scopes.empty()) throw std::logic_error("ScopedMap: no scope is open");
+  }
+
   // Outermost first.
   std::vector<std::unordered_map<Key, Value, Hash>> _scopes;
 };

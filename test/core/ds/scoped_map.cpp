@@ -17,13 +17,15 @@
 
 #include "core/ds/scoped_map.hpp"
 #include <catch/catch.hpp>
+#include <stdexcept>
 
 TEST_CASE("Scoped map restores shadowed entries when the inner scope is popped",
-          "[scope:core][scope:core.ds][kind:unit][arch:*]") {
+          "[scope:core][scope:core.ds][kind:unit][arch:*][!throws]") {
   using Key = pepp::bts::OpaqueHandle<struct ScopedMapTestTag>;
   constexpr Key shadowed{1}, outer_only{2};
   pepp::bts::ScopedMap<Key, int> map;
-  map.pop_scope();
+  CHECK_THROWS_AS(map.pop_scope(), std::logic_error);
+  CHECK_THROWS_AS(map.define(shadowed, 1), std::logic_error);
   CHECK_FALSE(map.lookup(shadowed));
   CHECK_FALSE(map.lookup_innermost(shadowed));
 

@@ -64,7 +64,7 @@ std::optional<DecodedCodePoint> decode_utf8(std::string_view text) noexcept {
   const auto lead = static_cast<u8>(text.front());
   if (lead < 0x80) return DecodedCodePoint{lead, 1};
 
-  // A lead byte starts with one 1 bit per byte of its sequence (Unicode Standard, Table 3-6).
+  // The first byte of a multibyte sequence gives its length as a run of 1 bits (Unicode Standard, Table 3-6).
   const std::size_t length = std::countl_one(lead);
   if (length < 2 || length > 4 || text.size() < length) return std::nullopt;
   const auto continuation = text.substr(1, length - 1);

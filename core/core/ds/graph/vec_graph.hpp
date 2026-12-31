@@ -57,7 +57,8 @@ VecGraph<Target>::VecGraph(std::size_t nodes, std::span<const std::pair<u32, Tar
 }
 
 template <class Target> std::span<const Target> VecGraph<Target>::successors(u32 node) const {
-  const u32 end = _offsets.at(node + 1), begin = _offsets[node];
+  if (node >= size()) throw std::out_of_range("VecGraph: a node is out of range");
+  const u32 begin = _offsets[node], end = _offsets[node + 1];
   return std::span(_targets).subspan(begin, end - begin);
 }
 

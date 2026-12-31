@@ -39,69 +39,52 @@ struct Counted {
 
 TEST_CASE("ObjectArena", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
   using pepp::bts::ObjectArena;
-  SECTION("allocations honor alignment") {
-    ObjectArena arena;
+  SECTION("allocations are aligned and keep their values across chunk growth") {
+    ObjectArena arena(64);
     (void)arena.allocate(1, 1);
-    auto p = reinterpret_cast<std::uintptr_t>(arena.allocate(8, 16));
-    CHECK(p % 16 == 0);
-  }
-  SECTION("objects keep their values across chunk growth") {
-    ObjectArena arena(64);
+    CHECK(reinterpret_cast<std::uintptr_t>(arena.allocate(8, 16)) % 16 == 0);
     std::vector<int *> ints;
-    for (int i = 0; i < 1000; i++) ints.push_back(arena.make<int>(i));
-    for (int i = 0; i < 1000; i++) CHECK(*ints[i] == i);
-  }
-  SECTION("a request larger than a chunk still succeeds") {
-    ObjectArena arena(64);
+    for (int i = 0; i < 100; i++) ints.push_back(arena.make<int>(i));
     auto *big = static_cast<char *>(arena.allocate(4096));
     big[0] = 'a';
     big[4095] = 'z';
     CHECK(arena.capacity() >= 4096);
+    for (int i = 0; i < 100; i++) CHECK(*ints[i] == i);
   }
-  SECTION("reset destroys non-trivial objects in reverse order") {
+  SECTION("reset destroys objects in reverse order, and the destructor destroys the rest") {
     int live = 0;
     std::vector<int> order;
-    ObjectArena arena;
-    for (int i = 0; i < 3; i++) arena.make<Counted>(live, &order, i);
-    CHECK(live == 3);
-    arena.reset();
-    CHECK(live == 0);
-    CHECK(order == std::vector<int>{2, 1, 0});
-  }
-  SECTION("the destructor destroys remaining objects") {
-    int live = 0;
     {
-      ObjectArena arena;
+      ObjectArena arena(64);
+      const auto generation = arena.generation();
+      for (int i = 0; i < 3; i++) arena.make<Counted>(live, &order, i);
+      CHECK(live == 3);
+      CHECK(arena.generation() == generation);
+      const auto capacity = arena.capacity();
+      arena.reset();
+      CHECK(order == std::vector<int>{2, 1, 0});
+      CHECK(arena.generation() != generation);
+      CHECK(arena.capacity() < capacity);
+      CHECK(*arena.make<int>(7) == 7);
       arena.make<Counted>(live);
       arena.make<std::string>("a string long enough to defeat the small string optimization");
+      CHECK(live == 1);
     }
     CHECK(live == 0);
   }
-  SECTION("an arena is reusable after reset") {
-    ObjectArena arena(64);
-    const auto generation = arena.generation();
-    for (int i = 0; i < 100; i++) arena.make<int>(i);
-    CHECK(arena.generation() == generation);
-    const auto before = arena.capacity();
-    arena.reset();
-    CHECK(arena.generation() != generation);
-    CHECK(arena.capacity() < before);
-    CHECK(*arena.make<int>(7) == 7);
-  }
-  SECTION("copy_array copies items and tolerates an empty array") {
+  SECTION("copy_array and copy_texts return independent copies") {
     ObjectArena arena;
-    std::vector<int> source{1, 2, 3};
-    const auto copy = arena.copy_array(std::span<const int>(source));
-    source.assign(3, 0);
-    CHECK(std::vector<int>(copy.begin(), copy.end()) == std::vector<int>{1, 2, 3});
+    std::vector<int> ints{1, 2, 3};
+    const auto copied_ints = arena.copy_array(std::span<const int>(ints));
+    ints.assign(3, 0);
+    CHECK(std::vector<int>(copied_ints.begin(), copied_ints.end()) == std::vector<int>{1, 2, 3});
     CHECK(arena.copy_array(std::span<const int>{}).empty());
-  }
-  SECTION("copy_texts copies the texts and the array of views") {
-    ObjectArena arena;
-    std::vector<std::string> source{"ab", "", "c"};
-    const auto copy = arena.copy_texts(source);
-    source.assign(3, "x");
-    CHECK(std::vector<std::string_view>(copy.begin(), copy.end()) == std::vector<std::string_view>{"ab", "", "c"});
+
+    std::vector<std::string> texts{"ab", "", "c"};
+    const auto copied_texts = arena.copy_texts(texts);
+    texts.assign(3, "x");
+    CHECK(std::vector<std::string_view>(copied_texts.begin(), copied_texts.end()) ==
+          std::vector<std::string_view>{"ab", "", "c"});
     CHECK(arena.copy_texts({}).empty());
   }
 #ifdef PEPP_ASAN

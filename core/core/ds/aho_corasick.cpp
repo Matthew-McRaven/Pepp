@@ -30,7 +30,7 @@
 
 #include "core/ds/aho_corasick.hpp"
 #include <queue>
-#include "core/ds/sort_unique.hpp"
+#include "core/ds/sorted_vector.hpp"
 
 namespace pepp::bts {
 

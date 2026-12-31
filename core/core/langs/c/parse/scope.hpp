@@ -77,7 +77,6 @@ public:
   void push_scope();
   // Enter a scope holding a temporary entry that hides an outer declaration (C23 6.2.1p7). at_file_scope skips it.
   void push_hiding_scope();
-  // An empty stack ignores the call.
   void pop_scope();
   // Must pair with push_hiding_scope, or at_file_scope miscounts.
   void pop_hiding_scope();

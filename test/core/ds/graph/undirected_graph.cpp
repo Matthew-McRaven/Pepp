@@ -22,8 +22,6 @@
 #include <stdexcept>
 #include <vector>
 #include "core/ds/graph/chaitin_coloring.hpp"
-#include "core/ds/insert_sorted.hpp"
-#include "core/ds/sort_unique.hpp"
 
 TEST_CASE("UndirectedGraph", "[scope:core][scope:core.ds][kind:unit][arch:*][!throws]") {
   pepp::bts::UndirectedGraph graph(4);
@@ -43,14 +41,6 @@ TEST_CASE("UndirectedGraph", "[scope:core][scope:core.ds][kind:unit][arch:*][!th
   CHECK_FALSE(graph.has_edge(0, 2));
   CHECK_THROWS_AS(graph.add_edge(0, 4), std::out_of_range);
   CHECK(std::ranges::equal(graph.neighbors(0), std::array{1u}));
-
-  std::vector<u32> values{5, 2, 9, 5, 2};
-  pepp::bts::sort_unique(values);
-  CHECK(values == std::vector<u32>{2, 5, 9});
-  pepp::bts::insert_sorted(values, 1u);
-  pepp::bts::insert_sorted(values, 7u);
-  pepp::bts::insert_sorted(values, 11u);
-  CHECK(values == std::vector<u32>{1, 2, 5, 7, 9, 11});
 }
 
 TEST_CASE("chaitin_coloring", "[scope:core][scope:core.ds][kind:unit][arch:*]") {

@@ -28,7 +28,7 @@
 #include "core/compile/backend/pep10/target.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/value.hpp"
-#include "core/ds/insert_sorted.hpp"
+#include "core/ds/sorted_vector.hpp"
 #include "core/langs/asmb/expression_operand.hpp"
 
 namespace pepp::tc::backend::pep10 {

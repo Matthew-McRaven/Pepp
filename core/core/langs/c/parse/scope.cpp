@@ -33,7 +33,7 @@ void ScopedSymbolTable::push_hiding_scope() {
 void ScopedSymbolTable::pop_scope() {
   _ordinary.pop_scope();
   _tags.pop_scope();
-  if (!_innermost_variably_modified.empty()) _innermost_variably_modified.pop_back();
+  _innermost_variably_modified.pop_back();
 }
 
 void ScopedSymbolTable::pop_hiding_scope() {

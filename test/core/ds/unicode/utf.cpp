@@ -22,7 +22,7 @@
 #include <string>
 #include <string_view>
 
-TEST_CASE("UTF-8 and UTF-16 codecs", "[scope:core][scope:core.ds][kind:unit][arch:*][!throws]") {
+TEST_CASE("UTF-8 and UTF-16", "[scope:core][scope:core.ds][kind:unit][arch:*][!throws]") {
   using namespace pepp::bts;
   using namespace std::string_view_literals;
   struct Case {
@@ -55,7 +55,7 @@ TEST_CASE("UTF-8 and UTF-16 codecs", "[scope:core][scope:core.ds][kind:unit][arc
     CHECK(decoded->length == c.utf8.size());
   }
 
-  // A lone continuation byte, truncated, overlong, a surrogate, above U+10FFFF, and a lead byte for five bytes.
+  // None of these starts with well-formed UTF-8.
   for (const auto text : {""sv, "\x80"sv, "\xC2"sv, "\xC0\xAF"sv, "\xE0\x80\xAF"sv, "\xED\xA0\x80"sv,
                           "\xF4\x90\x80\x80"sv, "\xF8\x88\x80\x80\x80"sv})
     CHECK_FALSE(decode_utf8(text).has_value());
