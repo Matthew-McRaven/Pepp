@@ -15,9 +15,8 @@
  */
 
 #include "core/arch/pep/isa/pep10.hpp"
-#include <algorithm>
 #include <bitset>
-#include <cctype>
+#include "core/text/ascii.hpp"
 #include "pep_shared_utils.hpp"
 
 static auto register_maps() {
@@ -181,10 +180,7 @@ std::string isa::Pep10::string(AddressingMode addr) {
   auto am_to_str = isa::Pep10::addressmode_to_string();
   auto it = am_to_str.find(addr);
   if (it == am_to_str.end()) return "invalid";
-  std::string ret = it->second;
-  std::transform(ret.begin(), ret.end(), ret.begin(),
-                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-  return ret;
+  return bits::to_lower(it->second);
 }
 
 std::string isa::Pep10::string(Register reg) {

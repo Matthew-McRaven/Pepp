@@ -46,11 +46,9 @@ std::optional<bits::ParsedInteger> bits::c_integer(std::string_view word) {
 }
 
 namespace {
-char lower(char c) { return static_cast<char>(c | 0x20); }
-
 // LD supports the following integer literal suffixes.
 std::optional<bits::Radix> suffix_radix(char c) {
-  switch (lower(c)) {
+  switch (bits::to_ascii_lower(c)) {
   case 'h': [[fallthrough]];
   case 'x': return bits::Radix::Hexadecimal;
   case 'b': return bits::Radix::Binary;
@@ -64,7 +62,7 @@ std::optional<bits::Radix> suffix_radix(char c) {
 std::optional<int> multiplier_shift(std::string_view rest) {
   if (rest.empty()) return 0;
   else if (rest.size() != 1) return std::nullopt;
-  switch (lower(rest[0])) {
+  switch (bits::to_ascii_lower(rest[0])) {
   case 'k': return 10;
   case 'm': return 20;
   default: return std::nullopt;

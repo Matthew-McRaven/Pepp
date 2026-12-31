@@ -15,6 +15,7 @@
  */
 
 #include "core/ds/string_compare.hpp"
+#include "core/text/ascii.hpp"
 
 pepp::bts::ci_stringview pepp::bts::to_ci_stringview(std::string_view sv) noexcept {
   return ci_stringview{sv.data(), sv.size()};
@@ -23,9 +24,9 @@ pepp::bts::ci_stringview pepp::bts::to_ci_stringview(std::string_view sv) noexce
 /*
  * Implementation from: https://en.cppreference.com/w/cpp/string/char_traits.html
  */
-char pepp::bts::ci_char_traits::to_upper(char ch) { return std::toupper((unsigned char)ch); }
+char pepp::bts::ci_char_traits::to_upper(char ch) { return bits::to_ascii_upper(ch); }
 
-char pepp::bts::ci_char_traits::to_lower(char ch) { return std::tolower((unsigned char)ch); }
+char pepp::bts::ci_char_traits::to_lower(char ch) { return bits::to_ascii_lower(ch); }
 
 bool pepp::bts::ci_char_traits::eq(char c1, char c2) { return to_upper(c1) == to_upper(c2); }
 

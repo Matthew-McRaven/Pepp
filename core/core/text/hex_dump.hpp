@@ -24,7 +24,6 @@
 namespace bits {
 
 struct SeparatorRule {
-  bool skipFirst;
   char separator;
   // A rule with modulus 0 never applies.
   u16 modulus;

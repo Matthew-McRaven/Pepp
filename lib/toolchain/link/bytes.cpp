@@ -26,8 +26,7 @@ struct Buffer {
 
 QList<quint8> obj::segmentAsAsciiHex(const ELFIO::segment *segment) {
   using size_type=std::span<const quint8>::size_type;
-  static const QList<bits::SeparatorRule> rules = {
-      {.skipFirst = false, .separator = ' ', .modulus = 1}};
+  static const QList<bits::SeparatorRule> rules = {{.separator = ' ', .modulus = 1}};
   QList<Buffer> buffered;
   qsizetype rawBytes = 0;
   if (segment->get_type() != ELFIO::PT_LOPROC + 1)

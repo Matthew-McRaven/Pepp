@@ -621,7 +621,7 @@ bool ReadElfTask::dump_strs(const pepp::bts::AnyInputElf &file) const {
 // Must also update format placeholder(s) below
 static constexpr int hex_bytes_per_row = 16;
 static constexpr std::array<bits::SeparatorRule, 1> hex_rules = {
-    {{.skipFirst = true, .separator = ' ', .modulus = hex_bytes_per_row / 4}}};
+    {{.separator = ' ', .modulus = hex_bytes_per_row / 4}}};
 size_t print_one_hex_row(bits::span<const u8> data, size_t offset) {
   if (data.empty()) return 0;
   auto n = std::min<size_t>(hex_bytes_per_row, data.size());

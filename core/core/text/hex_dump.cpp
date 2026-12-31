@@ -16,7 +16,6 @@
  */
 
 #include "core/text/hex_dump.hpp"
-#include <cctype>
 #include "core/text/ascii.hpp"
 
 size_t bits::bytes_to_ascii_hex(span<char> out, span<const u8> in, span<const SeparatorRule> separators) {
@@ -44,7 +43,7 @@ size_t bits::bytes_to_printable_ascii(span<char> out, span<const u8> in, span<co
   for (size_t inIt = 0; inIt < in.size(); inIt++) {
     char i = in[inIt];
     if (outIt + 1 <= out.size()) {
-      out[outIt++] = std::isprint(i) ? i : '.';
+      out[outIt++] = is_ascii_print(i) ? i : '.';
     } else break;
 
     if (outIt + 1 > out.size()) break;

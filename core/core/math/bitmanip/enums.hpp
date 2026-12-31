@@ -90,13 +90,4 @@ constexpr bool none(T lhs) noexcept {
   return to_underlying(lhs) == 0;
 }
 
-template <class T>
-  requires(std::is_enum_v<T> && requires(T e) { is_bitflags(e); })
-struct bitflags_hash {
-  std::size_t operator()(const T &v) const noexcept {
-    using U = std::underlying_type_t<T>;
-    return std::hash<U>{}(static_cast<U>(v));
-  }
-};
-
 } // namespace bits

@@ -15,7 +15,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/text/hex_dump.hpp"
+#include <array>
 #include <catch.hpp>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -27,4 +29,14 @@ TEST_CASE("Bytes of hex text", "[scope:core][scope:core.text][kind:unit][arch:*]
     INFO(text);
     CHECK(!bytes(text));
   }
+}
+
+TEST_CASE("Text of bytes", "[scope:core][scope:core.text][kind:unit][arch:*]") {
+  const std::array<u8, 5> bytes{0x00, 0xFE, 'A', '~', 0x7F};
+  const std::array<bits::SeparatorRule, 1> rules{{{.separator = ' ', .modulus = 1}}};
+  std::string hex(15, '\0'), printable(5, '\0');
+  CHECK(bits::bytes_to_ascii_hex(hex, bytes, rules) == hex.size());
+  CHECK(hex == "00 FE 41 7E 7F ");
+  CHECK(bits::bytes_to_printable_ascii(printable, bytes, {}) == printable.size());
+  CHECK(printable == "..A~.");
 }

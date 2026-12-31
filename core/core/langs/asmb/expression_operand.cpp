@@ -79,9 +79,7 @@ pepp::tc::asmb::String pepp::tc::asmb::string_operand(bts::ObjectArena &arena, s
   std::string bytes;
   while (!text.empty()) {
     const auto length = text[0] == '\\' ? bits::escape_length(text, numeric) : 1;
-    const auto element = text.substr(0, length);
-    const auto byte = length > 1 && numeric == bits::NumericEscapes::Gas ? bits::gas_escape_value(element)
-                                                                         : bits::escaped_to_byte(element);
+    const auto byte = bits::escaped_to_byte(text.substr(0, length), numeric);
     if (!byte) throw std::logic_error("Invalid escape sequence in string");
     bytes.push_back(static_cast<char>(*byte));
     text.remove_prefix(length);

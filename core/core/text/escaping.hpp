@@ -85,37 +85,17 @@ constexpr std::size_t escape_length(std::string_view text,
   return 0;
 }
 
-template <typename Iterator> bool characters_to_byte(Iterator &start, Iterator end, u8 &value) {
-  // If start == end, then there are no characters to parse!
-  if (start == end) {
-    return false;
-  }
-  char head = *start++;
-  if (head == '\\') {
-    if (start == end) return false;
-    head = *start++;
-    if (const auto simple = simple_escape_value(head)) {
-      value = *simple;
-    } else if (head == 'x' || head == 'X') { // hex strings!
-      // Exactly two hex digits
-      if (end - start < 2) return false;
-      const auto hi = from_hex(*start++), lo = from_hex(*start++);
-      if (!hi || !lo) return false;
-      value = static_cast<u8>(*hi * 16 + *lo);
-    } else return false; // Unknown escape sequence.
-  } else {
-    value = head;
-  }
-  return true;
-}
-
-// The byte denoted by text, which must be exactly one character or escape sequence, e.g. the text between the quotes of
-// a character constant.
-inline std::optional<u8> escaped_to_byte(std::string_view text) {
-  auto start = text.begin(), end = text.end();
-  u8 value = 0;
-  if (!characters_to_byte(start, end, value) || start != end) return std::nullopt;
-  return value;
+// Returns the byte denoted by one character or escape sequence, or nullopt for any other text.
+constexpr std::optional<u8> escaped_to_byte(std::string_view text,
+                                            NumericEscapes numeric = NumericEscapes::TwoHexDigits) noexcept {
+  if (text.size() == 1 && text[0] != '\\') return static_cast<u8>(text[0]);
+  else if (text.empty() || escape_length(text, numeric) != text.size()) return std::nullopt;
+  const bool is_hex = is_hex_escape(text);
+  if (!is_hex && !is_ascii_digit(text[1])) return simple_escape_value(text[1]);
+  u8 ret = 0;
+  for (const char digit : text.substr(is_hex ? 2 : 1))
+    ret = static_cast<u8>(ret * (is_hex ? 16 : 8) + from_hex(digit).value_or(0));
+  return ret;
 }
 
 template <typename OutputIt> OutputIt byte_to_escaped(u8 value, OutputIt out) {
@@ -125,16 +105,6 @@ template <typename OutputIt> OutputIt byte_to_escaped(u8 value, OutputIt out) {
       return *out++ = '\\', *out++ = escape.letter, out;
   if (is_ascii_print(static_cast<char>(value))) return *out++ = static_cast<char>(value), out;
   else return fmt::format_to(out, "\\x{:02X}", value);
-}
-
-// Returns the byte denoted by a GNU as escape. Callers must delimit it with escape_length().
-constexpr u8 gas_escape_value(std::string_view escape) noexcept {
-  const bool is_hex = is_hex_escape(escape);
-  if (!is_hex && !is_ascii_digit(escape[1])) return simple_escape_value(escape[1]).value_or(0);
-  u8 ret = 0;
-  for (const char digit : escape.substr(is_hex ? 2 : 1))
-    ret = static_cast<u8>(ret * (is_hex ? 16 : 8) + from_hex(digit).value_or(0));
-  return ret;
 }
 
 // Like byte_to_escaped(), but in the syntax of GNU as.

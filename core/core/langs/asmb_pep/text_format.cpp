@@ -37,8 +37,8 @@
 #include "fmt/ranges.h"
 
 std::string pepp::tc::asmb_pep::format_object_code(bits::span<const u8> bytes, u16 bytes_per_line, bool terminated) {
-  const bits::SeparatorRule rules[] = {{.skipFirst = true, .separator = '\n', .modulus = bytes_per_line},
-                                       {.skipFirst = false, .separator = ' ', .modulus = 1}};
+  const bits::SeparatorRule rules[] = {{.separator = '\n', .modulus = bytes_per_line},
+                                       {.separator = ' ', .modulus = 1}};
   // Each byte takes two digits and a separator. bytes_to_ascii_hex writes a separator only while room remains.
   const size_t with_separators = 3 * bytes.size();
   // If terminated, need space for " zz" at the end. Otherwise, avoid writing a trailing separator.

@@ -16,7 +16,6 @@
  */
 #pragma once
 #include <algorithm>
-#include <cctype>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -44,15 +43,10 @@ constexpr std::optional<u8> from_hex(char c) noexcept {
   return std::nullopt;
 }
 
-inline void to_upper_inplace(std::string &s) {
-  std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-}
+constexpr char to_ascii_upper(char c) noexcept { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c; }
+constexpr char to_ascii_lower(char c) noexcept { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
 
-inline std::string to_upper(const std::string &s) {
-  std::string s_copy = s;
-  to_upper_inplace(s_copy);
-  return s_copy;
-}
+inline void to_upper_inplace(std::string &s) { std::ranges::transform(s, s.begin(), to_ascii_upper); }
 
 inline std::string to_upper(std::string_view s) {
   std::string s_copy{s};
@@ -60,15 +54,8 @@ inline std::string to_upper(std::string_view s) {
   return s_copy;
 }
 
-inline void to_lower_inplace(std::string &s) {
-  std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-}
+inline void to_lower_inplace(std::string &s) { std::ranges::transform(s, s.begin(), to_ascii_lower); }
 
-inline std::string to_lower(const std::string &s) {
-  std::string s_copy = s;
-  to_lower_inplace(s_copy);
-  return s_copy;
-}
 inline std::string to_lower(std::string_view s) {
   std::string s_copy{s};
   to_lower_inplace(s_copy);

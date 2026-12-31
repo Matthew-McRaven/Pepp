@@ -55,7 +55,7 @@ TEST_CASE("GNU as escape sequences", "[scope:core][scope:core.text][kind:unit][a
   for (const auto &[text, length, value] : cases) {
     INFO(text);
     CHECK(bits::escape_length(text, bits::NumericEscapes::Gas) == length);
-    CHECK(bits::gas_escape_value(text.substr(0, length)) == value);
+    CHECK(bits::escaped_to_byte(text.substr(0, length), bits::NumericEscapes::Gas) == value);
   }
   // GNU as silently accepts all of these, and LLVM accepts only the first three.
   for (const auto *text :

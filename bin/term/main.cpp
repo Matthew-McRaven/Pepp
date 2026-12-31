@@ -19,7 +19,6 @@
 #include <QCoreApplication>
 #endif
 #include <algorithm>
-#include <cctype>
 #include <filesystem>
 #include <iostream>
 #include <memory>
@@ -51,6 +50,7 @@
 #include "commands/microasm.hpp"
 #include "commands/tac.hpp"
 #include "commands/tacemu.hpp"
+#include "core/text/ascii.hpp"
 #ifdef PEPP_BUILD_GUI
 #include "commands/get-qrc.hpp"
 #include "commands/ls-imgfmt.hpp"
@@ -129,10 +129,7 @@ int main(int argc, char **argv) {
   // Get the name of the executable, and see if it ends in term.
   // If so, we should present terminal help on being called with no args.
   const std::string name_as_stdstr = std::filesystem::path(argv[0]).stem().string();
-  std::string lower_name = name_as_stdstr;
-  std::ranges::transform(lower_name, lower_name.begin(),
-                         [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-  const bool is_pepp_term = lower_name.ends_with("term");
+  const bool is_pepp_term = bits::to_lower(name_as_stdstr).ends_with("term");
   CLI::App app{"Pepp", "pepp"};
   app.set_help_flag("-h,--help", "Display this help message and exit.");
   // Match one command, so that later arguments can be file names such as tac.
