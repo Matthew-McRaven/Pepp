@@ -101,7 +101,7 @@ u8 number(Ref reg) {
 }
 
 asmb::Operand immediate(i64 value) {
-  return asmb::Immediate{.value = static_cast<u64>(value), .size = 4, .radix = asmb::Radix::SignedDecimal};
+  return asmb::Immediate{.value = static_cast<u64>(value), .size = 4, .format = asmb::LiteralFormat::SignedDecimal};
 }
 
 class AsmPrinter {

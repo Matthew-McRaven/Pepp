@@ -208,7 +208,8 @@ void select_wide_shift(const VirtRegMap &vrm, MachineIRBuilder &builder, const t
       scratch.reg = scratch.reg == register_a ? register_x : register_a;
       if (ins.op.opcode == tac::Opcode::Shr) {
         const u64 kept = bits::mask(word_bytes) >> bit_shift;
-        builder.append_instruction(AND, scratch.reg, pep::AddrMode::I, word_immediate(kept, asmb::Radix::Hexadecimal));
+        builder.append_instruction(AND, scratch.reg, pep::AddrMode::I,
+                                   word_immediate(kept, asmb::LiteralFormat::Hexadecimal));
       }
     } else append_shifted_word(builder, ins.op.opcode, vrm.word_location(operand, source), scratch.reg, bit_shift);
     builder.append_instruction(STW, scratch.reg, vrm.word_location(ins.to, word));

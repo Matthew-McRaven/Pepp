@@ -42,7 +42,8 @@ std::expected<pepp::tc::expr::Value, std::string> typed_value(const pepp::tc::as
     if (auto evaluated = pepp::tc::asmb::evaluate(operand, symtab); evaluated) return *evaluated;
     else return std::unexpected(evaluated.error().message());
   } else if (const auto *immediate = std::get_if<pepp::tc::asmb::Immediate>(&operand))
-    return Value{immediate->value, {64, immediate->radix == pepp::tc::asmb::Radix::SignedDecimal ? Signed : Bits}};
+    return Value{immediate->value,
+                 {64, immediate->format == pepp::tc::asmb::LiteralFormat::SignedDecimal ? Signed : Bits}};
   else if (const auto *reference = std::get_if<pepp::tc::asmb::SymbolReference>(&operand)) {
     const auto &entry = *reference->target.symbol;
     return Value{entry.value ? entry.value->value()() : 0, {64, Bits}};

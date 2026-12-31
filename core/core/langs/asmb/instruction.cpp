@@ -91,8 +91,8 @@ u64 pepp::tc::asmb::minimum_size(const Operand &operand, const core::symbol::Lea
   const auto f = [&](const auto &n) -> u64 {
     using T = std::decay_t<decltype(n)>;
     if constexpr (std::is_same_v<T, Immediate>) {
-      if (n.radix == Radix::SignedDecimal) return bits::signed_bytecount(static_cast<i64>(n.value));
-      else if (n.radix == Radix::Character) return n.size;
+      if (n.format == LiteralFormat::SignedDecimal) return bits::signed_bytecount(static_cast<i64>(n.value));
+      else if (n.format == LiteralFormat::Character) return n.size;
       return bits::unsigned_bytecount(n.value);
     } else if constexpr (is_one_of<T, SymbolReference, Expression>) {
       if (const auto value = evaluate(operand, symtab); value)
@@ -110,7 +110,7 @@ u32 pepp::tc::asmb::serialize(const Operand &operand, const core::symbol::LeafTa
     if constexpr (std::is_same_v<T, std::monostate>) return 0;
     else if constexpr (std::is_same_v<T, Register>) return serialize_integer(n.number, 1, dest, dest_endian, max_size);
     else if constexpr (std::is_same_v<T, Immediate>) {
-      if (n.radix == Radix::Character)
+      if (n.format == LiteralFormat::Character)
         return serialize_character(static_cast<char>(n.value), dest, dest_endian, max_size);
       return serialize_integer(n.value, n.size, dest, dest_endian, max_size);
     } else if constexpr (is_one_of<T, SymbolReference, Expression>) {
@@ -127,9 +127,9 @@ std::string pepp::tc::asmb::to_string(const Operand &operand, bits::NumericEscap
     if constexpr (std::is_same_v<T, std::monostate>) return std::string{};
     else if constexpr (std::is_same_v<T, Register>) return fmt::format("{}", n.number);
     else if constexpr (std::is_same_v<T, Immediate>) {
-      if (n.radix == Radix::SignedDecimal) return fmt::format("{:d}", static_cast<i64>(n.value));
-      else if (n.radix == Radix::UnsignedDecimal) return fmt::format("{:d}", n.value);
-      else if (n.radix == Radix::Hexadecimal) return fmt::format("0x{:0{}X}", n.value, 2 * n.size);
+      if (n.format == LiteralFormat::SignedDecimal) return fmt::format("{:d}", static_cast<i64>(n.value));
+      else if (n.format == LiteralFormat::UnsignedDecimal) return fmt::format("{:d}", n.value);
+      else if (n.format == LiteralFormat::Hexadecimal) return fmt::format("0x{:0{}X}", n.value, 2 * n.size);
       const auto character = static_cast<char>(n.value);
       return fmt::format("'{}'", escaped(std::string_view(&character, 1), '\'', bits::NumericEscapes::TwoHexDigits));
     } else if constexpr (std::is_same_v<T, SymbolReference>) {
@@ -150,8 +150,8 @@ pepp::tc::asmb::evaluate(const Operand &operand, const core::symbol::LeafTable &
     if constexpr (std::is_same_v<T, Register>) return expr::Value{n.number, {8, Unsigned}};
     else if constexpr (std::is_same_v<T, Immediate>) {
       expr::Type type{static_cast<u8>(n.size * 8), Bits};
-      if (n.radix == Radix::SignedDecimal) type.sign = Signed;
-      else if (n.radix == Radix::UnsignedDecimal) type.sign = Unsigned;
+      if (n.format == LiteralFormat::SignedDecimal) type.sign = Signed;
+      else if (n.format == LiteralFormat::UnsignedDecimal) type.sign = Unsigned;
       return expr::Value{n.value & bits::mask(n.size), type};
     } else if constexpr (std::is_same_v<T, SymbolReference>) {
       auto value = symbol_value(*n.target.symbol, {static_cast<u8>(n.size * 8), Unsigned});

@@ -42,20 +42,21 @@ std::expected<pepp::tc::asmb::Operand, pepp::tc::expr::Error> pepp::tc::asmb::lo
   const bool decimal = integer && integer->radix == bits::Radix::Decimal;
 
   if (expr::matches(kinds, lone_integer) && decimal)
-    return Immediate{.value = integer->value, .size = size, .radix = Radix::UnsignedDecimal};
+    return Immediate{.value = integer->value, .size = size, .format = LiteralFormat::UnsignedDecimal};
   else if (expr::matches(kinds, lone_integer))
-    return Immediate{.value = integer->value, .size = size, .radix = Radix::Hexadecimal};
+    return Immediate{.value = integer->value, .size = size, .format = LiteralFormat::Hexadecimal};
   else if (expr::matches(kinds, lone_character))
-    return Immediate{.value = std::get<expr::Character>(tree[0]).value, .size = 1, .radix = Radix::Character};
+    return Immediate{.value = std::get<expr::Character>(tree[0]).value, .size = 1, .format = LiteralFormat::Character};
   else if (expr::matches(kinds, lone_identifier))
     return SymbolReference{.target = {symtab.reference(std::get<expr::Identifier>(tree[0]).name).get(), 0},
                            .size = size};
   // Only a decimal may be signed. -0x10 is an expression.
   else if (expr::matches(kinds, signed_integer) && decimal && kinds[1] == K::Minus)
-    return Immediate{
-        .value = static_cast<u64>(-static_cast<i64>(integer->value)), .size = size, .radix = Radix::SignedDecimal};
+    return Immediate{.value = static_cast<u64>(-static_cast<i64>(integer->value)),
+                     .size = size,
+                     .format = LiteralFormat::SignedDecimal};
   else if (expr::matches(kinds, signed_integer) && decimal)
-    return Immediate{.value = integer->value, .size = size, .radix = Radix::UnsignedDecimal};
+    return Immediate{.value = integer->value, .size = size, .format = LiteralFormat::UnsignedDecimal};
 
   // Walk from the root rather than over every node to allow control of symbol visibility.
   expr::walk(tree, [&](expr::NodeId, const expr::Node &node) {

@@ -53,11 +53,11 @@ String string_operand(bts::ObjectArena &arena, std::string_view text,
 // True if the operand is an immediate written in decimal or hexadecimal.
 inline bool is_integer(const Operand &operand) {
   const auto *immediate = std::get_if<Immediate>(&operand);
-  return immediate && immediate->radix != Radix::Character;
+  return immediate && immediate->format != LiteralFormat::Character;
 }
 inline bool is_hexadecimal(const Operand &operand) {
   const auto *immediate = std::get_if<Immediate>(&operand);
-  return immediate && immediate->radix == Radix::Hexadecimal;
+  return immediate && immediate->format == LiteralFormat::Hexadecimal;
 }
 inline bool is_symbol(const Operand &operand) { return std::holds_alternative<SymbolReference>(operand); }
 

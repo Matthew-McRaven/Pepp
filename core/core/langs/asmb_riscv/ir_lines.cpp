@@ -74,7 +74,7 @@ pepp::tc::asmb_riscv::IntegerInstruction *pepp::tc::asmb_riscv::make_instruction
   if (desc.sources(Dest::PRED) || desc.sources(Dest::SUCC)) {
     const u32 order = (u32(operands.pred & 0xF) << 4) | u32(operands.succ & 0xF);
     const u32 fmt = desc.get_raw_imm().value_or(0) & 0xFF;
-    imm = asmb::Immediate{.value = fmt | order, .size = 2, .radix = asmb::Radix::UnsignedDecimal};
+    imm = asmb::Immediate{.value = fmt | order, .size = 2, .format = asmb::LiteralFormat::UnsignedDecimal};
   }
   return ctx.make_line<IntegerInstruction>(name, desc, operands.rd, operands.rs1, operands.rs2, imm);
 }

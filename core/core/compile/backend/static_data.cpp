@@ -66,7 +66,7 @@ void append_int_value(asmb::StreamerBase &streamer, const DataLayout &layout, u6
     const u32 low_byte = layout.byte_order == bits::Order::BigEndian ? size - part_size - offset : offset;
     const u64 part = (value >> (8 * low_byte)) & bits::mask(part_size);
     streamer.append_data(literal_directive(part_size),
-                         asmb::Immediate{.value = part, .size = part_size, .radix = asmb::Radix::Hexadecimal});
+                         asmb::Immediate{.value = part, .size = part_size, .format = asmb::LiteralFormat::Hexadecimal});
   }
 }
 

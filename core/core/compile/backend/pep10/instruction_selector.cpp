@@ -106,7 +106,7 @@ void select_arithmetic(const VirtRegMap &vrm, MachineIRBuilder &builder, const t
 
 // Sign-extends the low byte. Callers must clear the high byte first.
 void append_sign_extension(MachineIRBuilder &builder, regalloc::RegisterID reg) {
-  const asmb::Immediate sign_bit = word_immediate(0x80, asmb::Radix::Hexadecimal);
+  const asmb::Immediate sign_bit = word_immediate(0x80, asmb::LiteralFormat::Hexadecimal);
   builder.append_instruction(XOR, reg, pep::AddrMode::I, sign_bit);
   builder.append_instruction(SUB, reg, pep::AddrMode::I, sign_bit);
 }
@@ -208,7 +208,8 @@ void load_low_byte(const VirtRegMap &vrm, MachineIRBuilder &builder, tac::Ref re
   if (is_word_in_memory(from)) builder.append_instruction(LDB, reg, with_offset(from, 1));
   else {
     load(vrm, builder, ref, reg);
-    builder.append_instruction(AND, reg, pep::AddrMode::I, word_immediate(bits::mask(1), asmb::Radix::Hexadecimal));
+    builder.append_instruction(AND, reg, pep::AddrMode::I,
+                               word_immediate(bits::mask(1), asmb::LiteralFormat::Hexadecimal));
   }
 }
 
@@ -247,7 +248,8 @@ void append_shift(MachineIRBuilder &builder, tac::Opcode opcode, regalloc::Regis
   // Clear the vacated bits, which hold sign copies after ASRr, or wrapped bits and C after a rotation.
   if (opcode == tac::Opcode::Shr || rotates) {
     const u64 ones = bits::mask(word_bytes), kept = opcode == tac::Opcode::Shl ? ones << count : ones >> count;
-    builder.append_instruction(AND, reg, pep::AddrMode::I, word_immediate(kept & ones, asmb::Radix::Hexadecimal));
+    builder.append_instruction(AND, reg, pep::AddrMode::I,
+                               word_immediate(kept & ones, asmb::LiteralFormat::Hexadecimal));
   }
 }
 

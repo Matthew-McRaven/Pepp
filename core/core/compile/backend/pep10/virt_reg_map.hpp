@@ -45,8 +45,8 @@ struct ValueLocation {
   std::optional<asmb::Operand> slot_address;
 };
 
-inline asmb::Immediate word_immediate(u64 value, asmb::Radix radix = asmb::Radix::UnsignedDecimal) {
-  return {.value = value, .size = word_bytes, .radix = radix};
+inline asmb::Immediate word_immediate(u64 value, asmb::LiteralFormat format = asmb::LiteralFormat::UnsignedDecimal) {
+  return {.value = value, .size = word_bytes, .format = format};
 }
 
 // Words count from 0 at the least significant, but memory holds the most significant word first.
@@ -56,7 +56,7 @@ inline u32 word_offset(u32 size, u32 word) { return size - word_bytes - word * w
 inline ValueLocation immediate_location(i64 integer) {
   // Immediate::value takes a sign-extended bit pattern.
   const u64 result_bits = bits::sign_extend(static_cast<u64>(integer), word_bytes);
-  return {{}, pep::AddrMode::I, word_immediate(result_bits, asmb::Radix::SignedDecimal)};
+  return {{}, pep::AddrMode::I, word_immediate(result_bits, asmb::LiteralFormat::SignedDecimal)};
 }
 
 inline ValueLocation label_location(core::symbol::Entry *label) {

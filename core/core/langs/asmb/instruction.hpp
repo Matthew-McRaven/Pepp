@@ -46,8 +46,8 @@ struct SymbolOffset {
   bool operator==(const SymbolOffset &) const = default;
 };
 
-// A notation for writing an immediate.
-enum class Radix : u8 { SignedDecimal, UnsignedDecimal, Hexadecimal, Character };
+// A notation for writing an immediate. The two decimal formats also set the signedness of its value.
+enum class LiteralFormat : u8 { SignedDecimal, UnsignedDecimal, Hexadecimal, Character };
 
 struct Register {
   u8 number = 0;
@@ -56,7 +56,7 @@ struct Register {
 struct Immediate {
   u64 value = 0; // Bit pattern. Sign-extend a negative number to 64 bits.
   u8 size = 0;   // In bytes.
-  Radix radix = Radix::UnsignedDecimal;
+  LiteralFormat format = LiteralFormat::UnsignedDecimal;
   bool operator==(const Immediate &) const = default;
 };
 struct SymbolReference {
@@ -95,7 +95,7 @@ const core::symbol::Entry *lone_symbol(const Operand &operand);
 // Returns the object-code size of the operand, in bytes.
 u64 serialized_size(const Operand &operand);
 // Returns the fewest bytes that hold the operand's value, or serialized_size() for a register, string or empty operand.
-// An immediate counts as signed only if its radix is SignedDecimal, and a character keeps its size. A symbol reference
+// An immediate counts as signed only if its format is SignedDecimal, and a character keeps its size. A symbol reference
 // or expression uses the smaller of its signed and unsigned widths, or its size if evaluate() fails.
 u64 minimum_size(const Operand &operand, const core::symbol::LeafTable &symtab);
 // Writes the operand's bytes to the destination and returns the count written. A symbol reference or expression that

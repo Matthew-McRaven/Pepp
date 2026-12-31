@@ -110,13 +110,13 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
       REQUIRE(std::holds_alternative<pepp::tc::asmb::Expression>(ret));
       return ret;
     };
-    const auto radix = [&](size_t index) { return std::get<pepp::tc::asmb::Immediate>(arg(index)).radix; };
+    const auto format = [&](size_t index) { return std::get<pepp::tc::asmb::Immediate>(arg(index)).format; };
     const auto &symtab = *ctx.symbol_table();
     CHECK(value_as<i16>(expression(0), symtab) == 2);
     CHECK(to_string(expression(0)) == "5 - 3");
     // Atoms are not expressions.
-    CHECK(radix(1) == pepp::tc::asmb::Radix::SignedDecimal);
-    CHECK(radix(2) == pepp::tc::asmb::Radix::Hexadecimal);
+    CHECK(format(1) == pepp::tc::asmb::LiteralFormat::SignedDecimal);
+    CHECK(format(2) == pepp::tc::asmb::LiteralFormat::Hexadecimal);
     // Parens make what would otherwise be an atom into an expression.
     CHECK(value_as<i16>(expression(3), symtab) == 7);
     CHECK(to_string(expression(3)) == "(7)");
@@ -125,7 +125,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     CHECK(ctx.symbol_table()->exists("sym"));
     // Only a sign over a decimal lowers to a SignedDecimal, whether or not it is spaced.
     CHECK(value_as<u16>(expression(5), symtab) == 0xFFF0);
-    CHECK(radix(6) == pepp::tc::asmb::Radix::SignedDecimal);
+    CHECK(format(6) == pepp::tc::asmb::LiteralFormat::SignedDecimal);
     CHECK(value_as<i16>(arg(6), symtab) == -3);
   }
   SECTION("Expressions evaluate symbols but only fold constants") {

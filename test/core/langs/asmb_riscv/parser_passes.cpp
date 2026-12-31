@@ -120,7 +120,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(value_as<i32>(imm(1), *ctx.symbol_table()) == 12);
     CHECK(dynamic_cast<asmb_riscv::IntegerInstruction *>(results[1])->rs1 == 3);
     // A signed decimal is still parsed as before.
-    CHECK(std::get<asmb::Immediate>(imm(2)).radix == asmb::Radix::SignedDecimal);
+    CHECK(std::get<asmb::Immediate>(imm(2)).format == asmb::LiteralFormat::SignedDecimal);
     CHECK(to_string(imm(3)) == "l + 4");
     CHECK(to_string(imm(4)) == "l + 4");
     // A register tried as an immediate does not linger as a symbol.
