@@ -41,8 +41,7 @@
 #include "core/langs/c/lex/escape.hpp"
 #include <algorithm>
 #include <limits>
-#include "core/ds/unicode/scalar.hpp"
-#include "core/ds/unicode/utf8.hpp"
+#include "core/ds/unicode/utf.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
 namespace pepp::tc::c {

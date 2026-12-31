@@ -39,7 +39,7 @@
  */
 
 #include "core/langs/c/lex/identifier.hpp"
-#include "core/ds/unicode/utf8.hpp"
+#include "core/ds/unicode/utf.hpp"
 #include "core/ds/unicode/xid.hpp"
 #include "core/langs/c/lex/escape.hpp"
 
@@ -74,8 +74,8 @@ std::string expand_ucns(std::string_view text) {
   std::string out;
   while (!text.empty()) {
     if (text.starts_with("\\u") || text.starts_with("\\U")) {
-      if (const auto ucn = read_extended_char(text);
-          ucn && ucn->code_point && bts::append_utf8(out, *ucn->code_point)) {
+      if (const auto ucn = read_extended_char(text); ucn && ucn->code_point) {
+        bts::append_utf8(out, *ucn->code_point);
         text.remove_prefix(ucn->length);
         continue;
       }

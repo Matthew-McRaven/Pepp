@@ -15,7 +15,7 @@
  */
 #include "core/langs/expr/lexer.hpp"
 #include "core/compile/lex/literal_length.hpp"
-#include "core/ds/unicode/utf8.hpp"
+#include "core/ds/unicode/utf.hpp"
 #include "core/ds/unicode/xid.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "fmt/format.h"

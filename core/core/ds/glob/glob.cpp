@@ -342,7 +342,7 @@ i64 Glob::find(std::string_view str) {
 
   if (!aho_corasick.empty()) {
     const auto bytes = bits::as_u8_span(str);
-    i32 state = AhoCorasick::root;
+    i32 state = pepp::bts::AhoCorasick::root;
     for (std::size_t i = 0; i < bytes.size() && val != max_value; ++i) {
       state = aho_corasick.next_state(state, bytes[i]);
       if (const auto values = aho_corasick.values(state); !values.empty()) val = std::max(val, values.back());

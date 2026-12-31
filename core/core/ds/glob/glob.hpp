@@ -105,5 +105,5 @@ private:
   std::vector<Pattern> patterns;        // "foo*bar"
 
   Nfa nfa;
-  AhoCorasick aho_corasick;
+  pepp::bts::AhoCorasick aho_corasick;
 };

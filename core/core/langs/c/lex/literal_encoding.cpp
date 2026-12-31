@@ -40,14 +40,12 @@
 
 #include "core/langs/c/lex/literal_encoding.hpp"
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <optional>
 #include <span>
 #include <stdexcept>
 #include "core/ds/alloc/object_arena.hpp"
-#include "core/ds/unicode/utf16.hpp"
-#include "core/ds/unicode/utf8.hpp"
+#include "core/ds/unicode/utf.hpp"
 #include "core/langs/c/lex/escape.hpp"
 #include "core/math/bitmanip/copy.hpp"
 #include "core/math/bitmanip/mask.hpp"
@@ -119,47 +117,26 @@ bool take_closing_quote(std::string_view &body, char quote) noexcept {
   return true;
 }
 
-// The code units of one literal element, up to one UTF-8 sequence or one surrogate pair.
-struct CodeUnits {
-  std::array<u32, 4> units{};
-  u8 count = 0;
-
-  std::span<const u32> view() const noexcept { return std::span(units).first(count); }
-};
-
-// Encode a scalar as one or more code units of the given byte width.
-std::optional<CodeUnits> encode_code_point(char32_t code_point, u8 size) noexcept {
-  if (size == 1) {
-    std::array<char, 4> utf8;
-    const auto count = bts::encode_utf8(code_point, utf8);
-    if (count == 0) return std::nullopt;
-    CodeUnits ret{.count = static_cast<u8>(count)};
-    std::ranges::transform(std::span(utf8).first(count), ret.units.begin(), [](char c) { return static_cast<u8>(c); });
-    return ret;
-  } else if (size == 2) {
-    std::array<char16_t, 2> utf16;
-    const auto count = bts::encode_utf16(code_point, utf16);
-    if (count == 0) return std::nullopt;
-    CodeUnits ret{.count = static_cast<u8>(count)};
-    std::ranges::copy(std::span(utf16).first(count), ret.units.begin());
-    return ret;
-  } else if (code_point > bits::mask(size)) return std::nullopt;
-  else return CodeUnits{{code_point}, 1};
+// Encode a character in code units of the given byte width.
+bts::CodeUnits encode_code_point(char32_t code_point, u8 size) {
+  if (size == 1) return bts::encode_utf8(code_point);
+  else if (size == 2) return bts::encode_utf16(code_point);
+  else return {{code_point}, 1};
 }
 
 // One-byte encodings preserve malformed source bytes.
-std::optional<CodeUnits> encode_element(const LiteralElement &element, u8 size) noexcept {
+std::optional<bts::CodeUnits> encode_element(const LiteralElement &element, u8 size) {
   using K = LiteralElement::Kind;
   const bool is_source = element.kind == K::Source || element.kind == K::BadSource;
   if (size == 1 && is_source) {
-    CodeUnits ret{.count = static_cast<u8>(element.text.size())};
+    bts::CodeUnits ret{.count = static_cast<u8>(element.text.size())};
     std::ranges::transform(element.text, ret.units.begin(), [](char c) { return static_cast<u8>(c); });
     return ret;
   }
   switch (element.kind) {
   case K::Escape:
     if (element.value > bits::mask(size)) return std::nullopt;
-    else return CodeUnits{{element.value}, 1};
+    else return bts::CodeUnits{{element.value}, 1};
   case K::Ucn:
   case K::Source: return encode_code_point(element.value, size);
   case K::BadSource:

@@ -33,6 +33,8 @@
 #include <vector>
 #include "core/integers.h"
 
+namespace pepp::bts {
+
 // Callers must call compile() after the last add() and before next_state() or values(). Sequences must not be empty.
 class AhoCorasick {
 public:
@@ -63,3 +65,5 @@ private:
   std::array<i32, 256> root_children;
   std::vector<TrieNode> nodes;
 };
+
+} // namespace pepp::bts

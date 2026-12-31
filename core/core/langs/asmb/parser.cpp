@@ -30,7 +30,7 @@
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
-#include "core/ds/unicode/utf8.hpp"
+#include "core/ds/unicode/utf.hpp"
 #include "core/macros.hpp"
 #include "core/math/bitmanip/mask.hpp"
 #include "core/math/bitmanip/strings.hpp"

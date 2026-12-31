@@ -22,6 +22,7 @@
 #include "core/math/bitmanip/strings.hpp"
 
 TEST_CASE("AhoCorasick", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
+  using pepp::bts::AhoCorasick;
   AhoCorasick ac;
   CHECK(ac.empty());
   const auto add = [&](std::string_view sequence, i64 value) { ac.add(bits::as_u8_span(sequence), value); };

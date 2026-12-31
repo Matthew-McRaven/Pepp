@@ -32,6 +32,8 @@
 #include <queue>
 #include "core/ds/sort_unique.hpp"
 
+namespace pepp::bts {
+
 AhoCorasick::AhoCorasick() : nodes(1) { root_children.fill(-1); }
 
 i32 AhoCorasick::find_child(i32 node, u8 ch) const {
@@ -83,7 +85,7 @@ void AhoCorasick::compile() {
     i32 idx = queue.front();
     queue.pop();
 
-    pepp::bts::sort_unique(nodes[idx].values);
+    sort_unique(nodes[idx].values);
 
     for (i32 child = nodes[idx].first_child; child != -1; child = nodes[child].next_sibling) {
       i32 suffix = nodes[idx].suffix_link;
@@ -98,3 +100,5 @@ void AhoCorasick::compile() {
     }
   }
 }
+
+} // namespace pepp::bts

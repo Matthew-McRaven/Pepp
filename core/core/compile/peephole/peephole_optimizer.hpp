@@ -112,7 +112,7 @@ private:
   std::vector<PeepholeRule<Target>> _rules;
   // Indexed by the values in _matcher.
   std::vector<RuleSequence> _sequences;
-  AhoCorasick _matcher;
+  bts::AhoCorasick _matcher;
 };
 
 template <PeepholeTarget Target>
@@ -215,7 +215,7 @@ void PeepholeOptimizer<Target>::run(MachineFunction &function, asmb::Context &ct
     }
     const LiveLine current = unread.back();
     unread.pop_back();
-    const i32 previous = states.empty() ? AhoCorasick::root : states.back();
+    const i32 previous = states.empty() ? bts::AhoCorasick::root : states.back();
     states.push_back(_matcher.next_state(previous, Target::opcode(*current.line)));
     output.push_back(current);
 
