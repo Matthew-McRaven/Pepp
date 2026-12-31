@@ -24,10 +24,6 @@
 #include "ir_attributes.hpp"
 
 namespace pepp::tc::asmb_riscv {
-namespace ir {
-struct LinearIR;
-}
-
 // Relative sizes for each column in the listing.
 struct FormatOptions {
   static constexpr int col0_width = 9;  // Symbol declaration

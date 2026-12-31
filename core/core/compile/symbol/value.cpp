@@ -43,36 +43,6 @@ pepp::core::symbol::Type pepp::core::symbol::EmptyValue::type() const noexcept {
   return pepp::core::symbol::Type::Empty;
 }
 
-u32 pepp::core::symbol::SectionValue::size() const noexcept { return 0; }
-
-bits::MaskedBits pepp::core::symbol::SectionValue::value() const noexcept {
-  return {.byteCount = 0, .bitPattern = 0, .mask = 0x0};
-}
-
-pepp::core::symbol::Type pepp::core::symbol::SectionValue::type() const noexcept {
-  return pepp::core::symbol::Type::Section;
-}
-
-pepp::core::symbol::DeletedValue::DeletedValue() noexcept {}
-
-pepp::core::symbol::DeletedValue::DeletedValue(DeletedValue &&other) noexcept { swap(*this, other); }
-
-pepp::core::symbol::DeletedValue::DeletedValue(const DeletedValue &other) noexcept {}
-
-pepp::core::symbol::DeletedValue &pepp::core::symbol::DeletedValue::operator=(DeletedValue other) noexcept {
-  swap(*this, other);
-  return *this;
-}
-
-u32 pepp::core::symbol::DeletedValue::size() const noexcept { return 0; }
-
-bits::MaskedBits pepp::core::symbol::DeletedValue::value() const noexcept {
-  SPDLOG_WARN("Attempting to access value of pepp::core::symbol::DeletedValue");
-  return {.byteCount = 0, .bitPattern = 0, .mask = 0x0};
-}
-
-pepp::core::symbol::Type pepp::core::symbol::DeletedValue::type() const noexcept { return Type::Deleted; }
-
 pepp::core::symbol::ConstantValue::ConstantValue() noexcept : _value({}) {}
 
 pepp::core::symbol::ConstantValue::ConstantValue(bits::MaskedBits value) noexcept : _value(value) {}
@@ -96,8 +66,6 @@ bits::MaskedBits pepp::core::symbol::ConstantValue::value() const noexcept { ret
 
 pepp::core::symbol::Type pepp::core::symbol::ConstantValue::type() const noexcept { return Type::Constant; }
 
-void pepp::core::symbol::ConstantValue::set_value(bits::MaskedBits value) noexcept { this->_value = value; }
-
 pepp::core::symbol::CommonValue::CommonValue(u32 size, u32 alignment) noexcept : _size(size), _alignment(alignment) {}
 
 u32 pepp::core::symbol::CommonValue::size() const noexcept { return _size; }
@@ -110,9 +78,8 @@ pepp::core::symbol::Type pepp::core::symbol::CommonValue::type() const noexcept 
 
 pepp::core::symbol::LocationValue::LocationValue() {}
 
-pepp::core::symbol::LocationValue::LocationValue(u16 pointed_size, u16 pointer_size, u64 base, u64 offset,
-                                                 Type type) noexcept
-    : _pointed_size(pointed_size), _pointer_size(pointer_size), _base(base), _offset(offset), _type(type) {
+pepp::core::symbol::LocationValue::LocationValue(u16 pointed_size, u16 pointer_size, u64 address, Type type) noexcept
+    : _pointed_size(pointed_size), _pointer_size(pointer_size), _address(address), _type(type) {
   switch (type) {
   case Type::Object: [[fallthrough]];
   case Type::Code: [[fallthrough]];
@@ -124,8 +91,8 @@ pepp::core::symbol::LocationValue::LocationValue(u16 pointed_size, u16 pointer_s
 }
 
 pepp::core::symbol::LocationValue::LocationValue(const LocationValue &other) noexcept
-    : _pointer_size(other._pointer_size), _pointed_size(other._pointed_size), _base(other._base),
-      _offset(other._offset), _type(other._type) {}
+    : _pointer_size(other._pointer_size), _pointed_size(other._pointed_size), _address(other._address),
+      _type(other._type) {}
 
 pepp::core::symbol::LocationValue::LocationValue(LocationValue &&other) noexcept { swap(*this, other); }
 
@@ -137,24 +104,10 @@ pepp::core::symbol::LocationValue &pepp::core::symbol::LocationValue::operator=(
 u32 pepp::core::symbol::LocationValue::size() const noexcept { return _pointed_size; }
 
 bits::MaskedBits pepp::core::symbol::LocationValue::value() const noexcept {
-  return {.byteCount = static_cast<u8>(_pointer_size),
-          .bitPattern = effective_address(),
-          .mask = bits::mask(_pointer_size)};
+  return {.byteCount = static_cast<u8>(_pointer_size), .bitPattern = _address, .mask = bits::mask(_pointer_size)};
 }
 
 pepp::core::symbol::Type pepp::core::symbol::LocationValue::type() const noexcept { return _type; }
-
-void pepp::core::symbol::LocationValue::increment_offset(u64 value) noexcept { _offset += value; }
-
-void pepp::core::symbol::LocationValue::set_offset(u64 value) noexcept { _offset = value; }
-
-u64 pepp::core::symbol::LocationValue::offset() const noexcept { return _offset; }
-
-u64 pepp::core::symbol::LocationValue::base() const noexcept { return _base; }
-
-u64 pepp::core::symbol::LocationValue::effective_address() const noexcept { return _base + _offset; }
-
-pepp::core::symbol::AliasValue::AliasValue(u16 ptrSize) noexcept : _ptr_size(ptrSize) {}
 
 pepp::core::symbol::AliasValue::AliasValue(u16 ptr_size, const Entry *ptr, i64 addend) noexcept
     : _ptr_size(ptr_size), symbol_pointer(ptr), addend(addend) {}

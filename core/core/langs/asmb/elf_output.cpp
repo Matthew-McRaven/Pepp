@@ -51,7 +51,6 @@ SymbolType type_of(const pepp::core::symbol::Entry &entry) {
   case pepp::core::symbol::Type::Object: [[fallthrough]];
   case pepp::core::symbol::Type::Common: [[fallthrough]];
   case pepp::core::symbol::Type::Constant: return SymbolType::STT_OBJECT;
-  case pepp::core::symbol::Type::Section: return SymbolType::STT_SECTION;
   default: return SymbolType::STT_NOTYPE;
   }
 }
@@ -145,7 +144,6 @@ write_symbols(PackedGrowableElfFile<B, E> &elf,
   enumerate(table, symbols);
   // Erase local labels that are not referenced by relocations.
   std::erase_if(symbols, [&](const auto &entry) {
-    if (entry->value && entry->value->type() == Type::Deleted) return true;
     return !entry->is_undefined() && pepp::tc::asmb::is_local_label(*entry) && !preserved.contains(entry.get());
   });
   // ELF requires every local precede any non-local. Within partitions, sort by name to make output deterministic.

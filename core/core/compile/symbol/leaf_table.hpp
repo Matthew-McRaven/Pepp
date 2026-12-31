@@ -34,7 +34,7 @@ class Entry;
  */
 
 // The symbols of one assembly, indexed by name. A language with nested scopes needs a ScopedMap (ds/scoped_map.hpp).
-class LeafTable : public std::enable_shared_from_this<LeafTable> {
+class LeafTable {
 public:
   using entry_ptr_t = std::shared_ptr<symbol::Entry>;
   using map_t = std::unordered_map<bts::StringID, entry_ptr_t, bts::handle_hash<bts::StringID>>;
@@ -47,10 +47,6 @@ public:
   LeafTable(LeafTable &&) noexcept = delete;
   LeafTable &operator=(LeafTable &&) noexcept = delete;
 
-  // Copy a named symbol from another table into this one as a constant.
-  // Returns a defined symbol in this table, or nullopt if not found in other.
-  std::optional<entry_ptr_t> import(symbol::LeafTable &other, std::string_view name);
-
   // Either returns an existing symbol entry or creates a new, undefined one.
   entry_ptr_t reference(std::string_view name) noexcept;
   // If name not already defined, creates a new, singly-defined symbol entry.
@@ -62,13 +58,9 @@ public:
   std::optional<entry_ptr_t> get(std::string_view name) const noexcept;
   // Returns true if this table contains the matching symbol.
   bool exists(std::string_view name) const noexcept;
-  // Number of bytes needed to store a pointer to another symbol
-  u16 pointer_size() const noexcept;
 
   // Return all symbols contained by the table.
   auto entries() const noexcept -> map_t const &;
-  // Return all symbols contained by the table. Mutable to allow transformations by visitors.
-  auto entries() noexcept -> map_t &;
 
 private:
   u16 _pointer_size;
@@ -85,14 +77,7 @@ private:
 // written in source.
 bool is_location_counter(const Entry &entry) noexcept;
 
-// For each symbol in the table, whose "base" is >= threshold, increment its "offset".
-void increment_offset(LeafTable &table, u64 offset, u64 threshold = 0) noexcept;
-void set_offset(LeafTable &table, u64 offset, u64 threshold = 0) noexcept;
 // Fill a vector with all symbols within this table excluding location counters.
 void enumerate(LeafTable const &table, std::vector<std::shared_ptr<Entry>> &out);
-// As above, including location counters (e.g., for debugging).
-void enumerate_all(LeafTable const &table, std::vector<std::shared_ptr<Entry>> &out);
-// Create a string representation of a symbol table
-std::string table_listing(LeafTable const &table, u8 max_bytes);
 
 } // namespace pepp::core::symbol

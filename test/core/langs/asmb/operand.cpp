@@ -61,7 +61,7 @@ TEST_CASE("Operands format and evaluate", "[scope:core][scope:core.langs][kind:u
   }
   SECTION("An expression serializes at its size, with a minimum set by its signed value") {
     symtab.reference("l")->value =
-        std::make_shared<pepp::core::symbol::LocationValue>(1, 2, 0, 0, pepp::core::symbol::Type::Object);
+        std::make_shared<pepp::core::symbol::LocationValue>(1, 2, 0, pepp::core::symbol::Type::Object);
     const auto tree = tree_of("(l - 1) * 2");
     const asmb::Operand operand =
         asmb::Expression{.tree = &tree, .default_type = {16, expr::Signedness::Unsigned}, .size = 2};

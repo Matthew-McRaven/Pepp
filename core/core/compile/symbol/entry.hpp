@@ -65,7 +65,7 @@ public:
   std::optional<Type> type;
   // In bytes, set by .SIZE. Overrides the size of value.
   std::optional<u64> size;
-  // TODO: to be removed. It is often set to a guessed section index frin before the section header table is finalized.
+  // TODO: to be removed. It is often set to a guessed section index from before the section header table is finalized.
   // It is computationally expensive to keep this value in sync while modifying section header table.
   u16 section_index = 0;
 

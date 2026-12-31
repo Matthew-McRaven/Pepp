@@ -104,7 +104,7 @@ pepp::tc::asmb::detail::defined_symbols(const std::vector<std::pair<SectionDescr
       if (!declaration || !declaration->entry || !declaration->entry->value) continue;
       const auto &entry = *declaration->entry;
       const auto type = entry.value->type();
-      if (entry.is_undefined() || is_local_label(entry) || type == Type::Deleted || type == Type::Empty) continue;
+      if (entry.is_undefined() || is_local_label(entry) || type == Type::Empty) continue;
       declared.emplace_back(&entry, line->location);
     }
   }

@@ -22,7 +22,6 @@
 
 namespace pepp::core::symbol {
 class Entry;
-class Table;
 
 // Provide a pure-virtual API for handling the various kinds of symbolic values
 class AbstractValue {
@@ -35,7 +34,7 @@ public:
   // For code/data, the number of bytes in the pointed-to object.
   virtual u32 size() const noexcept = 0;
 
-  // Converts internal value to MaskedBits. Has 0 bytes if there is no value (e.g., SectionValue).
+  // Converts internal value to MaskedBits. Has 0 bytes if there is no value.
   virtual bits::MaskedBits value() const noexcept = 0;
   // Describe the kind of object this value represents for ease of translation to ELF
   virtual Type type() const noexcept = 0;
@@ -64,37 +63,6 @@ private:
   u8 _bytes;
 };
 
-// Dummy value to track a symbol that represents a section. Value and size are always 0.
-class SectionValue : public AbstractValue {
-public:
-  explicit SectionValue() noexcept = default;
-  virtual ~SectionValue() noexcept override = default;
-
-  u32 size() const noexcept override;
-  bits::MaskedBits value() const noexcept override;
-  Type type() const noexcept override;
-};
-
-// Value given to a symbol marked as deleted but not yet destroyed (e.g., still a live reference to the symbol via
-// shared_ptr). Accessing a deleted symbol's value logs a warning and returns 0 bytes. This type has no equivalent in
-// ELF -- it only exists because of our reference counting scheme.
-class DeletedValue : public AbstractValue {
-public:
-  explicit DeletedValue() noexcept;
-  DeletedValue(DeletedValue &&other) noexcept;
-  DeletedValue(const DeletedValue &other) noexcept;
-  DeletedValue &operator=(DeletedValue other) noexcept;
-  friend void swap(DeletedValue &, DeletedValue &) noexcept {
-    using std::swap;
-    // swap((Abstract &)first, (Abstract &)second); // Add if data in base class
-  }
-  virtual ~DeletedValue() override = default;
-
-  u32 size() const noexcept override;
-  bits::MaskedBits value() const noexcept override;
-  symbol::Type type() const noexcept override;
-};
-
 // Integral constant
 class ConstantValue : public AbstractValue {
   bits::MaskedBits _value;
@@ -116,9 +84,6 @@ public:
   u32 size() const noexcept override;
   bits::MaskedBits value() const noexcept override;
   symbol::Type type() const noexcept override;
-
-  // Overwrite the internal value of this instance
-  void set_value(bits::MaskedBits value) noexcept;
 };
 
 // The size and alignment of a common symbol, in bytes.
@@ -135,8 +100,6 @@ private:
 };
 
 // A value that has an address, such as a global allocation or a line of code.
-// Effective address is base+offset. Most symbols of this type participate in relocation.
-// Base address is immutable after creation.
 class LocationValue : public AbstractValue {
 
 public:
@@ -146,7 +109,7 @@ public:
   // pointed_size is the number of bytes stored at the pointer, while pointer_size
   // is the number of bytes to store the pointer. i.e., in pep10 `x:.block 65`
   // would have a pointed_size of 65 and a pointer_size of 2.
-  explicit LocationValue(u16 pointed_size, u16 pointer_size, u64 base, u64 offset, symbol::Type type) noexcept;
+  explicit LocationValue(u16 pointed_size, u16 pointer_size, u64 address, symbol::Type type) noexcept;
   LocationValue(const LocationValue &other) noexcept;
   LocationValue(LocationValue &&other) noexcept;
   LocationValue &operator=(LocationValue other) noexcept;
@@ -155,8 +118,7 @@ public:
     // swap((Abstract &)first, (Abstract &)second); // Add if data in base class
     swap(first._pointer_size, second._pointer_size);
     swap(first._pointed_size, second._pointed_size);
-    swap(first._base, second._base);
-    swap(first._offset, second._offset);
+    swap(first._address, second._address);
     swap(first._type, second._type);
   }
   virtual ~LocationValue() noexcept override = default;
@@ -166,28 +128,16 @@ public:
   bits::MaskedBits value() const noexcept override;
   symbol::Type type() const noexcept override;
 
-  // Increment existing offset
-  void increment_offset(u64 value) noexcept;
-  // Overwrite existing offset
-  void set_offset(u64 value) noexcept;
-
-  // Returns this object's offset from base address.
-  u64 offset() const noexcept;
-  // Returns this object's base address.
-  u64 base() const noexcept;
-  u64 effective_address() const noexcept;
-
 private:
   // Byte count
   u16 _pointer_size, _pointed_size = 0;
-  u64 _base = 0, _offset = 0;
+  u64 _address = 0;
   symbol::Type _type = Type::Empty;
 };
 
 //! The value of another symbol in the same symbol table plus a constant.
 class AliasValue : public AbstractValue {
 public:
-  explicit AliasValue(u16 ptr_size) noexcept;
   explicit AliasValue(u16 ptr_size, const symbol::Entry *ptr, i64 addend = 0) noexcept;
   AliasValue(const AliasValue &other) noexcept;
   AliasValue(AliasValue &&other) noexcept;

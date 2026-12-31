@@ -115,7 +115,7 @@ inline void assign_location_counter(const MachineIR &line, u64 size, u16 address
   // An alias of the line's label already has the address.
   if (!counter || dynamic_cast<const symbol::AliasValue *>(counter->entry->value.get())) return;
   counter->entry->value =
-      std::make_shared<symbol::LocationValue>(size, address_size, address, 0, symbol::Type::LocationCounter);
+      std::make_shared<symbol::LocationValue>(size, address_size, address, symbol::Type::LocationCounter);
 }
 
 // Assign each line its offset into its section. If the size of a line changes, call this again.
@@ -188,7 +188,7 @@ assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor,
         if (dynamic_cast<const pepp::core::symbol::AliasValue *>(line_symbol->entry->value.get())) continue;
         const pepp::core::symbol::Type type = line_to_symbol(line);
         line_symbol->entry->value =
-            std::make_shared<pepp::core::symbol::LocationValue>(size, sizeof(addr_t), symbol_base, 0, type);
+            std::make_shared<pepp::core::symbol::LocationValue>(size, sizeof(addr_t), symbol_base, type);
       }
     }
   }
@@ -214,11 +214,11 @@ assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor,
         // When this line is not at the end of the section (target!=nullptr), use the target line's properties.
         else if (targeted) {
           const auto &t = ret.at(as_symbol->target);
-          value = std::make_shared<VL>(t.size, sizeof(addr_t), t.address, 0, line_to_symbol(as_symbol->target));
+          value = std::make_shared<VL>(t.size, sizeof(addr_t), t.address, line_to_symbol(as_symbol->target));
         }
         // Lines at the current section should use the most recently seen address. Arbitrarily decide that the size==0.
         else
-          value = std::make_shared<VL>(0, sizeof(addr_t), end, 0, line_to_symbol(as_symbol));
+          value = std::make_shared<VL>(0, sizeof(addr_t), end, line_to_symbol(as_symbol));
       }
       // Not a symbol line; update the end address
       else if (ret.count(line) != 0) {
