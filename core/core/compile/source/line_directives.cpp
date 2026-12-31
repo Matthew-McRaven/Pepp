@@ -14,13 +14,13 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/compile/source/line_table.hpp"
+#include "core/compile/source/line_directives.hpp"
 #include <algorithm>
 
 namespace pepp::tc::support {
-void LineTable::clear() { _entries.clear(); }
+void LineDirectives::clear() { _entries.clear(); }
 
-void LineTable::add(SourceFileID file, u32 first_line, PresumedLocation location) {
+void LineDirectives::add(SourceFileID file, u32 first_line, PresumedLocation location) {
   if (const Entry *previous = location.file ? nullptr : find(file, first_line)) location.file = previous->location.file;
   auto &entries = _entries[file];
   const auto at = std::ranges::lower_bound(entries, first_line, {}, &Entry::first_line);
@@ -29,14 +29,14 @@ void LineTable::add(SourceFileID file, u32 first_line, PresumedLocation location
   else entries.insert(at, entry);
 }
 
-const LineTable::Entry *LineTable::find(SourceFileID file, u32 line) const {
+const LineDirectives::Entry *LineDirectives::find(SourceFileID file, u32 line) const {
   const auto it = _entries.find(file);
   if (it == _entries.end()) return nullptr;
   const auto after = std::ranges::upper_bound(it->second, line, {}, &Entry::first_line);
   return after == it->second.begin() ? nullptr : &*(after - 1);
 }
 
-PresumedLocation LineTable::presumed_location(SourceFileID file, u32 line) const {
+PresumedLocation LineDirectives::presumed_location(SourceFileID file, u32 line) const {
   const Entry *entry = find(file, line);
   if (!entry) return {file, line};
   const auto &[first_line, location] = *entry;

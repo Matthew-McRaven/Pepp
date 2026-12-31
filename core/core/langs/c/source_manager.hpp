@@ -16,7 +16,7 @@
  */
 #pragma once
 
-#include "core/compile/source/line_table.hpp"
+#include "core/compile/source/line_directives.hpp"
 #include "core/compile/source/source_table.hpp"
 #include "core/integers.h"
 #include "core/langs/c/expansion_table.hpp"
@@ -44,7 +44,7 @@ public:
   support::SourceFileID presumed_file(const Token &tok) const;
 
 private:
-  support::LineTable _lines;
+  support::LineDirectives _line_directives;
   ExpansionTable _expansions;
 };
 

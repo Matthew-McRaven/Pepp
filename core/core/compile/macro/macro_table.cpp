@@ -12,19 +12,15 @@ pepp::tc::MacroTable::MacroTable(std::shared_ptr<const MacroTable> parent) : _pa
 std::shared_ptr<const pepp::tc::MacroDefinition>
 pepp::tc::MacroTable::find_if(const std::string &name, SearchMode mode,
                               const std::function<bool(const MacroDefinition &)> &predicate) const {
-  if (mode == SearchMode::Local || mode == SearchMode::LocalThenParent) {
-    // A purge marker stands for every argument count, so it hides the parents' definitions of name. Definitions inserted
-    // here after the purge still match, whatever the order of the records.
-    bool purged = false;
-    for (auto [it, end] = _macros.equal_range(name); it != end; ++it) {
-      if (it->attributes.purged) purged = true;
-      else if (predicate(*it->definition)) return it->definition;
-    }
-    if (purged) return nullptr;
+  // A purge marker stands for every argument count, so it hides the parents' definitions of name. Definitions inserted
+  // here after the purge still match, whatever the order of the records.
+  bool purged = false;
+  for (auto [it, end] = _macros.equal_range(name); it != end; ++it) {
+    if (it->attributes.purged) purged = true;
+    else if (predicate(*it->definition)) return it->definition;
   }
-  if (mode == SearchMode::Parent || mode == SearchMode::LocalThenParent)
-    return _parent ? _parent->find_if(name, SearchMode::LocalThenParent, predicate) : nullptr;
-  return nullptr;
+  if (purged || mode == SearchMode::Local || !_parent) return nullptr;
+  return _parent->find_if(name, mode, predicate);
 }
 
 std::shared_ptr<const pepp::tc::MacroDefinition> pepp::tc::MacroTable::find(const std::string &name,

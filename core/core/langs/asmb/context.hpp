@@ -28,7 +28,7 @@
 #include "core/compile/ir_machine/attr_section.hpp"
 #include "core/compile/ir_machine/line_base.hpp"
 #include "core/compile/macro/macro_table.hpp"
-#include "core/compile/source/line_table.hpp"
+#include "core/compile/source/line_directives.hpp"
 #include "core/compile/source/source_table.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/ds/alloc/object_arena.hpp"
@@ -70,10 +70,10 @@ public:
 
   support::SourceFileTable &sources() noexcept;
   const support::SourceFileTable &sources() const noexcept;
-  support::LineTable &line_directives() noexcept;
-  const support::LineTable &line_directives() const noexcept;
-  support::LineTable &loc_directives() noexcept { return _loc_directives; }
-  const support::LineTable &loc_directives() const noexcept { return _loc_directives; }
+  support::LineDirectives &line_directives() noexcept;
+  const support::LineDirectives &line_directives() const noexcept;
+  support::LineDirectives &loc_directives() noexcept { return _loc_directives; }
+  const support::LineDirectives &loc_directives() const noexcept { return _loc_directives; }
   // Keyed by the number in each .file directive.
   std::unordered_map<u32, support::SourceFileID> &files_by_number() noexcept { return _files_by_number; }
   std::shared_ptr<core::symbol::LeafTable> symbol_table() noexcept;
@@ -101,8 +101,8 @@ private:
   // Must precede _sources, which may bind to this table.
   std::optional<support::SourceFileTable> _owned_sources;
   support::SourceFileTable &_sources;
-  support::LineTable _line_directives;
-  support::LineTable _loc_directives;
+  support::LineDirectives _line_directives;
+  support::LineDirectives _loc_directives;
   std::unordered_map<u32, support::SourceFileID> _files_by_number;
   std::shared_ptr<core::symbol::LeafTable> _symtab = std::make_shared<core::symbol::LeafTable>(2);
   // Declared before _arena, so the definitions outlive the lines that point to them. A purge frees a definition that a

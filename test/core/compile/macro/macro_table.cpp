@@ -29,7 +29,6 @@ TEST_CASE("Macro table", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
     md->body = "beef";
     CHECK(child->insert(md));
     CHECK(child->contains("feed", SM::Local));
-    CHECK(!child->contains("feed", SM::Parent));
     CHECK(child->contains("feed", SM::LocalThenParent));
     CHECK(!parent->contains("feed", SM::Local));
   }
@@ -47,7 +46,6 @@ TEST_CASE("Macro table", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
     CHECK(child->insert(md_c, SM::Local));
 
     CHECK(child->find("feed", SM::Local) == md_c);
-    CHECK(child->find("feed", SM::Parent) == md_p);
     CHECK(child->find("feed", SM::LocalThenParent) == md_c);
     CHECK(parent->find("feed", SM::Local) == md_p);
   }

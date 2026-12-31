@@ -20,12 +20,12 @@
 namespace pepp::tc::c {
 
 void SourceManager::clear() {
-  _lines.clear();
+  _line_directives.clear();
   _expansions.clear();
 }
 
 void SourceManager::add_line_directive(support::SourceFileID file, u32 first_line, support::PresumedLocation location) {
-  _lines.add(file, first_line, location);
+  _line_directives.add(file, first_line, location);
 }
 
 ExpansionID SourceManager::add_expansion(const Expansion &expansion) { return _expansions.add(expansion); }
@@ -41,7 +41,7 @@ support::PresumedLocation SourceManager::presumed_location(const Token &tok) con
 }
 
 support::PresumedLocation SourceManager::presumed_location(const support::SourceLocation &location) const {
-  return _lines.presumed_location(location.file, location.physical_line());
+  return _line_directives.presumed_location(location.file, location.physical_line());
 }
 
 u32 SourceManager::presumed_line(const Token &tok) const { return presumed_location(tok).line; }
