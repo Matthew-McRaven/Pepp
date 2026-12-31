@@ -21,7 +21,6 @@
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/ir_machine/attr_comment.hpp"
 #include "core/compile/symbol/entry.hpp"
-#include "core/compile/symbol/value.hpp"
 #include "lowering_info.hpp"
 #include "parse_function.hpp"
 
@@ -62,8 +61,8 @@ define @g(%m: i16) {
   const auto frame = backend::pep10::compute_frame_layout(lowering_info(fn, module), assignment);
   backend::pep10::replace_slot_labels(fn, module, frame, backend::pep10::find_slot_names(module), labels, ctx);
   backend::pep10::append_slot_equates(fn, module, frame, labels, streamer);
-  CHECK(labels[m]->value->value()() == 8);
-  CHECK(labels[i]->value->value()() == 0);
+  CHECK(numeric_value(*labels[m]) == 8);
+  CHECK(numeric_value(*labels[i]) == 0);
   CHECK(labels[i]->name == "i");
   CHECK(frame.offsets[a] == frame.offsets[b]);
   // These keep .L labels, since @g has an %m too, @x is a symbol, and %a and %b share a slot.

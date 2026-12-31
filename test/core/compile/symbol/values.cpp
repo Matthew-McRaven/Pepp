@@ -17,22 +17,24 @@
 
 #include <catch.hpp>
 #include "core/compile/symbol/entry.hpp"
-#include "core/compile/symbol/value.hpp"
 
 TEST_CASE("pepp::core symbol values", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::core::symbol;
+  Entry target("target"), alias("alias");
   SECTION("Constants are truncated to their size") {
-    const ConstantValue value(0x1234, 1);
-    CHECK(value.value()() == 0x34);
-    CHECK(value.size() == 1);
+    target.value = Constant{0x1234, 1};
+    CHECK(numeric_value(target) == 0x34);
+    CHECK(target.is_constant());
   }
-  SECTION("Aliases report the properties of their target symbols") {
-    Entry target("target");
-    const AliasValue alias(4, &target, 1);
-    CHECK(alias.type() == Type::Empty);
-    target.value = std::make_shared<LocationValue>(8, 2, 0x10, Type::Code);
-    CHECK(alias.value()() == 0x11);
-    CHECK(alias.size() == 8);
-    CHECK(alias.type() == Type::Code);
+  SECTION("Aliases have the value of their target symbols") {
+    alias.value = Alias{&target, -0x20};
+    CHECK(numeric_value(alias) == 0);
+    CHECK(location_of(alias) == nullptr);
+    target.value = Location{.section = 0, .address = 0x10, .size = 8, .is_code = true};
+    CHECK(numeric_value(alias) == 0xFFFF'FFF0);
+    CHECK(location_of(alias) == location_of(target));
+    target.value = Constant{0x21, 1};
+    CHECK(numeric_value(alias) == 1);
+    CHECK(alias.is_constant());
   }
 }

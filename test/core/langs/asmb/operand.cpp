@@ -18,7 +18,6 @@
 #include <catch.hpp>
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
-#include "core/compile/symbol/value.hpp"
 #include "core/langs/asmb/instruction.hpp"
 #include "core/langs/expr/parser.hpp"
 
@@ -32,8 +31,7 @@ pepp::tc::expr::Tree tree_of(const char *source) {
 
 TEST_CASE("Operands format and evaluate", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc;
-  constexpr u16 pointer_size = 2;
-  pepp::core::symbol::LeafTable symtab(pointer_size);
+  pepp::core::symbol::LeafTable symtab;
 
   SECTION("Immediates and symbols format as written") {
     CHECK(to_string(asmb::Immediate{.value = 0x10, .size = 1, .format = asmb::LiteralFormat::Hexadecimal}) == "0x10");
@@ -46,8 +44,7 @@ TEST_CASE("Operands format and evaluate", "[scope:core][scope:core.langs][kind:u
     CHECK(serialized_size(asmb::Operand{}) == 0);
   }
   SECTION("An expression over an equate evaluates to a constant") {
-    symtab.define("x")->value = std::make_shared<pepp::core::symbol::ConstantValue>(
-        bits::MaskedBits{.byteCount = 2, .bitPattern = 3, .mask = 0xFFFF});
+    symtab.define("x")->value = pepp::core::symbol::Constant{3, 2};
     expr::Tree tree;
     const auto x = tree.add(expr::Identifier{"x"});
     tree.add(expr::Binary{expr::BinaryOp::Add, x, tree.add(expr::Integer{4})});
@@ -61,7 +58,7 @@ TEST_CASE("Operands format and evaluate", "[scope:core][scope:core.langs][kind:u
   }
   SECTION("An expression serializes at its size, with a minimum set by its signed value") {
     symtab.reference("l")->value =
-        std::make_shared<pepp::core::symbol::LocationValue>(1, 2, 0, pepp::core::symbol::Type::Object);
+        pepp::core::symbol::Location{.section = 0, .address = 0, .size = 1, .is_code = false};
     const auto tree = tree_of("(l - 1) * 2");
     const asmb::Operand operand =
         asmb::Expression{.tree = &tree, .default_type = {16, expr::Signedness::Unsigned}, .size = 2};

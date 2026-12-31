@@ -20,7 +20,6 @@
 #include <array>
 #include <fmt/format.h>
 #include <map>
-#include <memory>
 #include <set>
 #include <span>
 #include <stdexcept>
@@ -31,10 +30,10 @@
 #include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/ir_machine/line_function.hpp"
 #include "core/compile/symbol/entry.hpp"
-#include "core/compile/symbol/value.hpp"
 #include "core/formats/elf/enums.hpp"
 #include "core/formats/elf/riscv_attributes.hpp"
 #include "core/langs/asmb/debug_info.hpp"
+#include "core/langs/asmb/elf_symbol.hpp"
 #include "core/langs/asmb/object_code.hpp"
 #include "core/langs/asmb/object_code_error.hpp"
 #include "core/langs/asmb_riscv/ir_lines.hpp"
@@ -108,7 +107,7 @@ std::vector<pepp::tc::MachineIR *> pepp::tc::asmb_riscv::allocate_commons(Diagno
       diag.add_message(line->location, E::to_string(E::UnaryError::Symbol_WeakCommon, symbol.name), Severity::Fatal);
     else {
       symbol.binding = Binding::Global;
-      symbol.value = std::make_shared<core::symbol::CommonValue>(common->size, common->alignment);
+      symbol.value = core::symbol::Common{common->size, common->alignment};
     }
   }
   std::vector<MachineIR *> ret(prog.begin(), prog.end());
@@ -119,21 +118,19 @@ std::vector<pepp::tc::MachineIR *> pepp::tc::asmb_riscv::allocate_commons(Diagno
 }
 
 namespace {
-// Gives each alias the section of its target.
-void assign_alias_sections(pepp::tc::DiagnosticTable &diag, std::span<pepp::tc::MachineIR *const> prog) {
+// Reports each alias of an undefined or common symbol.
+void check_alias_targets(pepp::tc::DiagnosticTable &diag, std::span<pepp::tc::MachineIR *const> prog) {
   using E = pepp::tc::asmb::ObjectCodeError;
   for (const auto *line : prog) {
     if (line->type() != pepp::tc::EquateDirective::TYPE) continue;
-    auto &entry = *line->typed_attribute<pepp::tc::SymbolDeclaration>()->entry;
-    const auto &target = pepp::core::symbol::aliased_symbol(entry);
+    const auto &target = aliased_symbol(*line->typed_attribute<pepp::tc::SymbolDeclaration>()->entry);
     if (target.is_undefined())
       diag.add_message(line->location, E::to_string(E::UnaryError::Equate_UndefinedSymbol, target.name),
                        pepp::tc::Severity::Fatal);
     // The linker places a common symbol, so an alias cannot share its section.
-    else if (target.value->type() == pepp::core::symbol::Type::Common)
+    else if (std::holds_alternative<pepp::core::symbol::Common>(target.value))
       diag.add_message(line->location, E::to_string(E::UnaryError::Equate_CommonSymbol, target.name),
                        pepp::tc::Severity::Fatal);
-    entry.section_index = target.section_index;
   }
 }
 } // namespace
@@ -216,18 +213,14 @@ pepp::tc::asmb_riscv::split_to_sections(DiagnosticTable &diag, std::span<Machine
             asmb::ObjectCodeError::to_string(asmb::ObjectCodeError::UnaryError::Symbol_MultiplyDefined, symbol);
         diag.add_message(line->location, message, Severity::Fatal);
       }
-      // Symbols need to know their defining section to enable relocations.
-      symbol_attr->entry->section_index = active->first.section_index;
     }
-    if (auto counter = line->typed_attribute<LocationCounterDeclaration>(); counter)
-      counter->entry->section_index = active->first.section_index;
 
     active->second.emplace_back(line);
   }
   // Whole file was comments, but still create a section to hold our pending lines for the sake of formatting.
   if (!pending.empty()) open_section(initial_section);
   suppress_zeroed_object_code(ret.grouped_ir);
-  if (diag.count(Severity::Fatal) == 0) assign_alias_sections(diag, prog);
+  if (diag.count(Severity::Fatal) == 0) check_alias_targets(diag, prog);
   return ret;
 }
 
@@ -251,9 +244,9 @@ void mark_unresolved_branches(
   for (auto &[desc, ir] : prog)
     for (auto *line : ir)
       if (const auto target = branch_target(*line, symtab); target)
-        static_cast<IntegerInstruction &>(*line).far = target->symbol->is_undefined() ||
-                                                       target->symbol->binding == pepp::core::symbol::Binding::Weak ||
-                                                       target->symbol->section_index != desc.section_index;
+        static_cast<IntegerInstruction &>(*line).far =
+            target->symbol->binding == pepp::core::symbol::Binding::Weak ||
+            pepp::tc::asmb::elf_section_of(*target->symbol) != desc.section_index;
 }
 
 // Mark as far each near branch whose offset does not fit the instruction. Returns true if it marks any.
@@ -267,7 +260,7 @@ bool mark_out_of_range_branches(
       const auto target = branch_target(*line, symtab);
       if (!target) continue;
       auto &branch = static_cast<IntegerInstruction &>(*line);
-      const i64 symbol = target->symbol->value->value()();
+      const i64 symbol = numeric_value(*target->symbol);
       const i64 offset = symbol + target->addend - addresses.at(line).address;
       if (branch.far || branch.mnemonic.mn.imm_fits(static_cast<i32>(offset))) continue;
       branch.far = marked = true;
@@ -280,17 +273,15 @@ pepp::tc::asmb::IRMemoryAddressTable<pepp::tc::asmb_riscv::Address>
 pepp::tc::asmb_riscv::assign_addresses(DiagnosticTable &diag,
                                        std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
                                        const pepp::core::symbol::LeafTable &symtab) {
-  static const auto f = [](const pepp::tc::MachineIR *line) -> pepp::core::symbol::Type {
-    auto isCode = dynamic_cast<const IntegerInstruction *>(&*line);
-    return isCode ? pepp::core::symbol::Type::Code : pepp::core::symbol::Type::Object;
-  };
-  mark_unresolved_branches(prog, symtab);
-  asmb::IRMemoryAddressTable<Address> ret;
+  static constexpr auto is_code = [](const MachineIR &line) { return line.type() == IntegerInstruction::TYPE; };
   DiagnosticTable address_diag;
+  // Finding the unresolved branches needs the section of each label.
+  auto ret = asmb::assign_addresses<Address>(address_diag, prog, is_code);
+  mark_unresolved_branches(prog, symtab);
   // A far branch is longer, so marking one can push the target of another out of range.
   do {
     address_diag = {};
-    ret = asmb::assign_addresses<Address>(address_diag, prog, f);
+    ret = asmb::assign_addresses<Address>(address_diag, prog, is_code);
   } while (mark_out_of_range_branches(prog, ret, symtab));
   diag.merge(std::move(address_diag));
   return ret;
@@ -508,16 +499,16 @@ std::optional<u32> pepp::tc::asmb_riscv::ObjectVisitor::fixup_value(const Machin
   const auto type = static_cast<RV>(fixups.front().type);
   const auto &target = fixups.front().target;
   const auto known = [&](const asmb::SymbolOffset &symbol) {
-    return !symbol.symbol->is_undefined() && symbol.symbol->section_index == section.section_index;
+    return asmb::elf_section_of(*symbol.symbol) == section.section_index;
   };
   const auto distance = [&](const asmb::SymbolOffset &symbol, u32 from) {
-    return static_cast<u32>(symbol.symbol->value->value()() + symbol.addend - from);
+    return static_cast<u32>(numeric_value(*symbol.symbol) + symbol.addend - from);
   };
   switch (type) {
   // The symbol must address the auipc holding the %pcrel_hi, since the linker adds the constant to its value.
   case R_RISCV_PCREL_LO12_I: [[fallthrough]];
   case R_RISCV_PCREL_LO12_S: {
-    const auto auipc = target.symbol->is_undefined() ? 0 : target.symbol->value->value()();
+    const auto auipc = numeric_value(*target.symbol);
     const auto hi = target.symbol->is_undefined() ? std::nullopt : pcrel_hi_value(auipc);
     if (!hi) {
       const auto message =
@@ -745,18 +736,6 @@ void pepp::tc::asmb_riscv::write_attributes(asmb::ElfResult &result, std::span<M
   }
   attributes.emplace(bits::to_underlying(RISCVAttributeTag::Arch), riscv::normalized_isa_string(extensions));
   std::visit([&](auto &elf) { bts::add_riscv_attributes(*elf, attributes); }, result.elf);
-}
-
-void pepp::tc::asmb_riscv::copy_symbol_attributes(std::span<MachineIR *const> prog) {
-  for (const auto *line : prog) {
-    if (line->type() != EquateDirective::TYPE) continue;
-    auto &entry = *line->typed_attribute<SymbolDeclaration>()->entry;
-    // A label directly before another is an alias of it, so the end of a chain may lack a type or size.
-    for (const auto *alias = as_alias(entry); alias; alias = as_alias(*alias->symbol_pointer)) {
-      if (!entry.type) entry.type = alias->symbol_pointer->type;
-      if (!entry.size) entry.size = alias->symbol_pointer->size;
-    }
-  }
 }
 
 void pepp::tc::asmb_riscv::write_idents(asmb::ElfResult &result, std::span<MachineIR *const> prog) {

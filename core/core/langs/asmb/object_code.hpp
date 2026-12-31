@@ -33,7 +33,6 @@
 #include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/compile/symbol/entry.hpp"
-#include "core/compile/symbol/value.hpp"
 #include "core/formats/elf/packed_storage.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/instruction.hpp"
@@ -55,23 +54,14 @@ inline bool is_org(const MachineIR &line) {
 }
 
 // For all symbol-only lines, find the next line which generates object code and assign it to the SymbolLine's target
-// pointer. If the target declares a symbol, the symbol-only lines will prefer to alias the symbol directly. If the line
-// does not declare a symbol, then it mirrors the target's properties (size, type, value). If there is no "next line"
-// before the next .ORG or the end of the section then the target will be nullptr and we will need special handling in
-// assign_addresses. If a label is placed at the end of a section that is re-opened later, the symbol-only line should
-// target lines in the re-opened section.
+// pointer. If there is no "next line" before the next .ORG or the end of the section then the target will be nullptr
+// and we will need special handling in assign_addresses. If a label is placed at the end of a section that is re-opened
+// later, the symbol-only line should target lines in the re-opened section.
 inline void link_symbol_lines(std::vector<MachineIR *> &section) {
   // Symbol-only lines since the last line which generated object code.
   std::vector<SymbolLine *> waiting;
   const auto resolve = [&](const MachineIR *target) {
-    // Does the target declare a symbol?
-    const auto declared = target ? target->typed_attribute<SymbolDeclaration>() : nullptr;
-    for (auto *line : waiting) {
-      if (declared) {
-        line->symbol.entry->value = std::make_shared<pepp::core::symbol::AliasValue>(sizeof(u32), declared->entry);
-        line->target = nullptr;
-      } else line->target = target;
-    }
+    for (auto *line : waiting) line->target = target;
     waiting.clear();
   };
   for (const auto &line : section) {
@@ -83,8 +73,6 @@ inline void link_symbol_lines(std::vector<MachineIR *> &section) {
   }
   resolve(nullptr);
 }
-
-using LineToSymbolType = pepp::core::symbol::Type(const pepp::tc::MachineIR *);
 
 inline void suppress_object_code(MachineIR &line) {
   using namespace bits;
@@ -109,20 +97,20 @@ inline void suppress_object_code_before_burn(std::vector<MachineIR *> &prog) {
   for (auto it = prog.begin(); it != burn; ++it) suppress_object_code(**it);
 }
 
-inline void assign_location_counter(const MachineIR &line, u64 size, u16 address_size, u64 address) {
-  namespace symbol = pepp::core::symbol;
+inline void assign_location_counter(const MachineIR &line, u16 section, u32 address) {
   const auto *counter = line.typed_attribute<LocationCounterDeclaration>();
   // An alias of the line's label already has the address.
-  if (!counter || dynamic_cast<const symbol::AliasValue *>(counter->entry->value.get())) return;
+  if (!counter || std::holds_alternative<pepp::core::symbol::Alias>(counter->entry->value)) return;
   counter->entry->value =
-      std::make_shared<symbol::LocationValue>(size, address_size, address, symbol::Type::LocationCounter);
+      pepp::core::symbol::Location{.section = section, .address = address, .size = 0, .is_code = false};
 }
 
 // Assign each line its offset into its section. If the size of a line changes, call this again.
 template <typename Address>
 IRMemoryAddressTable<Address>
 assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                 LineToSymbolType line_to_symbol) {
+                 bool (*is_code)(const MachineIR &)) {
+  using pepp::core::symbol::Location;
   using addr_t = typename Address::Type;
   static const auto max_address = std::numeric_limits<addr_t>::max();
   static const u64 MODULUS = static_cast<u64>(max_address) + 1;
@@ -140,7 +128,8 @@ assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor,
   IRMemoryAddressTable<Address> ret;
   ret.container.reserve(size);
 
-  for (auto &[sec_desc, ir] : prog) {
+  for (u16 section = 0; section < prog.size(); ++section) {
+    auto &[sec_desc, ir] = prog[section];
     addr_t base_address = 0;
     sec_desc.byte_count = 0;
     for (auto &line : ir) {
@@ -168,11 +157,9 @@ assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor,
         continue;
       }
       // Give the "." in ".-f" the byte_count, since base_address wraps to 0 at the end of a full Pep section.
-      case (int)Type::SizeDirective:
-        assign_location_counter(*line, 0, sizeof(sec_desc.byte_count), sec_desc.byte_count);
-        continue;
+      case (int)Type::SizeDirective: assign_location_counter(*line, section, sec_desc.byte_count); continue;
       // The parser sets an equate's value, so assign only its location counter.
-      case (int)Type::EquateDirective: assign_location_counter(*line, 0, sizeof(addr_t), base_address); continue;
+      case (int)Type::EquateDirective: assign_location_counter(*line, section, base_address); continue;
       default: break;
       }
 
@@ -182,14 +169,10 @@ assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor,
       base_address = (base_address + size) % MODULUS;
       sec_desc.byte_count += size;
 
-      assign_location_counter(*line, size, sizeof(addr_t), symbol_base);
-      if (auto line_symbol = line->template typed_attribute<SymbolDeclaration>(); line_symbol) {
-        // Do not update the value of a symbol which aliases another.
-        if (dynamic_cast<const pepp::core::symbol::AliasValue *>(line_symbol->entry->value.get())) continue;
-        const pepp::core::symbol::Type type = line_to_symbol(line);
-        line_symbol->entry->value =
-            std::make_shared<pepp::core::symbol::LocationValue>(size, sizeof(addr_t), symbol_base, type);
-      }
+      assign_location_counter(*line, section, symbol_base);
+      if (auto line_symbol = line->template typed_attribute<SymbolDeclaration>(); line_symbol)
+        line_symbol->entry->value = Location{
+            .section = section, .address = symbol_base, .size = static_cast<u32>(size), .is_code = is_code(*line)};
     }
   }
 
@@ -198,27 +181,22 @@ assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor,
 
   // Resolve all values of symbol-only lines, and give each a size-0 entry that places it in its section.
   std::vector<IRMemoryAddressPair<Address>> symbol_lines;
-  for (const auto &[desc, ir] : prog) {
-    using VL = pepp::core::symbol::LocationValue;
+  for (u16 section = 0; section < prog.size(); ++section) {
+    const auto &[desc, ir] = prog[section];
     // Track the most recently seen address to handle the case where a symbol-only line is the last line in a section.
     addr_t end = 0;
     for (const auto &line : ir) {
       if (line->type() == static_cast<int>(MachineIR::Type::Symbol)) {
         auto *as_symbol = static_cast<SymbolLine *>(line);
         const bool targeted = as_symbol->target && ret.count(as_symbol->target) != 0;
-        const addr_t address = targeted ? ret.at(as_symbol->target).address : end;
-        symbol_lines.emplace_back(line, Address(address, 0, desc.section_index));
-        auto &value = as_symbol->symbol.entry->value;
-        // If this symbol aliases another, do not overwrite its value.
-        if (dynamic_cast<const pepp::core::symbol::AliasValue *>(value.get())) continue;
-        // When this line is not at the end of the section (target!=nullptr), use the target line's properties.
-        else if (targeted) {
+        // A label at the end of its section has size 0.
+        Location location{.section = section, .address = end, .size = 0, .is_code = false};
+        if (targeted) {
           const auto &t = ret.at(as_symbol->target);
-          value = std::make_shared<VL>(t.size, sizeof(addr_t), t.address, line_to_symbol(as_symbol->target));
+          location = {.section = section, .address = t.address, .size = t.size, .is_code = is_code(*as_symbol->target)};
         }
-        // Lines at the current section should use the most recently seen address. Arbitrarily decide that the size==0.
-        else
-          value = std::make_shared<VL>(0, sizeof(addr_t), end, line_to_symbol(as_symbol));
+        symbol_lines.emplace_back(line, Address(location.address, 0, desc.section_index));
+        as_symbol->symbol.entry->value = location;
       }
       // Not a symbol line; update the end address
       else if (ret.count(line) != 0) {

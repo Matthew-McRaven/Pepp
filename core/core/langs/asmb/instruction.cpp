@@ -18,11 +18,9 @@
 #include <algorithm>
 #include <fmt/format.h>
 #include <iterator>
-#include <memory>
 #include <optional>
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
-#include "core/compile/symbol/value.hpp"
 #include "core/langs/expr/evaluator.hpp"
 #include "core/math/bitmanip/copy.hpp"
 #include "core/math/bitmanip/log2.hpp"
@@ -165,13 +163,12 @@ pepp::tc::asmb::evaluate(const Operand &operand, const core::symbol::LeafTable &
 }
 
 pepp::tc::expr::Value pepp::tc::asmb::symbol_value(const core::symbol::Entry &entry, expr::Type default_type) {
-  if (!entry.value) return {0, {default_type.bits, Unsigned}};
-  auto value = entry.value->value();
-  if (entry.is_constant()) {
-    const u8 width = static_cast<u8>(value.byteCount * 8);
-    if (width == 8 || width == 16 || width == 32 || width == 64) return {value(), {width, Bits}};
+  const u64 value = numeric_value(entry);
+  if (const auto *constant = std::get_if<core::symbol::Constant>(&aliased_symbol(entry).value)) {
+    const u8 width = static_cast<u8>(constant->bytes * 8);
+    if (width == 8 || width == 16 || width == 32 || width == 64) return {value, {width, Bits}};
   }
-  return {value() & bits::mask(default_type.bits / 8), {default_type.bits, Unsigned}};
+  return {value & bits::mask(default_type.bits / 8), {default_type.bits, Unsigned}};
 }
 
 pepp::tc::expr::ValueOf pepp::tc::asmb::constants_of(const core::symbol::LeafTable &symtab, expr::Type default_type) {

@@ -23,13 +23,13 @@
 #include <set>
 #include <stdexcept>
 #include "core/compile/symbol/entry.hpp"
-#include "core/compile/symbol/value.hpp"
 #include "core/formats/elf/enums_sections.hpp"
 #include "core/formats/elf/packed_access_relocations.hpp"
 #include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/debug_sections.hpp"
+#include "core/langs/asmb/elf_symbol.hpp"
 #include "spdlog/spdlog.h"
 
 namespace {
@@ -42,35 +42,6 @@ SymbolBinding binding_of(const pepp::core::symbol::Entry &entry) {
   case pepp::core::symbol::Binding::Weak: return SymbolBinding::STB_WEAK;
   default: return entry.is_undefined() ? SymbolBinding::STB_GLOBAL : SymbolBinding::STB_LOCAL;
   }
-}
-
-SymbolType type_of(const pepp::core::symbol::Entry &entry) {
-  if (!entry.type && !entry.value) return SymbolType::STT_NOTYPE;
-  switch (entry.type ? *entry.type : entry.value->type()) {
-  case pepp::core::symbol::Type::Code: return SymbolType::STT_FUNC;
-  case pepp::core::symbol::Type::Object: [[fallthrough]];
-  case pepp::core::symbol::Type::Common: [[fallthrough]];
-  case pepp::core::symbol::Type::Constant: return SymbolType::STT_OBJECT;
-  default: return SymbolType::STT_NOTYPE;
-  }
-}
-
-u64 value_of(const pepp::core::symbol::Entry &entry) { return entry.value ? entry.value->value()() : 0; }
-
-// As in GNU as, a code label without .SIZE has size 0. A data label keeps its line's size, which mmio.hpp reads.
-u64 size_of(const pepp::core::symbol::Entry &entry) {
-  if (entry.size) return *entry.size;
-  else if (!entry.value || entry.value->type() == pepp::core::symbol::Type::Code) return 0;
-  else return entry.value->size();
-}
-
-// A constant belongs to no section, and an undefined symbol has none to point at.
-u16 shndx_of(const pepp::core::symbol::Entry &entry) {
-  if (entry.is_undefined()) return bits::to_underlying(SectionIndices::SHN_UNDEF);
-  else if (entry.is_constant()) return bits::to_underlying(SectionIndices::SHN_ABS);
-  else if (entry.value && entry.value->type() == pepp::core::symbol::Type::Common)
-    return bits::to_underlying(SectionIndices::SHN_COMMON);
-  return entry.section_index;
 }
 
 SymbolVisibility visibility_of(pepp::core::symbol::Visibility visibility) {
@@ -181,10 +152,10 @@ write_symbols(PackedGrowableElfFile<B, E> &elf,
     const auto &entry = *ptr;
     Symbol symbol;
     symbol.st_name = names.add(entry.name);
-    symbol.st_value = static_cast<word<B>>(value_of(entry));
-    symbol.st_size = static_cast<word<B>>(size_of(entry));
-    symbol.st_shndx = shndx_of(entry);
-    symbol.set_type(type_of(entry));
+    symbol.st_value = static_cast<word<B>>(pepp::tc::asmb::elf_value_of(entry));
+    symbol.st_size = static_cast<word<B>>(pepp::tc::asmb::elf_size_of(entry));
+    symbol.st_shndx = pepp::tc::asmb::elf_section_of(entry);
+    symbol.set_type(pepp::tc::asmb::elf_type_of(entry));
     symbol.set_bind(binding_of(entry));
     symbol.set_visibility(visibility_of(entry.visibility));
     ret.index[&entry] = writer.add_symbol(std::move(symbol));
@@ -215,10 +186,10 @@ void write_relocations(
       // between the section symbol and the local symbol. In the local case, replace the requested symbol with the
       // section symbol unless the assembler specifically requested the symbol be preserved as-is.
       const bool local = !no_rewrite_relative(machine, rel.type) && binding_of(entry) == SymbolBinding::STB_LOCAL;
-      const u32 symbol = local ? symbols.section.at(entry.section_index) : symbols.index.at(&entry);
+      const u32 symbol = local ? symbols.section.at(pepp::tc::asmb::elf_section_of(entry)) : symbols.index.at(&entry);
       if (symbol == 0) throw std::logic_error("No symbol to relocate against");
       // A symbol's value is already an offset into its section.
-      sword<B> addend = local ? static_cast<sword<B>>(value_of(entry)) : 0;
+      sword<B> addend = local ? static_cast<sword<B>>(numeric_value(entry)) : 0;
       addend += static_cast<sword<B>>(rel.target.addend); // From `symbol + constant`.
       writer.add_rela(rel.section_offset, rel.type, symbol, addend);
     }

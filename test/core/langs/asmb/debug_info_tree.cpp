@@ -29,7 +29,7 @@ using namespace pepp::tc;
 TEST_CASE("Addresses of lexical blocks", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using enum Tags;
   using enum AttributeNames;
-  pepp::core::symbol::LeafTable symbols(2);
+  pepp::core::symbol::LeafTable symbols;
   auto *symbol = symbols.define("f");
   DebugInfoTree tree;
   const auto function = tree.append_child(tree.root(), DW_TAG_subprogram);

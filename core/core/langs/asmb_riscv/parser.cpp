@@ -30,7 +30,6 @@
 #include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
-#include "core/compile/symbol/value.hpp"
 #include "core/formats/elf/riscv_attributes.hpp"
 #include "core/langs/asmb/expression_operand.hpp"
 #include "core/langs/asmb_riscv/expression_options.hpp"
@@ -338,12 +337,12 @@ struct TypeArgument {
   pepp::core::symbol::Type type;
 };
 constexpr auto symbol_types = std::to_array<TypeArgument>({
-    {"function", pepp::tc::asmb_riscv::SymbolDirective::Which::Function, pepp::core::symbol::Type::Code},
+    {"function", pepp::tc::asmb_riscv::SymbolDirective::Which::Function, pepp::core::symbol::Type::Function},
     {"object", pepp::tc::asmb_riscv::SymbolDirective::Which::Object, pepp::core::symbol::Type::Object},
-    {"notype", pepp::tc::asmb_riscv::SymbolDirective::Which::NoType, pepp::core::symbol::Type::Empty},
-    {"STT_FUNC", pepp::tc::asmb_riscv::SymbolDirective::Which::Function, pepp::core::symbol::Type::Code},
+    {"notype", pepp::tc::asmb_riscv::SymbolDirective::Which::NoType, pepp::core::symbol::Type::NoType},
+    {"STT_FUNC", pepp::tc::asmb_riscv::SymbolDirective::Which::Function, pepp::core::symbol::Type::Function},
     {"STT_OBJECT", pepp::tc::asmb_riscv::SymbolDirective::Which::Object, pepp::core::symbol::Type::Object},
-    {"STT_NOTYPE", pepp::tc::asmb_riscv::SymbolDirective::Which::NoType, pepp::core::symbol::Type::Empty},
+    {"STT_NOTYPE", pepp::tc::asmb_riscv::SymbolDirective::Which::NoType, pepp::core::symbol::Type::NoType},
 });
 } // namespace
 
@@ -355,7 +354,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_type(core::symbol::Entr
   const auto written = arguments.size() == 1 ? std::string_view(arguments[0]) : std::string_view{};
   const auto it = std::ranges::find(symbol_types, read_type_name(written), &TypeArgument::name);
   if (it == symbol_types.end()) throw error(UnaryError::Symbol_UnknownType, written);
-  entry_of(name)->type = it->type;
+  entry_of(name)->declared_type = it->type;
   return _ctx.make_line<SymbolDirective>(it->which, Argument{name});
 }
 
@@ -451,12 +450,12 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_equate(core::symbol::En
   if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
   else if (minimum_size(arg, *_symtab) > 4) throw error(NullaryError::Argument_Exceeded4Bytes);
 
-  std::shared_ptr<AbstractValue> value;
+  decltype(entry.value) value;
   // A symbol may be a forward reference, but any other argument must be constant.
   if (const auto target = asmb::symbol_offset(arg, *_symtab); !target)
-    value = std::make_shared<ConstantValue>(constant_value(arg, NullaryError::Argument_SymbolicEquate), 4);
+    value = Constant{constant_value(arg, NullaryError::Argument_SymbolicEquate), 4};
   else if (&aliased_symbol(*target->symbol) == &entry) throw error(UnaryError::Equate_DefinitionLoop, entry.name);
-  else value = std::make_shared<AliasValue>(4, target->symbol, target->addend);
+  else value = Alias{target->symbol, target->addend};
   // A redefinition could close a loop of aliases, so leave it for split_to_sections() to reject.
   if (entry.is_singly_defined()) entry.value = value;
   return _ctx.make_line<EquateDirective>(SymbolDeclaration{&entry}, Argument{arg});

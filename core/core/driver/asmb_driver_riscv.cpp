@@ -50,7 +50,6 @@ DriverResult assemble_context(DriverResult result, const asmb::DebugLineFiles &d
   auto addresses = asmb_riscv::assign_addresses(result.diagnostics, split.grouped_ir, *ctx.symbol_table());
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
   asmb::assign_symbol_sizes(result.diagnostics, flattened, *ctx.symbol_table());
-  asmb_riscv::copy_symbol_attributes(flattened);
   auto object_code = asmb_riscv::to_object_code(result.diagnostics, addresses, split.grouped_ir, *ctx.symbol_table());
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
   const auto format = [](const MachineIR &line) { return asmb_riscv::format_source(&line); };

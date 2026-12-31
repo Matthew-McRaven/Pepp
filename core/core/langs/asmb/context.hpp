@@ -104,7 +104,7 @@ private:
   support::LineDirectives _line_directives;
   support::LineDirectives _loc_directives;
   std::unordered_map<u32, support::SourceFileID> _files_by_number;
-  std::shared_ptr<core::symbol::LeafTable> _symtab = std::make_shared<core::symbol::LeafTable>(2);
+  std::shared_ptr<core::symbol::LeafTable> _symtab = std::make_shared<core::symbol::LeafTable>();
   // Declared before _arena, so the definitions outlive the lines that point to them. A purge frees a definition that a
   // line still points to.
   std::shared_ptr<MacroTable> _macros = std::make_shared<MacroTable>();

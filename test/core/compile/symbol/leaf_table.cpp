@@ -20,7 +20,7 @@
 
 TEST_CASE("Leaf symbol tables", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::core::symbol;
-  LeafTable table(2);
+  LeafTable table;
   SECTION("a name has one entry and is case sensitive") {
     CHECK(table.get("hello") == nullptr);
     CHECK(!table.exists("hello"));

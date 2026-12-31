@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2023-2026 J. Stanley Warford, Matthew McRaven
+ *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
@@ -13,10 +14,19 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/math/bitmanip/mask.hpp"
+#pragma once
+#include "core/formats/elf/enums_sections.hpp"
+#include "core/integers.h"
 
-u64 bits::MaskedBits::operator()() { return bitPattern & mask; }
-
-bool bits::MaskedBits::operator==(const MaskedBits &other) const {
-  return this->byteCount == other.byteCount && this->bitPattern == other.bitPattern && this->mask == other.mask;
+namespace pepp::core::symbol {
+class Entry;
 }
+
+namespace pepp::tc::asmb {
+// Returns a field of an ELF symbol. An alias without its own .type or .size takes its target's.
+bts::SymbolType elf_type_of(const core::symbol::Entry &entry) noexcept;
+u64 elf_size_of(const core::symbol::Entry &entry) noexcept;
+u64 elf_value_of(const core::symbol::Entry &entry) noexcept;
+// Returns a section header index, or SHN_UNDEF, SHN_ABS or SHN_COMMON.
+u16 elf_section_of(const core::symbol::Entry &entry) noexcept;
+} // namespace pepp::tc::asmb

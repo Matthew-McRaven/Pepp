@@ -30,31 +30,8 @@ enum class DefinitionState : u8 {
   Multiple,  // A symbol defined 2+ times and referenced 0+ times.
 };
 
-// What a symbol stands for. Most entries correspond to an ELF symbol type.
-enum class Type : u8 {
-  /*! Represent a not-yet-defined symbol's value.
-   * Maps to ELF's STT_NOTYPE.*/
-  Empty,
-  /*! The associated symbol is an address in memory of data.
-   * These types arise from symbol declarations like: \code{.s}hi:.WORD
-   * 2\endcode Maps to ELF's STT_OBJECT. */
-  Object,
-  /*! The associated symbol represents an address in memory of code.
-   * These types arise from symbol declarations like: \code{.s}hi:NOP\endcode
-   * Maps to ELF's STT_FUNC. */
-  Code,
-  /*! The associated symbol represents a numeric value or string in memory.
-   * These types arise from symbol declarations like: \code{.asm}hi:.EQUATE
-   * 10\endcode Maps to ELF's STT_OBJECT in section SHN_ABS.*/
-  Constant,
-  /*! Data which the linker merges by name across files. Maps to ELF's STT_OBJECT in section SHN_COMMON.*/
-  Common,
-  /*! This symbol is an alias for another symbol.*/
-  Alias,
-  /*! The address of a line whose expressions use the location counter (`.`).
-   * Internal to the assembler, so it is never exported to ELF or listed.*/
-  LocationCounter,
-};
+// A symbol type declared by .type.
+enum class Type : u8 { NoType, Object, Function };
 
 // Decides if other translation units see a symbol, following the bindings of ELF.
 enum class Binding : u8 {

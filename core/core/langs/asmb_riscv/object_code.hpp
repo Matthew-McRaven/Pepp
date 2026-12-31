@@ -80,8 +80,6 @@ asmb::ElfResult to_elf(std::vector<std::pair<asmb::SectionDescriptor, std::vecto
                        bits::span<const asmb::Listing> listings = {});
 // Adds .riscv.attributes from the .attribute lines. The extensions supply a missing arch attribute.
 void write_attributes(asmb::ElfResult &result, std::span<MachineIR *const> prog, riscv::Extensions extensions);
-// Gives each .equ alias lacking .type or .size the one from the nearest symbol along its chain.
-void copy_symbol_attributes(std::span<MachineIR *const> prog);
 // Writes the .ident strings, if any, to .comment.
 void write_idents(asmb::ElfResult &result, std::span<MachineIR *const> prog);
 

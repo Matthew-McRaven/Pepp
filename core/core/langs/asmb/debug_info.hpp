@@ -60,7 +60,7 @@ struct DefinedSymbol {
   u32 file, line;
   // The offset of a function, label or variable within its section, or the value of a constant.
   u64 value;
-  // In bytes, set by .SIZE, or 0.
+  // The st_size of the symbol.
   u64 size;
   u16 section;
   bool external;

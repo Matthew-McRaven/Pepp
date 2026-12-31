@@ -17,7 +17,6 @@
 #include "core/langs/asmb/debug_info.hpp"
 #include <algorithm>
 #include <array>
-#include <memory>
 #include <set>
 #include <string_view>
 #include <utility>
@@ -25,8 +24,8 @@
 #include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
-#include "core/compile/symbol/value.hpp"
 #include "core/langs/asmb/context.hpp"
+#include "core/langs/asmb/elf_symbol.hpp"
 
 namespace {
 // The source compilation unit's attributes, from Section 3.1.1. The order matches that of GNU as, with the addition of
@@ -87,6 +86,18 @@ const auto abbreviations = std::to_array<pepp::bts::Abbreviation>({
     // Sections 3.3.1 and 3.3.3.
     {7, pepp::bts::Tags::DW_TAG_subprogram, pepp::bts::ChildrenDetermination::DW_CHILDREN_no, function_attributes()},
 });
+
+// Returns the tag (Sections 3.3, 3.6 and 4.1). A label declared @notype is code if its line is an instruction.
+pepp::bts::Tags tag_of(const pepp::core::symbol::Entry &entry) {
+  using enum pepp::bts::Tags;
+  using enum pepp::bts::SymbolType;
+  if (entry.is_constant()) return DW_TAG_constant;
+  const auto type = pepp::tc::asmb::elf_type_of(entry);
+  const auto *location = location_of(entry);
+  const bool is_code = type == STT_FUNC || (type == STT_NOTYPE && location && location->is_code);
+  if (!is_code) return DW_TAG_variable;
+  return pepp::tc::asmb::elf_size_of(entry) != 0 ? DW_TAG_subprogram : DW_TAG_label;
+}
 } // namespace
 
 const bits::span<const pepp::bts::Abbreviation> pepp::tc::asmb::detail::unit_abbreviations = abbreviations;
@@ -95,16 +106,13 @@ std::vector<pepp::tc::asmb::detail::DefinedSymbol>
 pepp::tc::asmb::detail::defined_symbols(const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
                                         DebugFileTable &file_table) {
   using pepp::core::symbol::Binding;
-  using pepp::core::symbol::Type;
-  using enum pepp::bts::Tags;
   std::vector<std::pair<const pepp::core::symbol::Entry *, support::SourceLocation>> declared;
   for (const auto &[desc, lines] : prog) {
     for (const auto &line : lines) {
       const auto *declaration = line->typed_attribute<SymbolDeclaration>();
-      if (!declaration || !declaration->entry || !declaration->entry->value) continue;
+      if (!declaration || !declaration->entry) continue;
       const auto &entry = *declaration->entry;
-      const auto type = entry.value->type();
-      if (entry.is_undefined() || is_local_label(entry) || type == Type::Empty) continue;
+      if (is_local_label(entry) || (!entry.is_constant() && !location_of(entry))) continue;
       declared.emplace_back(&entry, line->location);
     }
   }
@@ -115,18 +123,13 @@ pepp::tc::asmb::detail::defined_symbols(const std::vector<std::pair<SectionDescr
   for (const auto &[entry, location] : declared) {
     if (!seen.insert(entry).second) continue;
     const auto [file, line] = file_table.coordinates(location);
-    const auto type = entry->value->type();
-    const u64 size = entry->size.value_or(0);
     ret.push_back({.name = entry->name,
-                   .tag = type == Type::Constant ? DW_TAG_constant
-                          : type != Type::Code   ? DW_TAG_variable
-                          : size != 0            ? DW_TAG_subprogram
-                                                 : DW_TAG_label,
+                   .tag = tag_of(*entry),
                    .file = file,
                    .line = line,
-                   .value = entry->value->value()(),
-                   .size = size,
-                   .section = entry->section_index,
+                   .value = numeric_value(*entry),
+                   .size = elf_size_of(*entry),
+                   .section = elf_section_of(*entry),
                    .external = entry->binding != Binding::Local});
   }
   return ret;

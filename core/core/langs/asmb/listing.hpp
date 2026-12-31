@@ -25,7 +25,6 @@
 #include <vector>
 #include "core/compile/ir_machine/attr_comment.hpp"
 #include "core/compile/ir_machine/line_comment.hpp"
-#include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/formats/dwarf/line_table.hpp"
 #include "core/formats/elf/packed_access_headers.hpp"
 #include "core/integers.h"
@@ -82,11 +81,8 @@ Listing layout_listing(ListingKind kind, ListingStyle style, std::string file,
     const auto it = addresses.find(line);
     const u64 size =
         it == addresses.cend() || any(line->line_flags & MachineIR::Flags::ObjectCodeSuppressed) ? 0 : it->second.size;
-    // A symbol-only line lists the symbol's value as its address.
-    const auto *symbol = dynamic_cast<const SymbolLine *>(line);
     if (it != addresses.cend()) {
-      const u64 start = symbol && symbol->symbol.entry->value ? symbol->symbol.entry->value->value().bitPattern
-                                                               : it->second.address;
+      const u64 start = it->second.address;
       ret.rows.push_back({.line = row, .section = it->second.section, .start = start, .end = start + size});
     }
     // The first row always prints, even without object code. Each further row continues the object code.

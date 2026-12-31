@@ -23,7 +23,6 @@
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/types.hpp"
-#include "core/compile/symbol/value.hpp"
 #include "core/langs/asmb/expression_operand.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/lexer.hpp"
@@ -179,7 +178,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(core::symbol::E
     // Equates are assigned values as they are parsed. Their symbolic arguments must already be defined.
     const auto value = constant_value(arg, NullaryError::Argument_SymbolicEquate);
     if (minimum_size(arg, *_symtab) > 2) throw error(NullaryError::Argument_Exceeded2Bytes);
-    symbol->value = std::make_shared<pepp::core::symbol::ConstantValue>(value, 2);
+    symbol->value = pepp::core::symbol::Constant{value, 2};
     return _ctx.make_line<EquateDirective>(SymbolDeclaration{symbol}, Argument{arg});
   }
   case D::END: {
@@ -229,7 +228,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(core::symbol::E
     // Define a global symbol which is not possible to write in source, assigning it the value of the BURN argument.
     // This will allow the linker access to the value.
     auto *burn = _symtab->define(".BURN");
-    burn->value = std::make_shared<pepp::core::symbol::ConstantValue>(value_as<u16>(arg, *_symtab), 2);
+    burn->value = pepp::core::symbol::Constant{value_as<u16>(arg, *_symtab), 2};
     burn->binding = pepp::core::symbol::Binding::Global;
     return _ctx.make_line<OrgDirective>(OrgDirective::Behavior::BURN, Argument{arg});
   }

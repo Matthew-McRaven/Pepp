@@ -16,15 +16,38 @@
  */
 
 #include "core/compile/symbol/entry.hpp"
-#include "core/compile/symbol/types.hpp"
-#include "core/compile/symbol/value.hpp"
+#include "core/math/bitmanip/mask.hpp"
 
-pepp::core::symbol::Entry::Entry(std::string_view name) noexcept
-    : name(name), state(DefinitionState::Undefined), binding(Binding::Local),
-      value(std::make_shared<symbol::EmptyValue>(0)) {}
+pepp::core::symbol::Entry::Entry(std::string_view name) noexcept : name(name) {}
 
 bool pepp::core::symbol::Entry::is_singly_defined() const noexcept { return state == DefinitionState::Single; }
 
 bool pepp::core::symbol::Entry::is_undefined() const noexcept { return state == DefinitionState::Undefined; }
 
-bool pepp::core::symbol::Entry::is_constant() const noexcept { return value && value->type() == Type::Constant; }
+bool pepp::core::symbol::Entry::is_constant() const noexcept {
+  return std::holds_alternative<Constant>(aliased_symbol(*this).value);
+}
+
+const pepp::core::symbol::Entry &pepp::core::symbol::aliased_symbol(const Entry &entry) noexcept {
+  const auto *ret = &entry;
+  while (const auto *alias = std::get_if<Alias>(&ret->value)) ret = alias->target;
+  return *ret;
+}
+
+const pepp::core::symbol::Location *pepp::core::symbol::location_of(const Entry &entry) noexcept {
+  return std::get_if<Location>(&aliased_symbol(entry).value);
+}
+
+u64 pepp::core::symbol::numeric_value(const Entry &entry) noexcept {
+  const auto *symbol = &entry;
+  u64 addend = 0;
+  while (const auto *alias = std::get_if<Alias>(&symbol->value)) {
+    addend += static_cast<u64>(alias->addend);
+    symbol = alias->target;
+  }
+  if (const auto *constant = std::get_if<Constant>(&symbol->value))
+    return (constant->value + addend) & bits::mask(constant->bytes);
+  else if (const auto *location = std::get_if<Location>(&symbol->value))
+    return static_cast<u32>(location->address + addend);
+  return 0;
+}

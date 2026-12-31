@@ -27,7 +27,6 @@
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/backend/pep10/target.hpp"
 #include "core/compile/symbol/entry.hpp"
-#include "core/compile/symbol/value.hpp"
 #include "core/ds/sorted_vector.hpp"
 #include "core/langs/asmb/expression_operand.hpp"
 
@@ -49,7 +48,7 @@ std::optional<u16> constant_word(const asmb::Operand &operand) {
   if (const auto *immediate = std::get_if<asmb::Immediate>(&operand)) return static_cast<u16>(immediate->value);
   const auto *reference = std::get_if<asmb::SymbolReference>(&operand);
   if (!reference || !reference->target.symbol->is_constant()) return std::nullopt;
-  const u64 value = reference->target.symbol->value->value()();
+  const u64 value = numeric_value(*reference->target.symbol);
   return static_cast<u16>(value + reference->target.addend);
 }
 

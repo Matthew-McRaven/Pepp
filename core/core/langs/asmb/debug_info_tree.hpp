@@ -26,6 +26,7 @@
 #include "core/integers.h"
 #include "core/langs/asmb/debug_line.hpp"
 #include "core/langs/asmb/debug_sections.hpp"
+#include "core/langs/asmb/elf_symbol.hpp"
 #include "core/langs/asmb/sized_function.hpp"
 #include "core/math/bitmanip/span.hpp"
 
@@ -51,7 +52,7 @@ void write_range_lists(DwarfOutput<B, E> &out, pepp::bts::DebugInfoTree &tree,
   pepp::bts::RangeListWriter<E> writer(out.rnglists.data, out.address_size);
   for (auto *value : lists) {
     const auto list = std::get<pepp::bts::RangeList>(*value);
-    const u16 section = find_placed_symbol(table, list.symbol)->section_index;
+    const u16 section = elf_section_of(*find_placed_symbol(table, list.symbol));
     *value = pepp::bts::SectionOffset{out.rnglists.name, writer.list_offset()};
     for (const auto &range : list.ranges)
       out.rnglists.relocations.push_back({writer.start_length(range.lower(), range.upper() - range.lower() + 1),
@@ -89,8 +90,8 @@ void write_tree_unit(DwarfOutput<B, E> &out, pepp::bts::DebugInfoTree tree, std:
     relocations.push_back(
         {offset, pepp::bts::find_named_section(out.file, value.section), value.offset, out.offset_relocation});
   for (const auto &[offset, value] : fields.addresses)
-    relocations.push_back(
-        {offset, detail::find_placed_symbol(table, value.symbol)->section_index, value.offset, out.address_relocation});
+    relocations.push_back({offset, elf_section_of(*detail::find_placed_symbol(table, value.symbol)), value.offset,
+                           out.address_relocation});
 }
 
 } // namespace pepp::tc::asmb

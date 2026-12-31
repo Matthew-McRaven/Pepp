@@ -16,13 +16,9 @@
  */
 
 #include "core/compile/symbol/leaf_table.hpp"
-#include <memory>
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/types.hpp"
-#include "core/compile/symbol/value.hpp"
 #include "fmt/format.h"
-
-pepp::core::symbol::LeafTable::LeafTable(u16 pointer_size) noexcept : _pointer_size(pointer_size) {}
 
 pepp::core::symbol::Entry *pepp::core::symbol::LeafTable::reference(std::string_view name) noexcept {
   const auto id = _names.intern(name);
@@ -41,7 +37,7 @@ pepp::core::symbol::Entry *pepp::core::symbol::LeafTable::define(std::string_vie
 
 pepp::core::symbol::Entry *pepp::core::symbol::LeafTable::location_counter() noexcept {
   auto *entry = define(fmt::format("<.{}>", _location_counters++));
-  entry->value = std::make_shared<LocationValue>(0, _pointer_size, 0, Type::LocationCounter);
+  entry->value = Location{};
   entry->visibility = Visibility::Protected;
   return entry;
 }
@@ -64,7 +60,4 @@ void pepp::core::symbol::enumerate(const LeafTable &table, std::vector<Entry *> 
     if (!is_location_counter(*entry)) out.push_back(entry);
 }
 
-bool pepp::core::symbol::is_location_counter(const Entry &entry) noexcept {
-  // Not the value's type, since a location counter may alias a label.
-  return entry.name.starts_with("<.");
-}
+bool pepp::core::symbol::is_location_counter(const Entry &entry) noexcept { return entry.name.starts_with("<."); }

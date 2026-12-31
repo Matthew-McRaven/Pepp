@@ -27,7 +27,6 @@
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
-#include "core/compile/symbol/value.hpp"
 #include "core/formats/elf/enums.hpp"
 #include "core/langs/asmb/debug_info.hpp"
 #include "core/langs/asmb/object_code.hpp"
@@ -218,11 +217,7 @@ pepp::tc::asmb_pep::split_to_sections(DiagnosticTable &diag, std::vector<Machine
             asmb::ObjectCodeError::to_string(asmb::ObjectCodeError::UnaryError::Symbol_MultiplyDefined, symbol);
         diag.add_message(line->location, message, Severity::Fatal);
       }
-      // Symbols need to know their defining section to enable relocations.
-      symbol_attr->entry->section_index = active->first.section_index;
     }
-    if (auto counter = line->typed_attribute<LocationCounterDeclaration>(); counter)
-      counter->entry->section_index = active->first.section_index;
 
     active->second.emplace_back(line);
   }
@@ -237,10 +232,8 @@ pepp::tc::asmb_pep::split_to_sections(DiagnosticTable &diag, std::vector<Machine
 pepp::tc::asmb::IRMemoryAddressTable<pepp::tc::asmb_pep::Address>
 pepp::tc::asmb_pep::assign_addresses(DiagnosticTable &diag,
                                      std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog) {
-  static const auto f = [](const pepp::tc::MachineIR *line) -> pepp::core::symbol::Type {
-    return line->type() == InstructionLine::TYPE ? pepp::core::symbol::Type::Code : pepp::core::symbol::Type::Object;
-  };
-  return asmb::assign_addresses<Address>(diag, prog, f);
+  static constexpr auto is_code = [](const MachineIR &line) { return line.type() == InstructionLine::TYPE; };
+  return asmb::assign_addresses<Address>(diag, prog, is_code);
 }
 
 namespace pepp::tc::asmb_pep {
@@ -283,22 +276,13 @@ pepp::tc::asmb_pep::ObjectVisitor::ObjectVisitor(DiagnosticTable &diag,
                                                  const pepp::core::symbol::LeafTable &symtab)
     : diag(diag), ir_to_address(ir_to_address), out_bytes(out_bytes), relocations(relocs), symtab(symtab) {}
 
-namespace {
-// The linker fills in undefined symbols, and addresses of code/data may shift. Constants cannot move.
-bool needs_relocation(const pepp::core::symbol::Entry &symbol) {
-  using enum pepp::core::symbol::Type;
-  const auto &value = symbol.value;
-  return symbol.is_undefined() || value == nullptr || value->type() == Object || value->type() == Code ||
-         value->type() == LocationCounter;
-}
-} // namespace
-
 bool pepp::tc::asmb_pep::ObjectVisitor::relocate(const MachineIR &line, const asmb::Operand &arg, u16 offset) {
   const auto simplified = simplify_operand(arg, symtab);
   const auto *rule = find_fixup(line, simplified);
   // This should be a previously-reported error, but allow the object code to be generated without crashing.
   if (!rule) return !value_needs_relocation(arg, symtab);
-  else if (needs_relocation(*simplified->symbols[0])) append_relocations(rule->fixup, *simplified, offset, relocations);
+  // Constants cannot move at link time.
+  else if (!simplified->symbols[0]->is_constant()) append_relocations(rule->fixup, *simplified, offset, relocations);
   return true;
 }
 

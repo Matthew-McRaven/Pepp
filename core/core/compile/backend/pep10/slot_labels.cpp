@@ -16,7 +16,6 @@
  */
 
 #include "core/compile/backend/pep10/slot_labels.hpp"
-#include <memory>
 #include <set>
 #include <unordered_map>
 #include <utility>
@@ -24,7 +23,6 @@
 #include "core/compile/ir_tac/traversal.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
-#include "core/compile/symbol/value.hpp"
 #include "core/langs/asmb/lexer.hpp"
 
 namespace pepp::tc::backend::pep10 {
@@ -98,7 +96,7 @@ void append_slot_equates(const tac::Function &fn, const tac::Module &module, con
       if (label && label->is_constant()) continue;
       // Append the line before setting the value, since append_equate() throws on a null label.
       EquateDirective *line = streamer.append_equate(label, asmb::Immediate{.value = *offset, .size = 2});
-      label->value = std::make_shared<core::symbol::ConstantValue>(*offset, 2);
+      label->value = core::symbol::Constant{*offset, 2};
       const std::string_view name = module.names.text(fn.tmps[tmp].name);
       // The context may outlive the Module, which owns the name.
       if (!name.empty() && name != label->name) line->insert<Comment>(arena, arena.copy_text(name));

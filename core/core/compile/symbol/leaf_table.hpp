@@ -35,7 +35,7 @@ class LeafTable {
 public:
   using map_t = std::unordered_map<bts::StringID, Entry *, bts::handle_hash<bts::StringID>>;
 
-  explicit LeafTable(u16 pointer_size) noexcept;
+  LeafTable() = default;
   ~LeafTable() noexcept = default;
 
   LeafTable(const LeafTable &) = delete;
@@ -59,8 +59,6 @@ public:
   auto entries() const noexcept -> map_t const &;
 
 private:
-  u16 _pointer_size;
-
   // The arena must precede the pool that borrows it.
   bts::ObjectArena _arena;
   bts::HashedStringPool _names{_arena};

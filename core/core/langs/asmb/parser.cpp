@@ -29,7 +29,6 @@
 #include "core/compile/macro/macro_table.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
-#include "core/compile/symbol/value.hpp"
 #include "core/ds/unicode/utf.hpp"
 #include "core/macros.hpp"
 #include "core/math/bitmanip/mask.hpp"
@@ -181,8 +180,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_line(DiagnosticTable &diag, c
 
   if (_location_counter) {
     // Alias the location counter to a declared symbol, except an equate's, which may have another address.
-    if (symbol && ret->type() != EquateDirective::TYPE)
-      _location_counter->value = std::make_shared<core::symbol::AliasValue>(address_size(), symbol);
+    if (symbol && ret->type() != EquateDirective::TYPE) _location_counter->value = core::symbol::Alias{symbol, 0};
     ret->insert<LocationCounterDeclaration>(_ctx.arena(), _location_counter);
   }
   return ret;

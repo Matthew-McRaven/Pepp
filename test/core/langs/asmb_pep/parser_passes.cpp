@@ -192,10 +192,7 @@ TEST_CASE("Pepp ASM parser directives", "[scope:core][scope:core.langs][level:as
   SECTION(".EQUATE") { CHECK(parse_line<EquateDirective, Parser>(ctx, "s: .EQUATE 10")); }
   SECTION(".EQUATE may be used in a later .EQUATE's expression") {
     (void)parse<Parser>(ctx, "a: .EQUATE 2\nb: .EQUATE a * 3 + 1\nc: .EQUATE b");
-    const auto value = [&](const char *name) {
-      auto masked = ctx.symbol_table()->get(name)->value->value();
-      return masked();
-    };
+    const auto value = [&](const char *name) { return numeric_value(*ctx.symbol_table()->get(name)); };
     CHECK(value("b") == 7);
     CHECK(value("c") == 7);
   }
@@ -225,12 +222,11 @@ namespace {
 struct Expect {
   const char *name;
   u64 address, size;
-  pepp::core::symbol::Type type;
+  bool is_code;
 };
 } // namespace
 TEST_CASE("Pepp ASM symbol-only lines", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
   using Parser = pepp::tc::asmb_pep::Parser;
-  using Type = pepp::core::symbol::Type;
   using namespace pepp::tc;
   pepp::tc::asmb::Context ctx;
   const auto source = ".SECTION \".text\", \"rwx\"\n"
@@ -240,7 +236,7 @@ TEST_CASE("Pepp ASM symbol-only lines", "[scope:core][scope:core.langs][level:as
                       ";note\n"
                       "\n"
                       "SUBA 10,d\n"    // 0x3
-                      "c:\n"           // alias of symbol d
+                      "c:\n"           // labels the line of d
                       "d: LDWA 10,d\n" // 0x6
                       "f:\n"           // Target suba at 0x9
                       "g:\n"
@@ -280,21 +276,18 @@ TEST_CASE("Pepp ASM symbol-only lines", "[scope:core][scope:core.langs][level:as
   auto &sections = split.grouped_ir;
   auto addresses = asmb_pep::assign_addresses(diag, sections);
   (void)asmb_pep::to_object_code(diag, addresses, sections, *ctx.symbol_table());
-  const std::vector<Expect> expected = {{"a", 3, 3, Type::Code},   {"b", 3, 3, Type::Code},
-                                        {"c", 6, 3, Type::Code},   {"d", 6, 3, Type::Code},
-                                        {"f", 9, 3, Type::Code},   {"g", 9, 3, Type::Code},
-                                        {"e", 0, 2, Type::Object},  {"h", 2, 0, Type::Object}};
+  const std::vector<Expect> expected = {{"a", 3, 3, true}, {"b", 3, 3, true}, {"c", 6, 3, true},  {"d", 6, 3, true},
+                                        {"f", 9, 3, true}, {"g", 9, 3, true}, {"e", 0, 2, false}, {"h", 2, 0, false}};
   std::map<std::string, pepp::core::symbol::Entry *> symbols;
   for (const auto &line : lines)
     if (auto sym = line->typed_attribute<SymbolDeclaration>(); sym) symbols[std::string(sym->entry->name)] = sym->entry;
   REQUIRE(symbols.size() == expected.size());
   for (const auto &e : expected) {
     CAPTURE(e.name);
-    const auto &value = *symbols.at(e.name)->value;
-    CHECK(value.value()() == e.address);
-    CHECK(value.size() == e.size);
-    CHECK(value.type() == e.type);
+    const auto *location = location_of(*symbols.at(e.name));
+    REQUIRE(location);
+    CHECK(location->address == e.address);
+    CHECK(location->size == e.size);
+    CHECK(location->is_code == e.is_code);
   }
-  CHECK(dynamic_cast<pepp::core::symbol::AliasValue *>(symbols.at("c")->value.get()));
-  CHECK(!dynamic_cast<pepp::core::symbol::AliasValue *>(symbols.at("d")->value.get()));
 }

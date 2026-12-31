@@ -494,7 +494,7 @@ TEST_CASE("Pepp ASM local labels", "[scope:core][scope:core.langs][level:asmb3][
   auto *equate = ctx.local_symbol();
   auto *dropped = ctx.local_symbol();
   // Give the equate a value, as a parsed .EQUATE does.
-  equate->value = std::make_shared<pepp::core::symbol::ConstantValue>(8, 2);
+  equate->value = pepp::core::symbol::Constant{8, 2};
   const auto operand_of = [&](std::size_t index) -> asmb::Operand & {
     return static_cast<asmb_pep::InstructionLine &>(*code[index]).instruction.operand;
   };

@@ -43,10 +43,4 @@ constexpr bool fits_signed_or_unsigned(uint64_t pattern, bool negative, uint8_t 
   // Negate the pattern to get the magnitude.
   return negative ? 0 - pattern <= max / 2 + 1 : pattern <= max;
 }
-struct MaskedBits {
-  u8 byteCount = 0;
-  u64 bitPattern = 0, mask = 0;
-  u64 operator()();
-  bool operator==(const MaskedBits &other) const;
-};
 } // namespace bits

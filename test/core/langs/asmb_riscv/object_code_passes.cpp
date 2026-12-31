@@ -28,6 +28,7 @@
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/driver/executable.hpp"
+#include "core/formats/dwarf/symbols.hpp"
 #include "core/formats/elf/riscv_attributes.hpp"
 #include "core/langs/asmb/debug_line.hpp"
 #include "core/langs/asmb/debug_macro.hpp"
@@ -185,7 +186,7 @@ namespace {
 struct Expect {
   const char *name;
   u64 address, size;
-  pepp::core::symbol::Type type;
+  bool is_code;
 };
 } // namespace
 TEST_CASE("RISCV ASM .debug_macro", "[scope:core][scope:core.langs][kind:unit][arch:rv]") {
@@ -206,14 +207,13 @@ TEST_CASE("RISCV ASM .debug_macro", "[scope:core][scope:core.langs][kind:unit][a
 
 TEST_CASE("RISCV ASM object code symbol-only lines",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
-  using Type = pepp::core::symbol::Type;
   using namespace pepp::tc;
   // Sections run A B A, with labels at the tail of the first A and code after them in the second A.
   auto result = assemble<RISCVDriverOptions>(".SECTION \".text\", \"rwx\"\n"
                                              "add x1, x2, x3\n"      // 0x0
                                              "a:\nb:\n# comment\n\n" // a, b: target the sub, across comments and blanks
                                              "sub x1, x2, x3\n"      // 0x4
-                                             "c:\n"                  // alias of d
+                                             "c:\n"                  // labels the line of d
                                              "d: add x1, x2, x3\n"   // 0x8
                                              "f:\ng:\n"              // Points to the trailing sub in re-opened section
                                              ".SECTION \".data\", \"rw\"\n"
@@ -226,22 +226,21 @@ TEST_CASE("RISCV ASM object code symbol-only lines",
   std::map<std::string, pepp::core::symbol::Entry *> symbols;
   for (const auto &line : result.context->lines())
     if (auto sym = line->typed_attribute<SymbolDeclaration>(); sym) symbols[std::string(sym->entry->name)] = sym->entry;
-  const std::vector<Expect> expected{{"a", 0x4, 4, Type::Code},   {"b", 0x4, 4, Type::Code},  {"c", 0x8, 4, Type::Code},
-                                     {"d", 0x8, 4, Type::Code},   {"f", 0xc, 4, Type::Code},  {"g", 0xc, 4, Type::Code},
-                                     {"e", 0x0, 4, Type::Object}, {"h", 0x4, 0, Type::Object}};
+  const std::vector<Expect> expected{{"a", 0x4, 4, true},  {"b", 0x4, 4, true}, {"c", 0x8, 4, true},
+                                     {"d", 0x8, 4, true},  {"f", 0xc, 4, true}, {"g", 0xc, 4, true},
+                                     {"e", 0x0, 4, false}, {"h", 0x4, 0, false}};
   REQUIRE(symbols.size() == expected.size());
   for (const auto &e : expected) {
     CAPTURE(e.name);
     REQUIRE(symbols.count(e.name) == 1);
-    const auto &value = *symbols.at(e.name)->value;
-    CHECK(value.value()() == e.address);
-    CHECK(value.size() == e.size);
-    CHECK(value.type() == e.type);
+    const auto *location = location_of(*symbols.at(e.name));
+    REQUIRE(location);
+    CHECK(location->address == e.address);
+    CHECK(location->size == e.size);
+    CHECK(location->is_code == e.is_code);
   }
   // Labels share a location but remain distinct symbols.
   CHECK(symbols.at("a") != symbols.at("b"));
-  CHECK(dynamic_cast<pepp::core::symbol::AliasValue *>(symbols.at("c")->value.get()));
-  CHECK(!dynamic_cast<pepp::core::symbol::AliasValue *>(symbols.at("d")->value.get()));
   // Symbol-only lines occupy no space.
   CHECK(bytes_of(result, ".text").size() == 16);
   CHECK(bytes_of(result, ".data").size() == 4);
@@ -300,14 +299,17 @@ TEST_CASE("RISCV ASM idents", "[scope:core][scope:core.langs][kind:unit][arch:rv
 TEST_CASE("RISCV ASM aliases", "[scope:core][scope:core.langs][kind:unit][arch:rv]") {
   using namespace pepp::tc;
   using enum pepp::bts::SymbolType;
-  // The chain of aliases crosses sections and precedes its target. The label f is an alias of g.
+  // The chain of aliases crosses sections and precedes its target.
   auto result = assemble<RISCVDriverOptions>("nop\n.set a, b + 4\n.set b, f + 4\n.set here, . + 8\nnop\n.data\n"
-                                             ".type f, @function\n.word 0\nf:\ng: .word 0\n.size f, 4\n");
+                                             ".type f, @function\n.word 0\nf:\ng: .word 0\n.size f, 4\n"
+                                             "large: .zero 0x10004\n");
   REQUIRE(result.ok());
   auto symbols = symbols_of(result);
   CHECK(symbols["f"] == SymbolFields{4, 4, STT_FUNC, symbols["f"].section});
   CHECK(symbols["a"] == SymbolFields{12, 4, STT_FUNC, symbols["f"].section});
   CHECK(symbols["here"].value == 12);
+  CHECK(symbols["here"].type == STT_NOTYPE);
+  CHECK(symbols["large"].size == 0x10004);
   CHECK(symbols["here"].section != symbols["f"].section);
 
   const auto invalid = assemble<RISCVDriverOptions>(".set a, b\n.word a\n.comm c, 8\n.set d, c + 4\n");
@@ -375,6 +377,15 @@ TEST_CASE("RISCV ASM symbol types", "[scope:core][scope:core.langs][kind:unit][a
       types ==
       std::map<std::string, pepp::bts::SymbolType>{
           {"a.c", STT_FILE}, {"f", STT_FUNC}, {"d", STT_OBJECT}, {"n", STT_NOTYPE}, {"g", STT_FUNC}, {"u", STT_FUNC}});
+
+  using enum pepp::bts::Tags;
+  const auto input = pepp::bts::to_input_elf(result.elf()->elf);
+  const auto units = std::visit([](const auto &elf) { return pepp::bts::read_symbols(*elf); }, input);
+  REQUIRE(units.has_value());
+  std::map<std::string_view, pepp::bts::Tags> tags;
+  for (const auto &symbol : units->front().symbols) tags.emplace(symbol.name, symbol.tag);
+  CHECK(tags == std::map<std::string_view, pepp::bts::Tags>{
+                    {"f", DW_TAG_subprogram}, {"d", DW_TAG_variable}, {"n", DW_TAG_label}, {"g", DW_TAG_label}});
 }
 
 TEST_CASE("RISCV ASM object code relocations",

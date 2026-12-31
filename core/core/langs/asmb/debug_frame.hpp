@@ -18,10 +18,10 @@
 #pragma once
 #include <optional>
 #include "core/compile/symbol/entry.hpp"
-#include "core/compile/symbol/value.hpp"
 #include "core/formats/dwarf/call_frame.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb/debug_sections.hpp"
+#include "core/langs/asmb/elf_symbol.hpp"
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/asmb/sized_function.hpp"
 #include "core/math/bitmanip/span.hpp"
@@ -37,11 +37,12 @@ void write_call_frames(DwarfOutput<B, E> &out, const pepp::bts::CommonInformatio
   const auto cie_offset = Writer(frame.data, cie).offset();
   for (const auto &function : functions) {
     const auto *symbol = function.symbol;
-    const u64 start = symbol->value->value()();
+    const u64 start = numeric_value(*symbol);
     Writer entry(frame.data, cie,
                  {.cie_pointer = cie_offset, .initial_location = start, .address_range = function.size});
     frame.relocations.push_back({entry.cie_pointer_field(), frame.index, cie_offset, out.offset_relocation});
-    frame.relocations.push_back({entry.initial_location_field(), symbol->section_index, start, out.address_relocation});
+    frame.relocations.push_back(
+        {entry.initial_location_field(), elf_section_of(*symbol), start, out.address_relocation});
     u64 row = start;
     // The CIE already gives the first instruction its CFA offset.
     std::optional<u16> cfa_offset;

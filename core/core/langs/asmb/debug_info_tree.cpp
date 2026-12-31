@@ -23,7 +23,6 @@
 #include <utility>
 #include <variant>
 #include "core/compile/symbol/entry.hpp"
-#include "core/compile/symbol/value.hpp"
 
 namespace {
 // Returns the symbol of an address or size, the function of a frame base or object, or otherwise an empty string.
@@ -82,11 +81,8 @@ void append_block_ranges(pepp::bts::DebugInfoTree &tree, const pepp::tc::asmb::d
 
 const pepp::core::symbol::Entry *pepp::tc::asmb::detail::find_placed_symbol(const pepp::core::symbol::LeafTable &table,
                                                                             std::string_view name) {
-  using pepp::core::symbol::Type;
   const auto *entry = table.get(name);
-  if (!entry || entry->is_undefined() || !entry->value) return nullptr;
-  const auto type = entry->value->type();
-  return type == Type::Code || type == Type::Object ? entry : nullptr;
+  return entry && location_of(*entry) ? entry : nullptr;
 }
 
 pepp::bts::DebugInfoTree pepp::tc::asmb::detail::resolve_values(pepp::bts::DebugInfoTree tree,
@@ -108,7 +104,7 @@ pepp::bts::DebugInfoTree pepp::tc::asmb::detail::resolve_values(pepp::bts::Debug
     std::erase_if(entry.attributes, is_unplaced);
     for (auto &attribute : entry.attributes) {
       if (auto *address = std::get_if<pepp::bts::SectionedAddress>(&attribute.value))
-        address->offset = find_placed_symbol(table, address->symbol)->value->value()();
+        address->offset = numeric_value(*find_placed_symbol(table, address->symbol));
       else if (const auto *size = std::get_if<pepp::bts::SymbolSize>(&attribute.value))
         attribute.value = functions_by_name.at(size->symbol)->size;
       else if (auto *object = std::get_if<pepp::bts::FrameObject>(&attribute.value))

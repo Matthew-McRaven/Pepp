@@ -18,7 +18,6 @@
 #include <stdexcept>
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
-#include "core/compile/symbol/value.hpp"
 #include "core/langs/expr/traversal.hpp"
 #include "core/text/escaping.hpp"
 #include "core/text/numbers.hpp"
@@ -93,7 +92,7 @@ pepp::tc::asmb::equate_value(const Operand &arg, const core::symbol::LeafTable &
   if (const auto *symbolic = std::get_if<SymbolReference>(&arg)) {
     const auto &entry = *symbolic->target.symbol;
     if (!entry.is_constant()) return std::nullopt;
-    return entry.value->value()();
+    return numeric_value(entry);
   } else if (const auto *expression = std::get_if<Expression>(&arg)) {
     const auto &tree = *expression->tree;
     const auto result =

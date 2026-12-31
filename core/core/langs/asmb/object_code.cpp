@@ -18,7 +18,6 @@
 #include <array>
 #include <stdexcept>
 #include "core/compile/symbol/leaf_table.hpp"
-#include "core/compile/symbol/value.hpp"
 #include "core/langs/asmb/object_code_error.hpp"
 #include "core/langs/expr/evaluator.hpp"
 #include "core/langs/expr/ir.hpp"
@@ -45,10 +44,8 @@ std::expected<pepp::tc::expr::Value, std::string> typed_value(const pepp::tc::as
   } else if (const auto *immediate = std::get_if<pepp::tc::asmb::Immediate>(&operand))
     return Value{immediate->value,
                  {64, immediate->format == pepp::tc::asmb::LiteralFormat::SignedDecimal ? Signed : Bits}};
-  else if (const auto *reference = std::get_if<pepp::tc::asmb::SymbolReference>(&operand)) {
-    const auto &entry = *reference->target.symbol;
-    return Value{entry.value ? entry.value->value()() : 0, {64, Bits}};
-  }
+  else if (const auto *reference = std::get_if<pepp::tc::asmb::SymbolReference>(&operand))
+    return Value{numeric_value(*reference->target.symbol), {64, Bits}};
   return Value{pepp::tc::asmb::value_as<u64>(operand, symtab), {64, Bits}};
 }
 
@@ -114,8 +111,9 @@ std::expected<pepp::tc::expr::Value, std::string> size_of(const pepp::tc::SizeDi
   if (!simplified->matches(difference_pattern) && !simplified->matches(constant_plus_difference_pattern))
     return not_constant;
   const auto &[end, start] = simplified->symbols;
-  if (end->is_undefined() || start->is_undefined() || end->section_index != start->section_index) return not_constant;
-  const u64 difference = end->value->value()() - start->value->value()() + simplified->addend;
+  const auto *end_location = location_of(*end), *start_location = location_of(*start);
+  if (!end_location || !start_location || end_location->section != start_location->section) return not_constant;
+  const u64 difference = numeric_value(*end) - numeric_value(*start) + simplified->addend;
   return pepp::tc::expr::Value{difference, {64, pepp::tc::expr::Signedness::Signed}};
 }
 } // namespace
@@ -129,7 +127,7 @@ void pepp::tc::asmb::assign_symbol_sizes(DiagnosticTable &diag, std::span<Machin
     const auto &directive = static_cast<const SizeDirective &>(*line);
     const auto size = size_of(directive, symtab);
     if (!size) reject(diag, *line, size.error());
-    else if (validate_value(diag, *line, *size, st_size_constraint)) directive.symbol->size = size->bits;
+    else if (validate_value(diag, *line, *size, st_size_constraint)) directive.symbol->declared_size = size->bits;
   }
 }
 
