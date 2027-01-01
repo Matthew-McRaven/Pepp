@@ -27,7 +27,8 @@
 #include "core/langs/expr/tree.hpp"
 
 /*
- * Precedence climbing over a subset of C's binary operators, all assuming left-associativity.
+ * Precedence climbing over a subset of C's binary operators, all assuming left-associativity. Options::precedence
+ * selects how tightly they bind.
  *   <expression> -> <unary> (BINARY_OP <expression of higher precedence>)*
  *   <unary>      -> UNARY_OP <unary> | <primary>
  *   <primary>    -> INTEGER | CHARACTER | IDENTIFIER | FUNCTION ( [<expression> (, <expression>)*] ) | .

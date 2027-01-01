@@ -43,28 +43,29 @@ struct BinaryOpRow {
   BinaryOp op;
   Punct punct;
   std::optional<Punct> compound_punct;
-  int precedence;
+  int c_precedence;
+  int gas_precedence;
 };
 
 constexpr std::array binary_ops{
-    BinaryOpRow{BinaryOp::Multiply, Punct::Star, Punct::StarEq, 10},
-    BinaryOpRow{BinaryOp::Divide, Punct::Slash, Punct::SlashEq, 10},
-    BinaryOpRow{BinaryOp::Modulo, Punct::Percent, Punct::PercentEq, 10},
-    BinaryOpRow{BinaryOp::Add, Punct::Plus, Punct::PlusEq, 9},
-    BinaryOpRow{BinaryOp::Subtract, Punct::Minus, Punct::MinusEq, 9},
-    BinaryOpRow{BinaryOp::ShiftLeft, Punct::LAngle2, Punct::LAngle2Eq, 8},
-    BinaryOpRow{BinaryOp::ShiftRight, Punct::RAngle2, Punct::RAngle2Eq, 8},
-    BinaryOpRow{BinaryOp::Less, Punct::LAngle, std::nullopt, 7},
-    BinaryOpRow{BinaryOp::LessEqual, Punct::LAngleEq, std::nullopt, 7},
-    BinaryOpRow{BinaryOp::Greater, Punct::RAngle, std::nullopt, 7},
-    BinaryOpRow{BinaryOp::GreaterEqual, Punct::RAngleEq, std::nullopt, 7},
-    BinaryOpRow{BinaryOp::Equal, Punct::Eq2, std::nullopt, 6},
-    BinaryOpRow{BinaryOp::NotEqual, Punct::BangEq, std::nullopt, 6},
-    BinaryOpRow{BinaryOp::BitAnd, Punct::Amp, Punct::AmpEq, 5},
-    BinaryOpRow{BinaryOp::BitXor, Punct::Caret, Punct::CaretEq, 4},
-    BinaryOpRow{BinaryOp::BitOr, Punct::Pipe, Punct::PipeEq, 3},
-    BinaryOpRow{BinaryOp::LogicalAnd, Punct::Amp2, std::nullopt, 2},
-    BinaryOpRow{BinaryOp::LogicalOr, Punct::Pipe2, std::nullopt, 1},
+    BinaryOpRow{BinaryOp::Multiply, Punct::Star, Punct::StarEq, 10, 6},
+    BinaryOpRow{BinaryOp::Divide, Punct::Slash, Punct::SlashEq, 10, 6},
+    BinaryOpRow{BinaryOp::Modulo, Punct::Percent, Punct::PercentEq, 10, 6},
+    BinaryOpRow{BinaryOp::Add, Punct::Plus, Punct::PlusEq, 9, 4},
+    BinaryOpRow{BinaryOp::Subtract, Punct::Minus, Punct::MinusEq, 9, 4},
+    BinaryOpRow{BinaryOp::ShiftLeft, Punct::LAngle2, Punct::LAngle2Eq, 8, 6},
+    BinaryOpRow{BinaryOp::ShiftRight, Punct::RAngle2, Punct::RAngle2Eq, 8, 6},
+    BinaryOpRow{BinaryOp::Less, Punct::LAngle, std::nullopt, 7, 3},
+    BinaryOpRow{BinaryOp::LessEqual, Punct::LAngleEq, std::nullopt, 7, 3},
+    BinaryOpRow{BinaryOp::Greater, Punct::RAngle, std::nullopt, 7, 3},
+    BinaryOpRow{BinaryOp::GreaterEqual, Punct::RAngleEq, std::nullopt, 7, 3},
+    BinaryOpRow{BinaryOp::Equal, Punct::Eq2, std::nullopt, 6, 3},
+    BinaryOpRow{BinaryOp::NotEqual, Punct::BangEq, std::nullopt, 6, 3},
+    BinaryOpRow{BinaryOp::BitAnd, Punct::Amp, Punct::AmpEq, 5, 5},
+    BinaryOpRow{BinaryOp::BitXor, Punct::Caret, Punct::CaretEq, 4, 5},
+    BinaryOpRow{BinaryOp::BitOr, Punct::Pipe, Punct::PipeEq, 3, 5},
+    BinaryOpRow{BinaryOp::LogicalAnd, Punct::Amp2, std::nullopt, 2, 2},
+    BinaryOpRow{BinaryOp::LogicalOr, Punct::Pipe2, std::nullopt, 1, 1},
 };
 static_assert(bits::in_enum_order(binary_ops, &BinaryOpRow::op));
 static_assert(binary_ops.size() == std::to_underlying(BinaryOp::LogicalOr) + 1u);
@@ -96,7 +97,10 @@ std::optional<BinaryOp> compound_op_of(const lex::TokenHeader &token) noexcept {
   return find_op(binary_ops, &BinaryOpRow::compound_punct, token);
 }
 
-int precedence(BinaryOp op) { return binary_ops[std::to_underlying(op)].precedence; }
+int precedence(BinaryOp op, Precedence rules) {
+  const auto &row = binary_ops[std::to_underlying(op)];
+  return rules == Precedence::Gas ? row.gas_precedence : row.c_precedence;
+}
 
 bool is_equality_op(BinaryOp op) noexcept { return op == BinaryOp::Equal || op == BinaryOp::NotEqual; }
 

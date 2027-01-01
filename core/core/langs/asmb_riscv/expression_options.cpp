@@ -91,6 +91,7 @@ const std::array<expr::Function, 8> functions{{
 const expr::Options options{.default_type = {32, expr::Signedness::Signed},
                             .identifiers = expr::Options::Identifiers::Gas,
                             .percent_identifiers = true,
+                            .precedence = expr::Precedence::Gas,
                             .functions = functions};
 
 } // namespace

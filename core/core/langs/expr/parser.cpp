@@ -43,11 +43,11 @@ public:
   std::optional<NodeId> parse_expression(int min_precedence) {
     auto lhs = parse_unary();
     if (!lhs) return std::nullopt;
-    for (auto op = binary_op_of(_tokens.peek()); op && precedence(*op) >= min_precedence;
+    for (auto op = binary_op_of(_tokens.peek()); op && precedence(*op, _options.precedence) >= min_precedence;
          op = binary_op_of(_tokens.peek())) {
       _tokens.advance();
       // One level higher makes operators of equal precedence group to the left.
-      const auto rhs = parse_expression(precedence(*op) + 1);
+      const auto rhs = parse_expression(precedence(*op, _options.precedence) + 1);
       if (!rhs) expected_operand();
       lhs = add(Binary{*op, *lhs, *rhs}, LocationInterval(locations[*lhs].lower(), locations[*rhs].upper()));
     }

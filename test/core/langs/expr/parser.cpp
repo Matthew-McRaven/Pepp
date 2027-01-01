@@ -99,6 +99,21 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
       CHECK(result.length == std::string_view(c.source).size());
     }
   }
+  SECTION("GNU as operator precedence") {
+    struct Case {
+      const char *source, *postfix;
+    };
+    const std::vector<Case> cases = {
+        {"1 + 2 & 2", "1 2 2 & +"},     {"1 + 1 << 2", "1 1 2 << +"}, {"1 | 2 & 4", "1 2 | 4 &"},
+        {"8 >> 1 * 2", "8 1 >> 2 *"},   {"1 == 2 < 3", "1 2 == 3 <"}, {"1 & 3 == 1", "1 3 & 1 =="},
+        {"1 || 0 && 0", "1 0 0 && ||"},
+    };
+    const Options options{.precedence = Precedence::Gas};
+    for (const auto &c : cases) {
+      CAPTURE(c.source);
+      CHECK(to_postfix(parsed(parse(c.source, Location(0, 0), options)).tree) == c.postfix);
+    }
+  }
   SECTION("Integer literals") {
     using Integer = pepp::tc::expr::Integer;
     using Radix = bits::Radix;

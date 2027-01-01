@@ -196,8 +196,8 @@ private:
 // Serialize the tree in postfix notation, e.g. 1 + 2 * -x is "1 2 x u- * +". Unary plus and minus are written u+ and u-
 // to tell them from their binary forms. Parens are omitted.
 std::string to_postfix(const Tree &tree);
-// Serialize the tree in infix notation, keeping Parens and otherwise inserting parentheses only as required for
-// correctness.
+// Serialize the tree in infix notation, keeping Parens and otherwise inserting the parentheses required by C's
+// precedence.
 std::string to_infix(const Tree &tree);
 
 // A copy of the tree without explicit Parens nodes.
