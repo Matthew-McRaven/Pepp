@@ -38,14 +38,12 @@ std::expected<pepp::tc::expr::Value, std::string> typed_value(const pepp::tc::as
                                                               const pepp::core::symbol::SymbolTable &symtab) {
   using pepp::tc::expr::Value;
   using enum pepp::tc::expr::Signedness;
-  if (std::holds_alternative<pepp::tc::asmb::Expression>(operand)) {
+  if (std::holds_alternative<pepp::tc::asmb::Expression>(operand) || pepp::tc::asmb::is_symbol(operand)) {
     if (auto evaluated = pepp::tc::asmb::evaluate(operand, symtab); evaluated) return *evaluated;
     else return std::unexpected(evaluated.error().message());
   } else if (const auto *immediate = std::get_if<pepp::tc::asmb::Immediate>(&operand))
     return Value{immediate->value,
                  {64, immediate->format == pepp::tc::asmb::LiteralFormat::SignedDecimal ? Signed : Bits}};
-  else if (const auto *reference = std::get_if<pepp::tc::asmb::SymbolReference>(&operand))
-    return Value{numeric_value(*reference->target.symbol), {64, Bits}};
   return Value{pepp::tc::asmb::value_as<u64>(operand, symtab), {64, Bits}};
 }
 

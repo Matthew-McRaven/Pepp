@@ -128,8 +128,8 @@ std::string to_string(const Operand &operand, bits::NumericEscapes numeric = bit
 std::expected<expr::Value, expr::EvaluationError> evaluate(const Operand &operand,
                                                            const core::symbol::SymbolTable &symtab);
 
-// Returns a constant's value at its own width if that width is 1, 2, 4 or 8 bytes. Otherwise returns the value masked
-// to the default type's width, or 0 for a symbol without a value.
+// Returns a constant as Signed or Bits at its own width if that width is 1, 2, 4 or 8 bytes. Otherwise returns the
+// value masked to the default type's width, or 0 for a symbol without a value.
 expr::Value symbol_value(const core::symbol::Entry &entry, expr::Type default_type);
 // Returns a lookup that reports each symbol's state, and the value of a constant (an .EQUATE at its own width). The
 // lookup holds a pointer to the table, so the table must outlive the lookup.

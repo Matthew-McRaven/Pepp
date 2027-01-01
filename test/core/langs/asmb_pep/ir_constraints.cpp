@@ -50,7 +50,8 @@ TEST_CASE("Argument constraints of Pep/10 lines", "[scope:core][scope:core.langs
 TEST_CASE("Pep/10 arguments are validated while generating object code",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using E = pepp::tc::asmb::ObjectCodeError;
-  for (const char *source : {".BYTE 255", ".BYTE -128", ".WORD 0xFFFF", ".WORD -1", "LDWA 0xFFFF,i", "l: .BYTE l"}) {
+  for (const char *source : {".BYTE 255", ".BYTE -128", ".WORD 0xFFFF", ".WORD -1", "LDWA 0xFFFF,i", "l: .BYTE l",
+                             "t: .EQUATE -1\nu: .EQUATE t\n.BYTE t\n.BYTE u"}) {
     CAPTURE(source);
     CHECK(assemble(source).ok());
   }
@@ -61,6 +62,8 @@ TEST_CASE("Pep/10 arguments are validated while generating object code",
        std::vector<std::pair<const char *, const char *>>{{".BYTE 256", "8 bits"},
                                                           {".BYTE -129", "8 bits"},
                                                           {".BYTE k\nk: .EQUATE 300", "8 bits"},
+                                                          // 65535 needs 17 signed bits, so u stays unsigned.
+                                                          {"u: .EQUATE 0x10000 + -1\n.BYTE u", "8 bits"},
                                                           {".WORD 70000", "16 bits"},
                                                           {"LDWA 0x10000,i", "16 bits"}}) {
     CAPTURE(source);

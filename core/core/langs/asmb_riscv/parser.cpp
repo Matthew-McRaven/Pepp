@@ -452,7 +452,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_equate(core::symbol::En
   decltype(entry.value) value;
   // A symbol may be a forward reference, but any other argument must be constant.
   if (const auto target = asmb::symbol_offset(arg, *_symtab); !target)
-    value = Constant{constant_value(arg, NullaryError::Argument_SymbolicEquate), 4};
+    value = asmb::to_constant(constant_value(arg, NullaryError::Argument_SymbolicEquate), 4);
   else if (&aliased_symbol(*target->symbol) == &entry) throw error(UnaryError::Equate_DefinitionLoop, entry.name);
   else value = Alias{target->symbol, target->addend};
   // A redefinition could close a loop of aliases, so leave it for split_to_sections() to reject.

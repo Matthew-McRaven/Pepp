@@ -118,7 +118,7 @@ protected:
   // Like string_operand(), with the numeric escapes of the lexer options.
   String decode_string(std::string_view text);
   // Returns the value of an argument, or throws the given error if a symbol in it is not yet a constant.
-  u64 constant_value(const Operand &arg, NullaryError not_constant);
+  expr::Value constant_value(const Operand &arg, NullaryError not_constant);
   // Returns an error at the matched tokens.
   ParseError error(ParseErrorCode code, std::string_view argument = {});
   // Returns an Expression_Invalid error at the expression parser's location.

@@ -173,7 +173,8 @@ pepp::tc::expr::Value pepp::tc::asmb::symbol_value(const core::symbol::Entry &en
   const u64 value = numeric_value(entry);
   if (const auto *constant = std::get_if<core::symbol::Constant>(&aliased_symbol(entry).value)) {
     const u8 width = static_cast<u8>(constant->bytes * 8);
-    if (width == 8 || width == 16 || width == 32 || width == 64) return {value, {width, Bits}};
+    if (width == 8 || width == 16 || width == 32 || width == 64)
+      return {value, {width, constant->is_signed ? Signed : Bits}};
   }
   return {value & bits::mask(default_type.bits / 8), {default_type.bits, Unsigned}};
 }

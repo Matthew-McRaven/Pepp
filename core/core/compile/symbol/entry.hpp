@@ -29,6 +29,7 @@ class Entry;
 struct Constant {
   u64 value;
   u8 bytes;
+  bool is_signed = false;
 };
 
 // The position of a label or location counter.

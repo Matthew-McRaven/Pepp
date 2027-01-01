@@ -334,7 +334,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_size(core::symbol::Entry *sym
   return _ctx.make_line<SizeDirective>(entry_of(name), size);
 }
 
-u64 pepp::tc::asmb::Parser::constant_value(const Operand &arg, NullaryError not_constant) {
+pepp::tc::expr::Value pepp::tc::asmb::Parser::constant_value(const Operand &arg, NullaryError not_constant) {
   const auto value = equate_value(arg, *_symtab, matched_interval(active_tokens()));
   if (!value) throw error(value.error());
   else if (!*value) throw error(not_constant);
@@ -342,7 +342,7 @@ u64 pepp::tc::asmb::Parser::constant_value(const Operand &arg, NullaryError not_
 }
 
 bool pepp::tc::asmb::Parser::condition_holds(const Operand &arg) {
-  return (constant_value(arg, NullaryError::Conditional_NotConstant) & bits::mask(address_size())) != 0;
+  return (constant_value(arg, NullaryError::Conditional_NotConstant).bits & bits::mask(address_size())) != 0;
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_if(core::symbol::Entry *symbol) {

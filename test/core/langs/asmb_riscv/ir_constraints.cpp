@@ -56,7 +56,8 @@ TEST_CASE("Argument constraints of RISC-V lines", "[scope:core][scope:core.langs
 TEST_CASE("RISC-V data arguments are validated while generating object code",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using E = pepp::tc::asmb::ObjectCodeError;
-  for (const char *source : {".byte 255", ".byte -128", ".half 0xFFFF", ".word -1", "l: .word l", ".word undefined"}) {
+  for (const char *source : {".byte 255", ".byte -128", ".half 0xFFFF", ".word -1", "l: .word l", ".word undefined",
+                             ".equ t, -1\n.byte t\naddi x1, x0, t"}) {
     CAPTURE(source);
     CHECK(assemble<pepp::tc::RISCVDriverOptions>(source).ok());
   }
@@ -66,6 +67,8 @@ TEST_CASE("RISC-V data arguments are validated while generating object code",
            {".byte 256", UE::Argument_ValueDoesNotFit, "8 bits"},
            {".byte 255 + 1", UE::Argument_ValueDoesNotFit, "8 bits"},
            {".byte k\nk: .equ 300", UE::Argument_ValueDoesNotFit, "8 bits"},
+           // A hexadecimal equate stays unsigned.
+           {".equ u, 0xFFFFFFFF\n.byte u", UE::Argument_ValueDoesNotFit, "8 bits"},
            {".half 0x10000", UE::Argument_ValueDoesNotFit, "16 bits"},
            {"l: .half l", UE::Argument_AddressDoesNotFit, "16 bits"},
            {".byte undefined", UE::Argument_AddressDoesNotFit, "8 bits"},

@@ -19,6 +19,7 @@
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/symbol_table.hpp"
 #include "core/langs/expr/traversal.hpp"
+#include "core/math/bitmanip/log2.hpp"
 #include "core/text/escaping.hpp"
 #include "core/text/numbers.hpp"
 
@@ -85,25 +86,31 @@ pepp::tc::asmb::String pepp::tc::asmb::string_operand(bts::ObjectArena &arena, s
   return String{arena.copy_text(bytes)};
 }
 
-std::expected<std::optional<u64>, pepp::tc::expr::Error>
+std::expected<std::optional<pepp::tc::expr::Value>, pepp::tc::expr::Error>
 pepp::tc::asmb::equate_value(const Operand &arg, const core::symbol::SymbolTable &symtab,
                              support::LocationInterval location) {
   using namespace bits;
   if (const auto *symbolic = std::get_if<SymbolReference>(&arg)) {
-    const auto &entry = *symbolic->target.symbol;
-    if (!entry.is_constant()) return std::nullopt;
-    return numeric_value(entry);
+    if (!symbolic->target.symbol->is_constant()) return std::nullopt;
   } else if (const auto *expression = std::get_if<Expression>(&arg)) {
     const auto &tree = *expression->tree;
     const auto result =
         expr::evaluate_expression(tree, expression->default_type, constants_of(symtab, expression->default_type));
-    if (result) return result->bits;
+    if (result) return *result;
     // Failing at a symbol means the symbol is not a constant
     else if (result.error().node && any(tree.kinds()[*result.error().node] & expr::Kind::Symbolic))
       return std::nullopt;
     return std::unexpected(expr::Error{location, result.error()});
   }
-  return value_as<u64>(arg, symtab);
+  if (const auto value = evaluate(arg, symtab)) return *value;
+  // evaluate() fails for a string, so read its bytes as an integer.
+  return expr::Value{value_as<u64>(arg, symtab), {64, expr::Signedness::Bits}};
+}
+
+pepp::core::symbol::Constant pepp::tc::asmb::to_constant(const expr::Value &value, u8 bytes) {
+  const bool is_signed =
+      value.type.sign == expr::Signedness::Signed && bits::signed_bytecount(value.as_signed()) <= bytes;
+  return {value.bits, bytes, is_signed};
 }
 
 std::expected<pepp::tc::asmb::ExpressionResult, pepp::tc::expr::Error>

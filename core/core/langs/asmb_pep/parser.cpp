@@ -178,7 +178,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(core::symbol::E
     // Equates are assigned values as they are parsed. Their symbolic arguments must already be defined.
     const auto value = constant_value(arg, NullaryError::Argument_SymbolicEquate);
     if (minimum_size(arg, *_symtab) > 2) throw error(NullaryError::Argument_Exceeded2Bytes);
-    symbol->value = pepp::core::symbol::Constant{value, 2};
+    symbol->value = asmb::to_constant(value, 2);
     return _ctx.make_line<EquateDirective>(SymbolDeclaration{symbol}, arg);
   }
   case D::END: {

@@ -26,8 +26,9 @@
 #include "core/langs/expr/parser.hpp"
 
 namespace pepp::core::symbol {
+struct Constant;
 class SymbolTable;
-}
+} // namespace pepp::core::symbol
 
 namespace pepp::tc::asmb {
 
@@ -53,7 +54,10 @@ String string_operand(bts::ObjectArena &arena, std::string_view text,
 // The value of an argument which must be known as it is parsed (e.g., .EQUATE, .IF), or nullopt if it names a symbol
 // which is not yet a constant, or the location counter. consteval could fail because a symbolic argument refers to a
 // program location, or because the symbol has not been defined (e.g., a later equate).
-std::expected<std::optional<u64>, expr::Error> equate_value(const Operand &arg, const core::symbol::SymbolTable &symtab,
-                                                            support::LocationInterval location);
+std::expected<std::optional<expr::Value>, expr::Error>
+equate_value(const Operand &arg, const core::symbol::SymbolTable &symtab, support::LocationInterval location);
+
+// Returns a signed constant only for a Signed value which fits in the bytes, since truncation may change its sign.
+core::symbol::Constant to_constant(const expr::Value &value, u8 bytes);
 
 } // namespace pepp::tc::asmb
