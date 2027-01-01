@@ -249,8 +249,9 @@ TEST_CASE("RISCV ASM parser directives",
   SECTION(".WORD") { CHECK(parse_line<LiteralDirective, Parser>(ctx, ".WORD 0xFEEDBEEF")); }
   SECTION("Data and .EQUATE allow expressions") {
     const auto results = parse<Parser>(
-        ctx, ".WORD 1 << 4\n.HALF 0xFF + 1\n.BYTE 'a' + 1\na: .EQUATE 2\nb: .EQUATE a * 3\n.WORD 'a'\n.WORD 1 + 2 & 2");
-    REQUIRE(results.size() == 7);
+        ctx, ".WORD 1 << 4\n.HALF 0xFF + 1\n.BYTE 'a' + 1\na: .EQUATE 2\nb: .EQUATE a * 3\n.WORD 'a'\n.WORD 1 + 2 & 2\n"
+             ".WORD 1 == 1\n.BYTE 1 == 1\n.WORD (a == 2) & 6\nc: .EQUATE 1 == 1");
+    REQUIRE(results.size() == 11);
     const auto literal = [&](size_t index) { return dynamic_cast<LiteralDirective *>(results[index])->argument; };
     CHECK(value_as<u32>(literal(0), *ctx.symbol_table()) == 16);
     CHECK(value_as<u16>(literal(1), *ctx.symbol_table()) == 0x100);
@@ -259,6 +260,11 @@ TEST_CASE("RISCV ASM parser directives",
     // GNU as binds & tighter than +.
     CHECK(value_as<u32>(literal(6), *ctx.symbol_table()) == 3);
     CHECK(numeric_value(*ctx.symbol_table()->get("b")) == 6);
+    // In GNU as, a true comparison is -1.
+    CHECK(value_as<u32>(literal(7), *ctx.symbol_table()) == 0xFFFF'FFFF);
+    CHECK(value_as<u8>(literal(8), *ctx.symbol_table()) == 0xFF);
+    CHECK(value_as<u32>(literal(9), *ctx.symbol_table()) == 6);
+    CHECK(numeric_value(*ctx.symbol_table()->get("c")) == 0xFFFF'FFFF);
   }
   SECTION("Constant-evaluated functions") {
     // %defined takes identifiers, %constant takes arbitrary expressions. k is a constant, l is a defined label without
@@ -286,6 +292,7 @@ TEST_CASE("RISCV ASM parser directives",
              {"%bitwidth(0)", 0},
              {"%bitwidth(5)", 3},
              {"%bitwidth(-1)", 1},
+             {"%bitwidth((1 == 1) & 7)", 3},
              {"%bitwidth(-2048)", 12},
              {"%bitwidth(-0x80000000)", 32},
              {"%bitwidth(0xFFFFFFFF)", 32},

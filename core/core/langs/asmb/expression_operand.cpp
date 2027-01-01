@@ -27,10 +27,9 @@ namespace {
 namespace expr = pepp::tc::expr;
 } // namespace
 
-std::expected<pepp::tc::asmb::Operand, pepp::tc::expr::Error> pepp::tc::asmb::lower(bts::ObjectArena &arena,
-                                                                                    const expr::Parsed &operand,
-                                                                                    core::symbol::SymbolTable &symtab,
-                                                                                    expr::Type default_type, u8 size) {
+std::expected<pepp::tc::asmb::Operand, pepp::tc::expr::Error>
+pepp::tc::asmb::lower(bts::ObjectArena &arena, const expr::Parsed &operand, core::symbol::SymbolTable &symtab,
+                      expr::Type default_type, expr::Operators operators, u8 size) {
   using namespace bits;
   using K = expr::Kind;
   static constexpr std::array lone_integer{K::Integer};
@@ -64,13 +63,15 @@ std::expected<pepp::tc::asmb::Operand, pepp::tc::expr::Error> pepp::tc::asmb::lo
     return true;
   });
   if (expr::is_constant_expression(tree))
-    if (const auto evaluated = expr::evaluate_expression(tree, default_type, values_of(symtab, default_type));
+    if (const auto evaluated =
+            expr::evaluate_expression(tree, default_type, values_of(symtab, default_type), operators);
         !evaluated) {
       const auto &error = evaluated.error();
       const auto root = operand.locations[tree.root()];
       return std::unexpected(expr::Error{error.node ? operand.locations[*error.node] : root, error});
     }
-  return Expression{.tree = arena.make<expr::Tree>(tree), .default_type = default_type, .size = size};
+  return Expression{
+      .tree = arena.make<expr::Tree>(tree), .default_type = default_type, .operators = operators, .size = size};
 }
 
 pepp::tc::asmb::String pepp::tc::asmb::string_operand(bts::ObjectArena &arena, std::string_view text,
@@ -94,8 +95,8 @@ pepp::tc::asmb::equate_value(const Operand &arg, const core::symbol::SymbolTable
     if (!symbolic->target.symbol->is_constant()) return std::nullopt;
   } else if (const auto *expression = std::get_if<Expression>(&arg)) {
     const auto &tree = *expression->tree;
-    const auto result =
-        expr::evaluate_expression(tree, expression->default_type, constants_of(symtab, expression->default_type));
+    const auto result = expr::evaluate_expression(
+        tree, expression->default_type, constants_of(symtab, expression->default_type), expression->operators);
     if (result) return *result;
     // Failing at a symbol means the symbol is not a constant
     else if (result.error().node && any(tree.kinds()[*result.error().node] & expr::Kind::Symbolic))

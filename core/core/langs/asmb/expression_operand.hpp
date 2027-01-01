@@ -45,7 +45,8 @@ std::expected<ExpressionResult, expr::Error> parse_expression(Tokens &tokens, Le
 // pattern matches, make an Expression over a copy of the tree in the arena. Return an error if a symbol-free expression
 // fails to evaluate.
 std::expected<Operand, expr::Error> lower(bts::ObjectArena &arena, const expr::Parsed &operand,
-                                          core::symbol::SymbolTable &symtab, expr::Type default_type, u8 size);
+                                          core::symbol::SymbolTable &symtab, expr::Type default_type,
+                                          expr::Operators operators, u8 size);
 
 // Decode the escape sequences of a string token into bytes in the arena. Throws std::logic_error for an invalid escape.
 String string_operand(bts::ObjectArena &arena, std::string_view text,

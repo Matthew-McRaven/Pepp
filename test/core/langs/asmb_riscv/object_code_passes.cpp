@@ -426,7 +426,7 @@ sw x1, %lo(data)(x2)
 .Lhi: auipc x1, %pcrel_hi(data)
 addi x1, x1, %pcrel_lo(.Lhi)
 sw x1, %pcrel_lo(.Lhi+4)(x2)
-.word ext
+.word ext + (1 == 1)
 lui x1, %hi(k)
 .Lunused: nop
 .skip 0x17E8
@@ -449,7 +449,8 @@ data: .word 0)");
         {20, R_RISCV_PCREL_HI20, "data", 0},
         {24, R_RISCV_PCREL_LO12_I, ".Lhi", 0},
         {28, R_RISCV_PCREL_LO12_S, ".Lhi", 4},
-        {32, R_RISCV_32, "ext", 0},
+        // (1 == 1) adds -1.
+        {32, R_RISCV_32, "ext", -1},
     };
     const auto &relocations = result.code.relocations.at(0);
     REQUIRE(relocations.size() == expected.size());
@@ -590,8 +591,10 @@ d: .word 0)";
   }
   SECTION("Load immediate") {
     const auto load = assemble("li x1, 0xFFFFFFFF"), add = assemble("addi x1, x0, -1");
-    REQUIRE((load.diag.count() == 0 && add.diag.count() == 0));
+    const auto compare = assemble(".if (1 == 1) == -1\nli x1, 1 == 1\n.endif");
+    REQUIRE((load.diag.count() == 0 && add.diag.count() == 0 && compare.diag.count() == 0));
     CHECK((load.code.section_slices.at(0).size() == 4 && word(load, 0) == word(add, 0)));
+    CHECK((compare.code.section_slices.at(0).size() == 4 && word(compare, 0) == word(add, 0)));
   }
   SECTION("Calls in an object file") {
     // The R_RISCV_CALL_PLT covers both the auipc and the jalr.

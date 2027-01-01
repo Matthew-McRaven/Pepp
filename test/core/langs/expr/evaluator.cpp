@@ -274,6 +274,16 @@ TEST_CASE("Expression evaluation", "[scope:core][scope:core.langs][kind:unit][ar
     CHECK(node_types(tree_of("sym + 0x10000"), pep, type_of) == Types{{16, Unsigned}, {32, Bits}, {32, Unsigned}});
     CHECK(node_types(tree_of("-k"), pep, type_of, constant_of) == Types{{16, Bits}, {16, Signed}});
   }
+  SECTION("A true comparison is -1 under GNU as operators") {
+    for (const auto &[source, expected] : std::vector<std::pair<const char *, u64>>{
+             {"1 == 1", 0xFFFF'FFFF}, {"1 != 1", 0}, {"(1 == 1) + 1", 0}, {"1 == 1 && 1", 1}}) {
+      CAPTURE(source);
+      const auto value = evaluate_expression(tree_of(source), rv, {}, Operators::Gas).value();
+      CHECK(value == Value{expected, {32, Signed}});
+      // Evaluate under C's operators, so that only folding can produce a -1.
+      CHECK(evaluate_expression(fold_constants(tree_of(source), rv, {}, Operators::Gas), rv).value() == value);
+    }
+  }
   SECTION("Reassociation") {
     // k stands in for the symbol declared on an .EQUATE, and every other symbol for a 16-bit program location.
     const ValueOf constant_of = [&](const Identifier &id) -> EvaluatedSymbol {

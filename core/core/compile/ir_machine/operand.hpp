@@ -25,6 +25,7 @@
 #include "core/integers.h"
 #include "core/langs/expr/error.hpp"
 #include "core/langs/expr/evaluator.hpp"
+#include "core/langs/expr/operators.hpp"
 #include "core/langs/expr/tree.hpp"
 #include "core/langs/expr/value.hpp"
 #include "core/math/bitmanip/order.hpp"
@@ -68,6 +69,7 @@ struct SymbolReference {
 struct Expression {
   const expr::Tree *tree = nullptr;
   expr::Type default_type;
+  expr::Operators operators = expr::Operators::C;
   u8 size = 0; // In bytes.
   // Compares trees by address, so two parses of the same text are unequal.
   bool operator==(const Expression &) const = default;

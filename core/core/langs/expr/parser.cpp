@@ -43,11 +43,11 @@ public:
   std::optional<NodeId> parse_expression(int min_precedence) {
     auto lhs = parse_unary();
     if (!lhs) return std::nullopt;
-    for (auto op = binary_op_of(_tokens.peek()); op && precedence(*op, _options.precedence) >= min_precedence;
+    for (auto op = binary_op_of(_tokens.peek()); op && precedence(*op, _options.operators) >= min_precedence;
          op = binary_op_of(_tokens.peek())) {
       _tokens.advance();
       // One level higher makes operators of equal precedence group to the left.
-      const auto rhs = parse_expression(precedence(*op, _options.precedence) + 1);
+      const auto rhs = parse_expression(precedence(*op, _options.operators) + 1);
       if (!rhs) expected_operand();
       lhs = add(Binary{*op, *lhs, *rhs}, LocationInterval(locations[*lhs].lower(), locations[*rhs].upper()));
     }
@@ -138,7 +138,7 @@ private:
     // Since this is a constant-evaluated function, we must evaluate it now.
     // Add a temporary call node so we can use evaluate_expression to compute a FoldedConstant.
     add(Call{&function, std::move(arguments)}, location);
-    const auto value = evaluate_expression(tree, _options.default_type, _constant_of);
+    const auto value = evaluate_expression(tree, _options.default_type, _constant_of, _options.operators);
     if (!value) throw Error{value.error().node ? locations[*value.error().node] : location, value.error()};
     auto text = to_infix(tree);
     tree.truncate(first_argument);

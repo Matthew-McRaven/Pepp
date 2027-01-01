@@ -43,15 +43,16 @@ std::expected<Value, NullaryError> apply(BinaryOp op, Value lhs, Value rhs, Type
 
 // Returns the root's entry from node_values(), or Evaluation_Empty for an empty tree.
 std::expected<Value, EvaluationError> evaluate_expression(const Tree &tree, Type default_type,
-                                                          const ValueOf &value_of = {});
+                                                          const ValueOf &value_of = {},
+                                                          Operators operators = Operators::C);
 
 // The type of a symbol which is not a constant.
 using TypeOf = std::function<Type(const Identifier &)>;
 
 // Returns each node's value or error, indexed by NodeId. A node takes the error of its first failing operand, except
 // that && and || discard the error of a short-circuited one.
-std::vector<std::expected<Value, EvaluationError>> node_values(const Tree &tree, Type default_type,
-                                                               const ValueOf &value_of = {});
+std::vector<std::expected<Value, EvaluationError>>
+node_values(const Tree &tree, Type default_type, const ValueOf &value_of = {}, Operators operators = Operators::C);
 // The type of each node, indexed by NodeId. Constant symbols have their value's type, and other symbols type_of's.
 std::vector<Type> node_types(const Tree &tree, Type default_type, const TypeOf &type_of,
                              const ValueOf &constant_of = {});
@@ -60,15 +61,17 @@ std::vector<Type> node_types(const Tree &tree, Type default_type, const TypeOf &
 // operands, so that fold_constants can compute them. For example, 4 * 6 + symbol - 5 becomes 4 * 6 - 5 + symbol. A chain
 // is only reordered when all of its nodes have the same width. Parens end a chain, so strip_parens first to reassociate
 // across them.
-Tree reassociate_constants(const Tree &tree, Type default_type, const TypeOf &type_of,
-                           const ValueOf &constant_of = {});
+Tree reassociate_constants(const Tree &tree, Type default_type, const TypeOf &type_of, const ValueOf &constant_of = {},
+                           Operators operators = Operators::C);
 // Return a copy of the tree where all expressions involving constants have been pre-computed. For example, 4 * 6 +
 // symbol - 5 would become 24 + symbol - 5. Newly created constants are of type FoldedConstant which record their
 // computed type in addition to their bit pattern.
-Tree fold_constants(const Tree &tree, Type default_type, const ValueOf &constant_of = {});
+Tree fold_constants(const Tree &tree, Type default_type, const ValueOf &constant_of = {},
+                    Operators operators = Operators::C);
 
 // Strip parentheses, reassociate and fold constants.. For example, (4 * 6) + symbol - 5 becomes 19 + symbol.  This
 // method is useful for the assembler to prove equivalence between expressions and patterns which can be relocated.
-Tree simplify(const Tree &tree, Type default_type, const TypeOf &type_of, const ValueOf &constant_of = {});
+Tree simplify(const Tree &tree, Type default_type, const TypeOf &type_of, const ValueOf &constant_of = {},
+              Operators operators = Operators::C);
 
 } // namespace pepp::tc::expr

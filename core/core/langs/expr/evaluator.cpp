@@ -135,6 +135,7 @@ struct EvaluationVisitor {
   NodeId id;
   Type default_type;
   const ValueOf &value_of;
+  Operators operators;
 
   Result operator()(const Integer &integer) const { return literal(integer, default_type); }
   Result operator()(const Character &character) const { return literal(character, default_type); }
@@ -160,8 +161,9 @@ struct EvaluationVisitor {
     // Reuse the left value for a skipped right operand, which may hold an error.
     const auto &rhs = short_circuits(binary.op, lhs->bits != 0) ? lhs : values[binary.rhs];
     if (!rhs) return rhs;
-    else if (const auto ret = apply(binary.op, *lhs, *rhs, default_type); ret) return *ret;
-    else return fail(ret.error());
+    else if (const auto ret = apply(binary.op, *lhs, *rhs, default_type); !ret) return fail(ret.error());
+    else if (operators == Operators::Gas && is_comparison_op(binary.op)) return make(-ret->bits, ret->type);
+    else return *ret;
   }
   Result operator()(const Call &call) const {
     const auto &function = *call.function;
@@ -275,19 +277,19 @@ pepp::tc::expr::apply(BinaryOp op, Value lhs, Value rhs, Type default_type) {
 }
 
 std::vector<std::expected<pepp::tc::expr::Value, pepp::tc::expr::EvaluationError>>
-pepp::tc::expr::node_values(const Tree &tree, Type default_type, const ValueOf &value_of) {
+pepp::tc::expr::node_values(const Tree &tree, Type default_type, const ValueOf &value_of, Operators operators) {
   // Nodes are in postorder, so operands are always computed first.
   std::vector<Result> values;
   values.reserve(tree.nodes().size());
   for (NodeId id = 0; id < tree.nodes().size(); id++)
-    values.push_back(std::visit(EvaluationVisitor{tree, values, id, default_type, value_of}, tree[id]));
+    values.push_back(std::visit(EvaluationVisitor{tree, values, id, default_type, value_of, operators}, tree[id]));
   return values;
 }
 
 std::expected<pepp::tc::expr::Value, pepp::tc::expr::EvaluationError>
-pepp::tc::expr::evaluate_expression(const Tree &tree, Type default_type, const ValueOf &value_of) {
+pepp::tc::expr::evaluate_expression(const Tree &tree, Type default_type, const ValueOf &value_of, Operators operators) {
   if (tree.empty()) return std::unexpected(EvaluationError{std::nullopt, NullaryError::Evaluation_Empty});
-  return node_values(tree, default_type, value_of).back();
+  return node_values(tree, default_type, value_of, operators).back();
 }
 
 std::vector<pepp::tc::expr::Type> pepp::tc::expr::node_types(const Tree &tree, Type default_type,
@@ -315,8 +317,8 @@ std::vector<pepp::tc::expr::Type> pepp::tc::expr::node_types(const Tree &tree, T
   return types;
 }
 
-pepp::tc::expr::Tree pepp::tc::expr::reassociate_constants(const Tree &tree, Type default_type,
-                                                           const TypeOf &type_of, const ValueOf &constant_of) {
+pepp::tc::expr::Tree pepp::tc::expr::reassociate_constants(const Tree &tree, Type default_type, const TypeOf &type_of,
+                                                           const ValueOf &constant_of, Operators operators) {
   using namespace bits;
   using enum BinaryOp;
   // && and || are associative too, but moving a constant ahead of them would change what short-circuiting evaluates.
@@ -328,7 +330,7 @@ pepp::tc::expr::Tree pepp::tc::expr::reassociate_constants(const Tree &tree, Typ
       {BitXor, std::nullopt, 0},
   }};
   const auto types = node_types(tree, default_type, type_of, constant_of);
-  const auto values = node_values(tree, default_type, constant_of);
+  const auto values = node_values(tree, default_type, constant_of, operators);
 
   // Rebuild from the root, left to right so that the output stays in postorder.
   Tree ret;
@@ -365,9 +367,9 @@ pepp::tc::expr::Tree pepp::tc::expr::reassociate_constants(const Tree &tree, Typ
   return ret;
 }
 
-pepp::tc::expr::Tree pepp::tc::expr::fold_constants(const Tree &tree, Type default_type,
-                                                    const ValueOf &constant_of) {
-  const auto values = node_values(tree, default_type, constant_of);
+pepp::tc::expr::Tree pepp::tc::expr::fold_constants(const Tree &tree, Type default_type, const ValueOf &constant_of,
+                                                    Operators operators) {
+  const auto values = node_values(tree, default_type, constant_of, operators);
 
   // Rebuild from the root, replacing each subtree which has a value with a single constant.
   Tree ret;
@@ -385,6 +387,7 @@ pepp::tc::expr::Tree pepp::tc::expr::fold_constants(const Tree &tree, Type defau
 }
 
 pepp::tc::expr::Tree pepp::tc::expr::simplify(const Tree &tree, Type default_type, const TypeOf &type_of,
-                                              const ValueOf &constant_of) {
-  return fold_constants(reassociate_constants(strip_parens(tree), default_type, type_of, constant_of), default_type, constant_of);
+                                              const ValueOf &constant_of, Operators operators) {
+  const auto reassociated = reassociate_constants(strip_parens(tree), default_type, type_of, constant_of, operators);
+  return fold_constants(reassociated, default_type, constant_of, operators);
 }

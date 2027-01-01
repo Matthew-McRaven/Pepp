@@ -97,9 +97,9 @@ std::optional<BinaryOp> compound_op_of(const lex::TokenHeader &token) noexcept {
   return find_op(binary_ops, &BinaryOpRow::compound_punct, token);
 }
 
-int precedence(BinaryOp op, Precedence rules) {
+int precedence(BinaryOp op, Operators operators) {
   const auto &row = binary_ops[std::to_underlying(op)];
-  return rules == Precedence::Gas ? row.gas_precedence : row.c_precedence;
+  return operators == Operators::Gas ? row.gas_precedence : row.c_precedence;
 }
 
 bool is_equality_op(BinaryOp op) noexcept { return op == BinaryOp::Equal || op == BinaryOp::NotEqual; }

@@ -51,8 +51,8 @@ enum class BinaryOp : u8 {
   LogicalOr,
 };
 
-// The binary operator precedence of C or of GNU as.
-enum class Precedence : u8 { C, Gas };
+// Binary operator rules of C or GNU as. Their precedence differs, and a true comparison is 1 in C but -1 in GNU as.
+enum class Operators : u8 { C, Gas };
 
 std::string_view to_string(UnaryOp op);
 std::string_view to_string(BinaryOp op);
@@ -65,7 +65,7 @@ std::optional<BinaryOp> binary_op_of(const lex::TokenHeader &token) noexcept;
 std::optional<BinaryOp> compound_op_of(const lex::TokenHeader &token) noexcept;
 
 // Returns the precedence of a left-associative operator. Higher numbers bind more tightly.
-int precedence(BinaryOp op, Precedence rules = Precedence::C);
+int precedence(BinaryOp op, Operators operators = Operators::C);
 // Returns true for '==' and '!='.
 bool is_equality_op(BinaryOp op) noexcept;
 // Returns true for a relational or equality operator.

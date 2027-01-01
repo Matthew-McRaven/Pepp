@@ -30,7 +30,7 @@ namespace expr = pepp::tc::expr;
 // Simplify first, so that e.g. sym - 1 + 3 becomes the constant + symbol which is easy to match against a relocation.
 expr::Tree simplified(const pepp::tc::asmb::Expression &exp, const pepp::core::symbol::SymbolTable &symtab) {
   return expr::simplify(*exp.tree, exp.default_type, pepp::tc::asmb::types_of(symtab, exp.default_type),
-                        pepp::tc::asmb::constants_of(symtab, exp.default_type));
+                        pepp::tc::asmb::constants_of(symtab, exp.default_type), exp.operators);
 }
 
 // The value an argument encodes, typed so that its sign can be checked against a constraint.
@@ -166,7 +166,9 @@ pepp::tc::asmb::simplify_operand(const Operand &operand, const core::symbol::Sym
     }
   }
   // Sign extend addend so that ABS16 effectively wraps mod 2^16, which is important for expressions like `sym-2`.
-  if (constant) ret.addend = expr::node_values(ret.tree, expression->default_type)[*constant]->as_signed();
+  if (constant)
+    ret.addend =
+        expr::node_values(ret.tree, expression->default_type, {}, expression->operators)[*constant]->as_signed();
   return ret;
 }
 

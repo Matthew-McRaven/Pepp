@@ -91,7 +91,7 @@ const std::array<expr::Function, 8> functions{{
 const expr::Options options{.default_type = {32, expr::Signedness::Signed},
                             .identifiers = expr::Options::Identifiers::Gas,
                             .percent_identifiers = true,
-                            .precedence = expr::Precedence::Gas,
+                            .operators = expr::Operators::Gas,
                             .functions = functions};
 
 } // namespace
@@ -110,6 +110,8 @@ pepp::tc::asmb::Operand pepp::tc::asmb_riscv::modified_symbol(asmb::Context &ctx
     argument = tree.add(expr::Binary{op, argument, tree.add(expr::Integer{magnitude})});
   }
   tree.add(expr::Call{&*function, {argument}});
-  return asmb::Expression{
-      .tree = ctx.arena().make<expr::Tree>(std::move(tree)), .default_type = options.default_type, .size = 4};
+  return asmb::Expression{.tree = ctx.arena().make<expr::Tree>(std::move(tree)),
+                          .default_type = options.default_type,
+                          .operators = options.operators,
+                          .size = 4};
 }

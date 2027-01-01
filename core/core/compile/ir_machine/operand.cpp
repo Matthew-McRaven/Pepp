@@ -163,7 +163,7 @@ pepp::tc::asmb::evaluate(const Operand &operand, const core::symbol::SymbolTable
       value.bits = (value.bits + static_cast<u64>(n.target.addend)) & bits::mask(value.type.bits / 8);
       return value;
     } else if constexpr (std::is_same_v<T, Expression>) {
-      return expr::evaluate_expression(*n.tree, n.default_type, values_of(symtab, n.default_type));
+      return expr::evaluate_expression(*n.tree, n.default_type, values_of(symtab, n.default_type), n.operators);
     } else return std::unexpected(expr::EvaluationError{std::nullopt, expr::NullaryError::Evaluation_Empty});
   };
   return std::visit(f, operand);

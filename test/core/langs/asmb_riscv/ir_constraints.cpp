@@ -57,7 +57,7 @@ TEST_CASE("RISC-V data arguments are validated while generating object code",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using E = pepp::tc::asmb::ObjectCodeError;
   for (const char *source : {".byte 255", ".byte -128", ".half 0xFFFF", ".word -1", "l: .word l", ".word undefined",
-                             ".equ t, -1\n.byte t\naddi x1, x0, t"}) {
+                             ".equ t, -1\n.byte t\naddi x1, x0, t\n.equ c, 1 == 1\n.byte c\naddi x1, x0, c"}) {
     CAPTURE(source);
     CHECK(assemble<pepp::tc::RISCVDriverOptions>(source).ok());
   }

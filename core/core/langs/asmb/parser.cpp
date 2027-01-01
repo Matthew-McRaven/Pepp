@@ -207,8 +207,8 @@ pepp::tc::asmb::ExpressionResult pepp::tc::asmb::Parser::parse_expression() {
 }
 
 pepp::tc::asmb::Operand pepp::tc::asmb::Parser::lower(const expr::Parsed &expression) {
-  const auto operand =
-      asmb::lower(_ctx.arena(), expression, *_symtab, _options.expressions.default_type, address_size());
+  const auto operand = asmb::lower(_ctx.arena(), expression, *_symtab, _options.expressions.default_type,
+                                   _options.expressions.operators, address_size());
   if (!operand) throw error(operand.error());
   return *operand;
 }

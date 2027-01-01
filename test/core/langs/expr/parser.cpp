@@ -108,7 +108,7 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
         {"8 >> 1 * 2", "8 1 >> 2 *"},   {"1 == 2 < 3", "1 2 == 3 <"}, {"1 & 3 == 1", "1 3 & 1 =="},
         {"1 || 0 && 0", "1 0 0 && ||"},
     };
-    const Options options{.precedence = Precedence::Gas};
+    const Options options{.operators = Operators::Gas};
     for (const auto &c : cases) {
       CAPTURE(c.source);
       CHECK(to_postfix(parsed(parse(c.source, Location(0, 0), options)).tree) == c.postfix);

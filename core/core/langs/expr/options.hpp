@@ -77,7 +77,7 @@ struct Options {
     C,  // Decimal and 0x hexadecimal. Floats/bin/octal unsupported.
     Ld, // e.g. 0x1F, $1F, 1Fh, 101b, 17o, 010 (octal). Multiplier suffixes like 4K are supported.
   } integers = Integers::C;
-  Precedence precedence = Precedence::C;
+  Operators operators = Operators::C;
   // Newlines are whitespace rather than ending the expression.
   bool newline_whitespace = false;
   // /* */ comments are whitespace.
