@@ -14,14 +14,13 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
-#include <optional>
 #include <string>
 #include <type_traits>
 #include "core/compile/lex/lexer_base.hpp"
 #include "core/compile/lex/punct.hpp"
 #include "core/compile/lex/token_header.hpp"
 #include "core/langs/expr/options.hpp"
-#include "core/langs/expr/tree.hpp"
+#include "core/text/numbers.hpp"
 
 namespace pepp::tc::expr {
 
@@ -34,10 +33,6 @@ struct Token : lex::TokenHeader {
 };
 
 static_assert(std::is_trivially_destructible_v<Token>);
-
-// std::nullopt if p is not an operator of that arity.
-std::optional<UnaryOp> unary_op(Punct p) noexcept;
-std::optional<BinaryOp> binary_op(Punct p) noexcept;
 
 // Returns true if the ASCII character may follow the first one in a name of the identifier set.
 bool is_name_part(char c, Options::Identifiers identifiers) noexcept;

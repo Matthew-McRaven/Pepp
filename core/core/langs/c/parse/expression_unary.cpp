@@ -18,6 +18,7 @@
 #include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
+#include "core/langs/expr/operators.hpp"
 
 namespace pepp::tc::c {
 
@@ -40,7 +41,7 @@ Expression parse_unary_expression(ParserState &parser) {
   else if (next_is(parser.tokens, Punct::Amp) || next_is(parser.tokens, Punct::Star))
     return parse_address_expression(parser);
   else if (is_increment_op(parser.tokens.peek())) return parse_prefix_increment(parser);
-  const auto op = unary_op_of(parser.tokens.peek());
+  const auto op = expr::unary_op_of(parser.tokens.peek());
   if (!op) return parse_postfix_expression(parser);
   const Token &token = parser.tokens.advance();
   const auto operand = parse_cast_expression(parser);

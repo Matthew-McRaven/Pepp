@@ -42,9 +42,9 @@
 #include <expected>
 #include <utility>
 #include "core/langs/c/lex/constant_integer.hpp"
-#include "core/langs/c/lex/token_operator.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/span_cursor.hpp"
+#include "core/langs/expr/operators.hpp"
 #include "core/math/bitmanip/arithmetic.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
@@ -112,8 +112,8 @@ PPValue ConstExprEval::parse_conditional() {
 
 PPValue ConstExprEval::parse_binary(int min_precedence) {
   PPValue lhs = parse_unary();
-  for (auto op = binary_op_of(_cursor.peek()); op && expr::precedence(*op) >= min_precedence;
-       op = binary_op_of(_cursor.peek())) {
+  for (auto op = expr::binary_op_of(_cursor.peek()); op && expr::precedence(*op) >= min_precedence;
+       op = expr::binary_op_of(_cursor.peek())) {
     const Token &token = _cursor.advance();
     // Once the left operand of && or || decides the result, suppress errors from the right operand.
     const bool saved = _eval_active;

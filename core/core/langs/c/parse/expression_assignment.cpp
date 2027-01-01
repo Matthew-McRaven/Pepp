@@ -19,6 +19,7 @@
 #include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
+#include "core/langs/expr/operators.hpp"
 
 namespace pepp::tc::c {
 
@@ -52,7 +53,7 @@ Expression apply_assignment(const Token &token, const Expression &target, const 
                             CompileContext &ctx) {
   // The left operand must be a modifiable lvalue (C23 6.5.16p2).
   if (!is_modifiable_lvalue(target)) throw ParseError{ParseErrorCode::NotAssignable, token};
-  const auto op = compound_op_of(token);
+  const auto op = expr::compound_op_of(token);
   const auto operands = convert_operands(op, token, target, value, ctx);
   auto &arena = ctx.long_arena();
   const AssignmentExpression node{op, arena.make<Expression>(target), arena.make<Expression>(operands.value),

@@ -106,40 +106,6 @@ std::size_t name_part_length(std::string_view text, Options::Identifiers identif
   else return is_name_part(text.front(), identifiers) ? 1 : 0;
 }
 
-std::optional<UnaryOp> unary_op(Punct p) noexcept {
-  switch (p) {
-  case Punct::Plus: return UnaryOp::Plus;
-  case Punct::Minus: return UnaryOp::Minus;
-  case Punct::BitNot: return UnaryOp::BitNot;
-  case Punct::Bang: return UnaryOp::LogicalNot;
-  default: return std::nullopt;
-  }
-}
-
-std::optional<BinaryOp> binary_op(Punct p) noexcept {
-  switch (p) {
-  case Punct::Star: return BinaryOp::Multiply;
-  case Punct::Slash: return BinaryOp::Divide;
-  case Punct::Percent: return BinaryOp::Modulo;
-  case Punct::Plus: return BinaryOp::Add;
-  case Punct::Minus: return BinaryOp::Subtract;
-  case Punct::LAngle2: return BinaryOp::ShiftLeft;
-  case Punct::RAngle2: return BinaryOp::ShiftRight;
-  case Punct::LAngle: return BinaryOp::Less;
-  case Punct::LAngleEq: return BinaryOp::LessEqual;
-  case Punct::RAngle: return BinaryOp::Greater;
-  case Punct::RAngleEq: return BinaryOp::GreaterEqual;
-  case Punct::Eq2: return BinaryOp::Equal;
-  case Punct::BangEq: return BinaryOp::NotEqual;
-  case Punct::Amp: return BinaryOp::BitAnd;
-  case Punct::Caret: return BinaryOp::BitXor;
-  case Punct::Pipe: return BinaryOp::BitOr;
-  case Punct::Amp2: return BinaryOp::LogicalAnd;
-  case Punct::Pipe2: return BinaryOp::LogicalOr;
-  default: return std::nullopt;
-  }
-}
-
 std::string token_repr(const Token &tok) {
   if (tok.category != lex::TokenCategory::IntegerConstant) return lex::token_repr(tok);
   else if (tok.radix() == bits::Radix::Hexadecimal) return fmt::format("IntegerConstant(0x{:X})", tok.value);

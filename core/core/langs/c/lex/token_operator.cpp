@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/lex/token_operator.hpp"
-#include "core/langs/expr/lexer.hpp"
+#include "core/langs/expr/operators.hpp"
 
 namespace pepp::tc::c {
 
@@ -23,36 +23,8 @@ bool is_increment_op(const Token &token) noexcept {
   return token.is_punct(Punct::Plus2) || token.is_punct(Punct::Minus2);
 }
 
-std::optional<expr::UnaryOp> unary_op_of(const Token &token) noexcept {
-  if (token.category != lex::TokenCategory::Punctuator) return std::nullopt;
-  else return expr::unary_op(token.punct());
-}
-
-std::optional<expr::BinaryOp> binary_op_of(const Token &token) noexcept {
-  if (token.category != lex::TokenCategory::Punctuator) return std::nullopt;
-  else return expr::binary_op(token.punct());
-}
-
 bool is_assignment_op(const Token &token) noexcept {
-  return token.is_punct(Punct::Eq) || compound_op_of(token).has_value();
-}
-
-std::optional<expr::BinaryOp> compound_op_of(const Token &token) noexcept {
-  using enum expr::BinaryOp;
-  if (token.category != lex::TokenCategory::Punctuator) return std::nullopt;
-  switch (token.punct()) {
-  case Punct::StarEq: return Multiply;
-  case Punct::SlashEq: return Divide;
-  case Punct::PercentEq: return Modulo;
-  case Punct::PlusEq: return Add;
-  case Punct::MinusEq: return Subtract;
-  case Punct::LAngle2Eq: return ShiftLeft;
-  case Punct::RAngle2Eq: return ShiftRight;
-  case Punct::AmpEq: return BitAnd;
-  case Punct::CaretEq: return BitXor;
-  case Punct::PipeEq: return BitOr;
-  default: return std::nullopt;
-  }
+  return token.is_punct(Punct::Eq) || expr::compound_op_of(token).has_value();
 }
 
 } // namespace pepp::tc::c

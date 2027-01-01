@@ -16,51 +16,22 @@
 #pragma once
 #include <algorithm>
 #include <functional>
-#include <optional>
 #include <span>
 #include <string>
-#include <string_view>
 #include <variant>
 #include <vector>
 #include "core/integers.h"
+#include "core/langs/expr/operators.hpp"
 #include "core/langs/expr/options.hpp"
 #include "core/langs/expr/value.hpp"
 #include "core/math/bitmanip/enums.hpp"
 #include "core/text/numbers.hpp"
 
-// Expression syntax of the assemblers and linker scripts. The C front end reuses the operators.
+// Expression syntax of the assemblers and linker scripts.
 namespace pepp::tc::expr {
 
 // Index of a node within its Tree.
 using NodeId = u32;
-
-enum class UnaryOp : u8 {
-  Plus,
-  Minus,
-  BitNot,
-  LogicalNot,
-};
-
-enum class BinaryOp : u8 {
-  Multiply,
-  Divide,
-  Modulo,
-  Add,
-  Subtract,
-  ShiftLeft,
-  ShiftRight,
-  Less,
-  LessEqual,
-  Greater,
-  GreaterEqual,
-  Equal,
-  NotEqual,
-  BitAnd,
-  BitXor,
-  BitOr,
-  LogicalAnd,
-  LogicalOr,
-};
 
 // Bit masks (with one kind per leaf node, parentheses, and operation). Used to quickly compare the structure of trees, especially
 // in the assembler while generating relocations. May need to widen to u64 if more operators are added.
@@ -221,23 +192,6 @@ private:
   std::vector<Node> _nodes;
   std::vector<Kind> _kinds;
 };
-
-std::string_view to_string(UnaryOp op);
-std::string_view to_string(BinaryOp op);
-// std::nullopt if text is not a valid operator
-std::optional<BinaryOp> binary_op(std::string_view text);
-
-// Returns the precedence of a left-associative operator, as in C. Higher numbers bind more tightly.
-int precedence(BinaryOp op);
-// Returns true for '==' and '!='.
-bool is_equality_op(BinaryOp op) noexcept;
-// Returns true for a relational or equality operator.
-bool is_comparison_op(BinaryOp op) noexcept;
-// Returns true for '&&' and '||'.
-bool is_logical_op(BinaryOp op) noexcept;
-// Returns true if the left operand of '&&' or '||' decides the result, so the right operand is not evaluated (C23
-// 6.5.13p4, 6.5.14p4).
-bool short_circuits(BinaryOp op, bool lhs_is_nonzero) noexcept;
 
 // Serialize the tree in postfix notation, e.g. 1 + 2 * -x is "1 2 x u- * +". Unary plus and minus are written u+ and u-
 // to tell them from their binary forms. Parens are omitted.

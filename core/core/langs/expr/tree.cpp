@@ -18,8 +18,8 @@
 #include <iterator>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 #include "core/langs/expr/traversal.hpp"
-#include "core/macros.hpp"
 #include "fmt/format.h"
 
 pepp::tc::expr::NodeId pepp::tc::expr::Tree::add(Node node) {
@@ -42,101 +42,6 @@ void pepp::tc::expr::Tree::truncate(std::size_t size) {
   if (size >= _nodes.size()) return;
   _nodes.resize(size);
   _kinds.resize(size);
-}
-
-std::string_view pepp::tc::expr::to_string(UnaryOp op) {
-  switch (op) {
-  case UnaryOp::Plus: return "+";
-  case UnaryOp::Minus: return "-";
-  case UnaryOp::BitNot: return "~";
-  case UnaryOp::LogicalNot: return "!";
-  }
-  PEPP_UNREACHABLE();
-}
-
-std::string_view pepp::tc::expr::to_string(BinaryOp op) {
-  switch (op) {
-  case BinaryOp::Multiply: return "*";
-  case BinaryOp::Divide: return "/";
-  case BinaryOp::Modulo: return "%";
-  case BinaryOp::Add: return "+";
-  case BinaryOp::Subtract: return "-";
-  case BinaryOp::ShiftLeft: return "<<";
-  case BinaryOp::ShiftRight: return ">>";
-  case BinaryOp::Less: return "<";
-  case BinaryOp::LessEqual: return "<=";
-  case BinaryOp::Greater: return ">";
-  case BinaryOp::GreaterEqual: return ">=";
-  case BinaryOp::Equal: return "==";
-  case BinaryOp::NotEqual: return "!=";
-  case BinaryOp::BitAnd: return "&";
-  case BinaryOp::BitXor: return "^";
-  case BinaryOp::BitOr: return "|";
-  case BinaryOp::LogicalAnd: return "&&";
-  case BinaryOp::LogicalOr: return "||";
-  }
-  PEPP_UNREACHABLE();
-}
-std::optional<pepp::tc::expr::BinaryOp> pepp::tc::expr::binary_op(std::string_view text) {
-  using enum BinaryOp;
-  if (text == "*") return Multiply;
-  else if (text == "/") return Divide;
-  else if (text == "%") return Modulo;
-  else if (text == "+") return Add;
-  else if (text == "-") return Subtract;
-  else if (text == "<<") return ShiftLeft;
-  else if (text == ">>") return ShiftRight;
-  else if (text == "<") return Less;
-  else if (text == "<=") return LessEqual;
-  else if (text == ">") return Greater;
-  else if (text == ">=") return GreaterEqual;
-  else if (text == "==") return Equal;
-  else if (text == "!=") return NotEqual;
-  else if (text == "&") return BitAnd;
-  else if (text == "^") return BitXor;
-  else if (text == "|") return BitOr;
-  else if (text == "&&") return LogicalAnd;
-  else if (text == "||") return LogicalOr;
-  return std::nullopt;
-}
-
-int pepp::tc::expr::precedence(BinaryOp op) {
-  switch (op) {
-  case BinaryOp::LogicalOr: return 1;
-  case BinaryOp::LogicalAnd: return 2;
-  case BinaryOp::BitOr: return 3;
-  case BinaryOp::BitXor: return 4;
-  case BinaryOp::BitAnd: return 5;
-  case BinaryOp::Equal: [[fallthrough]];
-  case BinaryOp::NotEqual: return 6;
-  case BinaryOp::Less: [[fallthrough]];
-  case BinaryOp::LessEqual: [[fallthrough]];
-  case BinaryOp::Greater: [[fallthrough]];
-  case BinaryOp::GreaterEqual: return 7;
-  case BinaryOp::ShiftLeft: [[fallthrough]];
-  case BinaryOp::ShiftRight: return 8;
-  case BinaryOp::Add: [[fallthrough]];
-  case BinaryOp::Subtract: return 9;
-  case BinaryOp::Multiply: [[fallthrough]];
-  case BinaryOp::Divide: [[fallthrough]];
-  case BinaryOp::Modulo: return 10;
-  }
-  PEPP_UNREACHABLE();
-}
-
-bool pepp::tc::expr::is_equality_op(BinaryOp op) noexcept { return op == BinaryOp::Equal || op == BinaryOp::NotEqual; }
-
-bool pepp::tc::expr::is_comparison_op(BinaryOp op) noexcept {
-  using enum BinaryOp;
-  return op == Less || op == LessEqual || op == Greater || op == GreaterEqual || is_equality_op(op);
-}
-
-bool pepp::tc::expr::is_logical_op(BinaryOp op) noexcept {
-  return op == BinaryOp::LogicalAnd || op == BinaryOp::LogicalOr;
-}
-
-bool pepp::tc::expr::short_circuits(BinaryOp op, bool lhs_is_nonzero) noexcept {
-  return (op == BinaryOp::LogicalAnd && !lhs_is_nonzero) || (op == BinaryOp::LogicalOr && lhs_is_nonzero);
 }
 
 pepp::tc::expr::Kind pepp::tc::expr::kind(const Node &node) {

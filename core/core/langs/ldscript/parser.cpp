@@ -301,8 +301,7 @@ std::optional<pepp::tc::ldscript::Assignment> Parser::parse_assignment() {
   auto value = parse_expression();
   if (!value) throw missing(NullaryError::Expression_Expected);
   expect_punct(Punct::Semi);
-  const auto compound =
-      op->punct() == Punct::Eq ? std::nullopt : expr::binary_op(op->text.substr(0, op->text.size() - 1));
+  const auto compound = expr::compound_op_of(*op);
   return Assignment{Assignment::Kind::Plain, std::string(symbol.text), compound, std::move(*value),
                     matched_since(symbol)};
 }

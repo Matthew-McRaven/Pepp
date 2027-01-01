@@ -15,23 +15,13 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
-#include <optional>
 #include "core/langs/c/lex/token.hpp"
-#include "core/langs/expr/tree.hpp"
 
 namespace pepp::tc::c {
 
 // Returns true if the token is a '++' or '--'.
 bool is_increment_op(const Token &token) noexcept;
-// Returns the unary operator for a token such as '~', or nullopt for any other token.
-std::optional<expr::UnaryOp> unary_op_of(const Token &token) noexcept;
-// Returns the binary operator for a token such as '<<', or nullopt for any other token. Rank the result with
-// expr::precedence.
-std::optional<expr::BinaryOp> binary_op_of(const Token &token) noexcept;
 // Returns true if the token is '=' or a compound assignment operator such as '+='.
 bool is_assignment_op(const Token &token) noexcept;
-// Returns the binary operator applied by a compound assignment token (e.g., '+' for '+='), or nullopt for '=' and any
-// other token.
-std::optional<expr::BinaryOp> compound_op_of(const Token &token) noexcept;
 
 } // namespace pepp::tc::c

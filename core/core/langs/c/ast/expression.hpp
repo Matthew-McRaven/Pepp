@@ -26,7 +26,7 @@
 #include "core/langs/c/source_site.hpp"
 #include "core/langs/c/types/floating_value.hpp"
 #include "core/langs/c/types/type_table.hpp"
-#include "core/langs/expr/tree.hpp"
+#include "core/langs/expr/operators.hpp"
 
 namespace pepp::tc::c {
 

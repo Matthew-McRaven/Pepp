@@ -15,12 +15,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/ast/constant_expression.hpp"
-#include "core/langs/c/lex/token_operator.hpp"
 #include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/langs/c/types/type_table.hpp"
+#include "core/langs/expr/operators.hpp"
 
 namespace pepp::tc::c {
 
@@ -60,8 +60,8 @@ namespace {
 // Read a cast expression and the operators after it whose precedence is at least the given minimum.
 Expression parse_operators(ParserState &parser, int min_precedence) {
   Expression lhs = parse_cast_expression(parser);
-  for (auto op = binary_op_of(parser.tokens.peek()); op && expr::precedence(*op) >= min_precedence;
-       op = binary_op_of(parser.tokens.peek())) {
+  for (auto op = expr::binary_op_of(parser.tokens.peek()); op && expr::precedence(*op) >= min_precedence;
+       op = expr::binary_op_of(parser.tokens.peek())) {
     const Token &token = parser.tokens.advance();
     // Read the right operand one precedence level higher, so that operators of equal precedence group to the left (C23
     // 6.5p3, 6.5.5 to 6.5.14).

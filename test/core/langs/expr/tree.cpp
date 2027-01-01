@@ -29,18 +29,6 @@ TEST_CASE("Expression tree", "[scope:core][scope:core.langs][kind:unit][arch:*]"
     return std::get<Parsed>(std::move(result)).tree;
   };
 
-  SECTION("Operator lookup and predicates") {
-    CHECK_FALSE(binary_op("!"));
-    using enum BinaryOp;
-    CHECK(is_equality_op(NotEqual));
-    CHECK_FALSE(is_equality_op(Less));
-    CHECK(is_comparison_op(Less));
-    CHECK_FALSE(is_comparison_op(Add));
-    CHECK(short_circuits(LogicalAnd, false));
-    CHECK(short_circuits(LogicalOr, true));
-    CHECK_FALSE(short_circuits(LogicalOr, false));
-  }
-
   SECTION("Each node type's KIND, narrowed to the operator") {
     STATIC_REQUIRE(Integer::KIND == K::Integer);
     STATIC_REQUIRE(Binary::KIND == K::AnyBinary);

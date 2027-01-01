@@ -43,7 +43,8 @@ public:
   std::optional<NodeId> parse_expression(int min_precedence) {
     auto lhs = parse_unary();
     if (!lhs) return std::nullopt;
-    for (auto op = peek_binary_op(); op && precedence(*op) >= min_precedence; op = peek_binary_op()) {
+    for (auto op = binary_op_of(_tokens.peek()); op && precedence(*op) >= min_precedence;
+         op = binary_op_of(_tokens.peek())) {
       _tokens.advance();
       // One level higher makes operators of equal precedence group to the left.
       const auto rhs = parse_expression(precedence(*op) + 1);
@@ -65,22 +66,13 @@ private:
     return tree.add(std::move(node));
   }
 
-  // Returns the operator of the next token, or nullopt if the token is not a binary operator.
-  std::optional<BinaryOp> peek_binary_op() {
-    const auto token = _tokens.peek();
-    if (token.category != TokenCategory::Punctuator) return std::nullopt;
-    else return binary_op(token.punct());
-  }
-
   std::optional<NodeId> parse_unary() {
     const auto token = _tokens.peek();
-    if (token.category == TokenCategory::Punctuator) {
-      if (const auto op = unary_op(token.punct()); op) {
-        _tokens.advance();
-        const auto operand = parse_unary();
-        if (!operand) expected_operand();
-        return add(Unary{*op, *operand}, LocationInterval(token.location.span.lower(), locations[*operand].upper()));
-      }
+    if (const auto op = unary_op_of(token); op) {
+      _tokens.advance();
+      const auto operand = parse_unary();
+      if (!operand) expected_operand();
+      return add(Unary{*op, *operand}, LocationInterval(token.location.span.lower(), locations[*operand].upper()));
     }
     return parse_primary();
   }
