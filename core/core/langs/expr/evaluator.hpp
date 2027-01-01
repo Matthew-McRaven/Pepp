@@ -16,7 +16,6 @@
 #pragma once
 #include <expected>
 #include <functional>
-#include <optional>
 #include <string>
 #include <vector>
 #include "core/integers.h"
@@ -42,18 +41,17 @@ Type result_type(BinaryOp op, Type lhs, Type rhs, Type default_type);
 std::expected<Value, NullaryError> apply(UnaryOp op, Value operand, Type default_type);
 std::expected<Value, NullaryError> apply(BinaryOp op, Value lhs, Value rhs, Type default_type);
 
-// Evaluate a tree with short-circuiting for && and ||. An identifier which value_of does not give a value (any, if
-// there is no value_of) is an error.
+// Returns the root's entry from node_values(), or Evaluation_Empty for an empty tree.
 std::expected<Value, EvaluationError> evaluate_expression(const Tree &tree, Type default_type,
                                                           const ValueOf &value_of = {});
 
 // The type of a symbol which is not a constant.
 using TypeOf = std::function<Type(const Identifier &)>;
 
-// The value of each node, indexed by NodeId, or nullopt if the node depends on a non-constant symbol or its operation
-// failed. Unlike evaluate_expression, && and || do not short-circuit.
-std::vector<std::optional<Value>> constant_values(const Tree &tree, Type default_type,
-                                                  const ValueOf &constant_of = {});
+// Returns each node's value or error, indexed by NodeId. A node takes the error of its first failing operand, except
+// that && and || discard the error of a short-circuited one.
+std::vector<std::expected<Value, EvaluationError>> node_values(const Tree &tree, Type default_type,
+                                                               const ValueOf &value_of = {});
 // The type of each node, indexed by NodeId. Constant symbols have their value's type, and other symbols type_of's.
 std::vector<Type> node_types(const Tree &tree, Type default_type, const TypeOf &type_of,
                              const ValueOf &constant_of = {});

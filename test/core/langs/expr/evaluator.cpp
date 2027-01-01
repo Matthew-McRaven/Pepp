@@ -17,6 +17,7 @@
 #include <catch.hpp>
 #include <array>
 #include <limits>
+#include <optional>
 #include <span>
 #include <vector>
 #include "core/langs/expr/parser.hpp"
@@ -27,6 +28,7 @@ using enum Signedness;
 using pepp::core::symbol::DefinitionState;
 
 // One constexpr and one non-constexpr function which preserve their argument's type, and a ConstEval function.
+// %constexpr_defined is %defined as a constexpr function, so that folding calls it.
 std::expected<Value, NullaryError> twice(std::span<const Argument> x, Type) {
   const auto value = std::get<Value>(x[0]);
   return Value{value.bits * 2, value.type};
@@ -39,10 +41,11 @@ Type same(std::span<const Type> types, Type) { return types[0]; }
 using Category = Function::Category;
 constexpr std::array one_value{Function::Parameter::Value};
 constexpr std::array one_symbol{Function::Parameter::Symbol};
-const std::array<Function, 3> functions{{
+const std::array<Function, 4> functions{{
     {"%twice", Category::ConstExpr, one_value, twice, same},
     {"%where", Category::NonConstExpr, one_value, nullptr, same},
     {"%defined", Category::ConstEval, one_symbol, defined, nullptr},
+    {"%constexpr_defined", Category::ConstExpr, one_symbol, defined, same},
 }};
 
 Tree tree_of(const char *source) {
@@ -53,6 +56,13 @@ Tree tree_of(const char *source) {
 
 std::expected<Value, EvaluationError> evaluate(const char *source, Type default_type) {
   return evaluate_expression(tree_of(source), default_type);
+}
+
+// Replaces each error with nullopt, since EvaluationError has no operator==.
+std::vector<std::optional<Value>> values_or_nullopt(const std::vector<std::expected<Value, EvaluationError>> &values) {
+  std::vector<std::optional<Value>> ret;
+  for (const auto &value : values) ret.push_back(value ? std::optional<Value>(*value) : std::nullopt);
+  return ret;
 }
 } // namespace
 
@@ -170,6 +180,8 @@ TEST_CASE("Expression evaluation", "[scope:core][scope:core.langs][kind:unit][ar
     CHECK(evaluate_expression(call("%twice(3) + 1"), pep).value() == Value{7, {16, Bits}});
     CHECK(to_postfix(fold_constants(call("%twice(3) + sym"), pep)) == "6 sym +");
     CHECK(is_constant_expression(call("%twice(3)")));
+    // Folding evaluates a Symbol parameter even if the identifier has no value.
+    CHECK(to_postfix(fold_constants(call("%constexpr_defined(k)"), pep, defined_so_far)) == "1");
     // A  non-constexpr cannot be evaluated at this time.
     CHECK(evaluate_expression(call("%where(3)"), pep).error().matches(UnaryError::Function_NotConstExpr, "%where"));
     CHECK(to_postfix(fold_constants(call("%where(3)"), pep)) == "3 %where");
@@ -207,7 +219,7 @@ TEST_CASE("Expression evaluation", "[scope:core][scope:core.langs][kind:unit][ar
     };
     CHECK(evaluate_expression(here, pep, address).value() == Value{0x11, {16, Unsigned}});
     CHECK(evaluate_expression(here, pep).error().matches(NullaryError::LocationCounter_NoValue));
-    CHECK(!constant_values(here, pep, address)[counter].has_value());
+    CHECK(to_postfix(fold_constants(here, pep, address)) == "17");
   }
   SECTION("Constant folding") {
     // k stands in for the symbol declared on an .EQUATE and sym for non-constant program location.
@@ -227,11 +239,11 @@ TEST_CASE("Expression evaluation", "[scope:core][scope:core.langs][kind:unit][ar
         {"sym + 1 + 2", "sym 1 + 2 +"},
         {"1 + sym", "1 sym +"},
         {"k * 2 + sym", "10 sym +"},
-        // Logical operators do not short-circuit while folding unless both are constants.
-        {"0 && sym", "0 sym &&"},
-        {"1 || sym", "1 sym ||"},
+        // && and || fold when the left operand alone determines the result.
+        {"0 && sym", "0"},
+        {"1 || sym", "1"},
         {"0 && 1", "0"},
-        {"0 && 1 / 0", "0 1 0 / &&"},
+        {"0 && 1 / 0", "0"},
         {"1 / 0 + sym", "1 0 / sym +"}, // Fails at runtime rather than when constant folding.
     };
     for (const auto &c : cases) {
@@ -251,11 +263,12 @@ TEST_CASE("Expression evaluation", "[scope:core][scope:core.langs][kind:unit][ar
     };
     const TypeOf type_of = [](const Identifier &) { return Type{16, Unsigned}; };
     using Values = std::vector<std::optional<Value>>;
-    CHECK(constant_values(tree_of("sym + 2 * k"), pep, constant_of) ==
+    CHECK(values_or_nullopt(node_values(tree_of("sym + 2 * k"), pep, constant_of)) ==
           Values{std::nullopt, Value{2, {16, Bits}}, Value{5, {16, Bits}}, Value{10, {16, Bits}}, std::nullopt});
-    // No short-circuiting, so the division fails and so does everything above it.
-    CHECK(constant_values(tree_of("0 && 1 / 0"), pep) ==
-          Values{Value{0, {16, Bits}}, Value{1, {16, Bits}}, Value{0, {16, Bits}}, std::nullopt, std::nullopt});
+    // && discards the division's error.
+    CHECK(
+        values_or_nullopt(node_values(tree_of("0 && 1 / 0"), pep)) ==
+        Values{Value{0, {16, Bits}}, Value{1, {16, Bits}}, Value{0, {16, Bits}}, std::nullopt, Value{0, {16, Signed}}});
 
     using Types = std::vector<Type>;
     CHECK(node_types(tree_of("sym + 0x10000"), pep, type_of) == Types{{16, Unsigned}, {32, Bits}, {32, Unsigned}});

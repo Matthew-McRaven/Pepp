@@ -17,6 +17,8 @@
 #include "core/langs/expr/options.hpp"
 #include <algorithm>
 #include <array>
+#include <optional>
+#include <span>
 #include <utility>
 #include "core/langs/expr/traversal.hpp"
 #include "core/macros.hpp"
@@ -126,61 +128,82 @@ std::optional<Value> value_in(const ValueOf &value_of, const Identifier &id) {
   return value_of ? value_of(id).value : std::nullopt;
 }
 
-Result evaluate(const Tree &tree, NodeId id, Type default_type, const ValueOf &value_of) {
-  const auto fail = [&]<typename... Args>(Args &&...args) {
-    return std::unexpected(EvaluationError{id, std::forward<Args>(args)...});
-  };
-  const auto f = [&](const auto &n) -> Result {
-    using T = std::decay_t<decltype(n)>;
-    if constexpr (std::is_same_v<T, Integer> || std::is_same_v<T, Character>) return literal(n, default_type);
-    else if constexpr (std::is_same_v<T, FoldedConstant>) return n.value;
-    else if constexpr (std::is_same_v<T, Identifier>) {
-      if (auto value = value_in(value_of, n)) return *value;
-      return fail(UnaryError::Symbol_NoValue, n.name);
-    } else if constexpr (std::is_same_v<T, LocationCounter>) { // Location counter is just another symbol.
-      if (auto value = value_in(value_of, Identifier{n.name})) return *value;
-      return fail(NullaryError::LocationCounter_NoValue);
-    } else if constexpr (std::is_same_v<T, Parens>) return evaluate(tree, n.inner, default_type, value_of);
-    else if constexpr (std::is_same_v<T, Call>) {
-      const auto &function = *n.function;
-      if (function.category == Function::Category::NonConstExpr || !function.evaluate)
-        return fail(UnaryError::Function_NotConstExpr, function.name);
-      std::vector<Argument> arguments;
-      for (std::size_t it = 0; it < n.arguments.size(); it++) {
-        const auto argument = n.arguments[it];
-        // Symbol parameters should not be evaluate()ed. We only need their definition state and value (as reported by
-        // symtab)
-        if (it < function.parameters.size() && function.parameters[it] == Function::Parameter::Symbol) {
-          const auto *identifier = std::get_if<Identifier>(&tree[argument]);
-          if (!identifier)
-            return std::unexpected(EvaluationError{argument, UnaryError::Function_ExpectedSymbol, function.name});
-          arguments.emplace_back(value_of ? value_of(*identifier) : EvaluatedSymbol{});
-        }
-        // If the argument cannot be constant-evaluated, pass nullopt rather than failing with an error.
-        else if (it < function.parameters.size() && function.parameters[it] == Function::Parameter::ValueIfConstant) {
-          const auto value = evaluate(tree, argument, default_type, value_of);
-          arguments.emplace_back(value ? std::optional<Value>(*value) : std::nullopt);
-        } else if (auto value = evaluate(tree, argument, default_type, value_of); !value) return value;
-        else arguments.emplace_back(*value);
+struct EvaluationVisitor {
+  const Tree &tree;
+  // The values of the preceding nodes, indexed by NodeId.
+  std::span<const Result> values;
+  NodeId id;
+  Type default_type;
+  const ValueOf &value_of;
+
+  Result operator()(const Integer &integer) const { return literal(integer, default_type); }
+  Result operator()(const Character &character) const { return literal(character, default_type); }
+  Result operator()(const FoldedConstant &folded) const { return folded.value; }
+  Result operator()(const Identifier &identifier) const {
+    if (const auto value = value_in(value_of, identifier)) return *value;
+    return fail(UnaryError::Symbol_NoValue, identifier.name);
+  }
+  Result operator()(const LocationCounter &counter) const {
+    if (const auto value = value_in(value_of, Identifier{counter.name})) return *value;
+    return fail(NullaryError::LocationCounter_NoValue);
+  }
+  Result operator()(const Parens &parens) const { return values[parens.inner]; }
+  Result operator()(const Unary &unary) const {
+    const auto &operand = values[unary.operand];
+    if (!operand) return operand;
+    else if (const auto ret = apply(unary.op, *operand, default_type); ret) return *ret;
+    else return fail(ret.error());
+  }
+  Result operator()(const Binary &binary) const {
+    const auto &lhs = values[binary.lhs];
+    if (!lhs) return lhs;
+    // Reuse the left value for a skipped right operand, which may hold an error.
+    const auto &rhs = short_circuits(binary.op, lhs->bits != 0) ? lhs : values[binary.rhs];
+    if (!rhs) return rhs;
+    else if (const auto ret = apply(binary.op, *lhs, *rhs, default_type); ret) return *ret;
+    else return fail(ret.error());
+  }
+  Result operator()(const Call &call) const {
+    const auto &function = *call.function;
+    if (function.category == Function::Category::NonConstExpr || !function.evaluate)
+      return fail(UnaryError::Function_NotConstExpr, function.name);
+    const auto arguments = arguments_of(call);
+    if (!arguments) return std::unexpected(arguments.error());
+    else if (const auto ret = function.evaluate(*arguments, default_type); ret) return *ret;
+    else return fail(ret.error());
+  }
+
+  // Returns the call's arguments, or the first failing argument's error.
+  std::expected<std::vector<Argument>, EvaluationError> arguments_of(const Call &call) const {
+    const auto &function = *call.function;
+    std::vector<Argument> ret;
+    for (std::size_t it = 0; it < call.arguments.size(); it++) {
+      const auto argument = call.arguments[it];
+      const auto &value = values[argument];
+      switch (function.parameters[it]) {
+      case Function::Parameter::Symbol: {
+        const auto *identifier = std::get_if<Identifier>(&tree[argument]);
+        if (!identifier)
+          return std::unexpected(EvaluationError{argument, UnaryError::Function_ExpectedSymbol, function.name});
+        ret.emplace_back(value_of ? value_of(*identifier) : EvaluatedSymbol{});
+        break;
       }
-      if (auto ret = function.evaluate(arguments, default_type); ret) return *ret;
-      else return fail(ret.error());
-    } else if constexpr (std::is_same_v<T, Unary>) {
-      if (const auto operand = evaluate(tree, n.operand, default_type, value_of); !operand) return operand;
-      else if (auto ret = apply(n.op, *operand, default_type); ret) return *ret;
-      else return fail(ret.error());
-    } else {
-      if (const auto lhs = evaluate(tree, n.lhs, default_type, value_of); !lhs) return lhs;
-      else if (const auto rhs =
-                   short_circuits(n.op, lhs->bits != 0) ? lhs : evaluate(tree, n.rhs, default_type, value_of);
-               !rhs)
-        return rhs;
-      else if (auto ret = apply(n.op, *lhs, *rhs, default_type); ret) return *ret;
-      else return fail(ret.error());
+      case Function::Parameter::ValueIfConstant:
+        ret.emplace_back(value ? std::optional<Value>(*value) : std::nullopt);
+        break;
+      case Function::Parameter::Value:
+        if (!value) return std::unexpected(value.error());
+        ret.emplace_back(*value);
+        break;
+      }
     }
-  };
-  return std::visit(f, tree[id]);
-}
+    return ret;
+  }
+
+  template <typename... Args> Result fail(Args &&...args) const {
+    return std::unexpected(EvaluationError{id, std::forward<Args>(args)...});
+  }
+};
 } // namespace
 
 pepp::tc::expr::Value pepp::tc::expr::literal(const Integer &integer, Type default_type) {
@@ -251,47 +274,20 @@ pepp::tc::expr::apply(BinaryOp op, Value lhs, Value rhs, Type default_type) {
   PEPP_UNREACHABLE();
 }
 
+std::vector<std::expected<pepp::tc::expr::Value, pepp::tc::expr::EvaluationError>>
+pepp::tc::expr::node_values(const Tree &tree, Type default_type, const ValueOf &value_of) {
+  // Nodes are in postorder, so operands are always computed first.
+  std::vector<Result> values;
+  values.reserve(tree.nodes().size());
+  for (NodeId id = 0; id < tree.nodes().size(); id++)
+    values.push_back(std::visit(EvaluationVisitor{tree, values, id, default_type, value_of}, tree[id]));
+  return values;
+}
+
 std::expected<pepp::tc::expr::Value, pepp::tc::expr::EvaluationError>
 pepp::tc::expr::evaluate_expression(const Tree &tree, Type default_type, const ValueOf &value_of) {
   if (tree.empty()) return std::unexpected(EvaluationError{std::nullopt, NullaryError::Evaluation_Empty});
-  return evaluate(tree, tree.root(), default_type, value_of);
-}
-
-std::vector<std::optional<pepp::tc::expr::Value>>
-pepp::tc::expr::constant_values(const Tree &tree, Type default_type, const ValueOf &constant_of) {
-  // Nodes are in postorder, so operands are always computed first.
-  std::vector<std::optional<Value>> values(tree.nodes().size());
-  const auto known = [](const std::expected<Value, NullaryError> &v) {
-    return v ? std::optional<Value>(*v) : std::nullopt;
-  };
-  // Evaluate a node to a value if it is constant or a nullopt if it is a symbol (or an expression containing a symbol).
-  const auto f = [&](const auto &n) -> std::optional<Value> {
-    using T = std::decay_t<decltype(n)>;
-    if constexpr (std::is_same_v<T, Integer> || std::is_same_v<T, Character>) return literal(n, default_type);
-    else if constexpr (std::is_same_v<T, FoldedConstant>) return n.value;
-    else if constexpr (std::is_same_v<T, Identifier>) return value_in(constant_of, n);
-    else if constexpr (std::is_same_v<T, LocationCounter>) return std::nullopt;
-    else if constexpr (std::is_same_v<T, Parens>) return values[n.inner];
-    // A ConstExpr call is constant when its arguments are. All parameters should be Values.
-    else if constexpr (std::is_same_v<T, Call>) {
-      if (n.function->category != Function::Category::ConstExpr) return std::nullopt;
-      std::vector<Argument> arguments;
-      for (const auto argument : n.arguments) {
-        if (!values[argument]) return std::nullopt;
-        arguments.emplace_back(*values[argument]);
-      }
-      return known(n.function->evaluate(arguments, default_type));
-    }
-    else if constexpr (std::is_same_v<T, Unary>) {
-      if (!values[n.operand]) return std::nullopt;
-      return known(apply(n.op, *values[n.operand], default_type));
-    } else {
-      if (const auto &lhs = values[n.lhs], &rhs = values[n.rhs]; !lhs || !rhs) return std::nullopt;
-      else return known(apply(n.op, *lhs, *rhs, default_type));
-    }
-  };
-  for (NodeId id = 0; id < values.size(); id++) values[id] = std::visit(f, tree[id]);
-  return values;
+  return node_values(tree, default_type, value_of).back();
 }
 
 std::vector<pepp::tc::expr::Type> pepp::tc::expr::node_types(const Tree &tree, Type default_type,
@@ -332,7 +328,7 @@ pepp::tc::expr::Tree pepp::tc::expr::reassociate_constants(const Tree &tree, Typ
       {BitXor, std::nullopt, 0},
   }};
   const auto types = node_types(tree, default_type, type_of, constant_of);
-  const auto values = constant_values(tree, default_type, constant_of);
+  const auto values = node_values(tree, default_type, constant_of);
 
   // Rebuild from the root, left to right so that the output stays in postorder.
   Tree ret;
@@ -340,7 +336,7 @@ pepp::tc::expr::Tree pepp::tc::expr::reassociate_constants(const Tree &tree, Typ
     const auto copy = [&](NodeId operand) { return self(self, operand); };
     const auto associative = std::ranges::find_if(
         associative_ops, [&](const AssociativeOp &op) { return any(tree.kinds()[id] & op.kinds()); });
-    // Copy a node outside every chain, or a constant subtree, which fold_constants computes whole.
+    // Copy a node outside every chain, or a subtree with a value, which fold_constants computes whole.
     if (associative == associative_ops.end() || values[id]) return ret.add(map_operands(tree[id], copy));
 
     // Recurse through our children to extract all of the sub-expressions which share our operator (or its inverse)
@@ -371,7 +367,7 @@ pepp::tc::expr::Tree pepp::tc::expr::reassociate_constants(const Tree &tree, Typ
 
 pepp::tc::expr::Tree pepp::tc::expr::fold_constants(const Tree &tree, Type default_type,
                                                     const ValueOf &constant_of) {
-  const auto values = constant_values(tree, default_type, constant_of);
+  const auto values = node_values(tree, default_type, constant_of);
 
   // Rebuild from the root, replacing each subtree which has a value with a single constant.
   Tree ret;

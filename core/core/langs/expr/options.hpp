@@ -41,7 +41,7 @@ using Argument = std::variant<Value, EvaluatedSymbol, std::optional<Value>>;
 struct Function {
   enum class Parameter : u8 {
     Value,  // A sub-tree that must be evaluated before the function.
-    Symbol, // An identifier argument with special handling and must not be eagerly evaluated()'ed.
+    Symbol, // An identifier, passed as its EvaluatedSymbol even if it has no value.
     ValueIfConstant, // The sub-tree's value if it is constant, else nullopt rather than an error.
   };
   enum class Category : u8 {

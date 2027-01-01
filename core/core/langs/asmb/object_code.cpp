@@ -168,7 +168,7 @@ pepp::tc::asmb::simplify_operand(const Operand &operand, const core::symbol::Sym
     }
   }
   // Sign extend addend so that ABS16 effectively wraps mod 2^16, which is important for expressions like `sym-2`.
-  if (constant) ret.addend = expr::constant_values(ret.tree, expression->default_type)[*constant]->as_signed();
+  if (constant) ret.addend = expr::node_values(ret.tree, expression->default_type)[*constant]->as_signed();
   return ret;
 }
 
