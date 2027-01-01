@@ -34,9 +34,14 @@
 #include "core/math/bitmanip/mask.hpp"
 #include "core/text/ascii.hpp"
 
+pepp::tc::asmb::Parser::Input::Input(support::SeekableData &&data, const LexerOptions &options,
+                                     support::SourceFileID file,
+                                     std::optional<support::SourceLocation> instantiation_location)
+    : lexer(std::move(data), options, file), tokens(lexer), instantiation_location(instantiation_location) {}
+
 pepp::tc::asmb::Parser::Parser(Context &ctx, support::SeekableData &&data, Options options, support::SourceFileID file)
     : _ctx(ctx), _symtab(ctx.symbol_table()), _macros(ctx.macros()), _options(std::move(options)), _streamer(ctx) {
-  push_lexer(std::move(data), file);
+  _inputs.emplace(std::move(data), _options.lexer, file);
 }
 
 pepp::tc::asmb::Parser::~Parser() = default;
@@ -92,7 +97,7 @@ void pepp::tc::asmb::Parser::parse_statements(DiagnosticTable &diag, std::vector
       else if (line) _streamer.append_line(line);
     } catch (const ParseError &e) {
       synchronize();
-      diag.add_message(_instantiation_location.value_or(e.location), e.what(), Severity::Fatal);
+      diag.add_message(_inputs.top().instantiation_location.value_or(e.location), e.what(), Severity::Fatal);
     }
   }
 }
@@ -120,9 +125,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_statement(DiagnosticTable &di
       if (symbol && _options.max_symbol_length &&
           std::cmp_greater(std::ranges::count_if(symbol->text, std::not_fn(bts::is_continuation_byte)),
                            *_options.max_symbol_length))
-        diag.add_message(
-            _instantiation_location.value_or(support::SourceLocation{lexer.file(), matched_interval(tokens)}),
-            to_string(NullaryError::SymbolDeclaration_TooLong), Severity::Warning);
+        diag.add_message(diagnostic_location(), to_string(NullaryError::SymbolDeclaration_TooLong), Severity::Warning);
 
       auto *symbol_decl = symbol ? _symtab->define(symbol->text) : nullptr;
       if (auto maybe_comment = match(tokens, lex::TokenCategory::Comment);
@@ -320,7 +323,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_loc(core::symbol::Entry *symb
   if (active_tokens().peek().category == lex::TokenCategory::IntegerConstant) column = parse_integer_constant();
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   // Every line of an expansion has the location of its instantiation.
-  else if (_instantiation_location) throw error(NullaryError::Loc_InMacro);
+  else if (_inputs.top().instantiation_location) throw error(NullaryError::Loc_InMacro);
   const support::SourceLocation location{active_lexer().file(), matched_interval(active_tokens())};
   _ctx.loc_directives().add(location.file, location.physical_line() + 1, {numbered->second, line});
   return _ctx.make_line<LocDirective>(number, line, column);
@@ -409,20 +412,18 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_macro_instantiation(Diagnosti
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::expand(DiagnosticTable &diag, const MacroDefinition *definition,
                                                     std::span<const std::string> args) {
-  auto &tokens = active_tokens();
-  if (_lexer_stack.size() > max_expansion_depth) throw error(NullaryError::Macro_ExcessiveRecursion);
-  const auto enclosing = _instantiation_location;
-  if (!_instantiation_location) _instantiation_location = {active_lexer().file(), matched_interval(tokens)};
+  if (_inputs.size() > max_expansion_depth) throw error(NullaryError::Macro_ExcessiveRecursion);
+  const auto instantiation_location = diagnostic_location();
   auto replacements = _counters.counters_for(definition->name);
   for (std::size_t it = 0; it < definition->parameters.size(); it++) {
     const auto &parameter = definition->parameters[it];
     replacements["\\" + parameter.name] = it < args.size() ? args[it] : parameter.default_value.value_or("");
   }
 
-  const auto &body =
-      _expansion_text.emplace_back(bits::rtrimmed(replace_macro_arguments(definition->body, replacements)));
+  const auto body =
+      _ctx.arena().copy_text(bits::rtrimmed_view(replace_macro_arguments(definition->body, replacements)));
   // Pass no file, since positions in the body do not index the source. flatten_macros() replaces each line's location.
-  push_lexer(support::SeekableData{body});
+  _inputs.emplace(support::SeekableData{body}, _options.lexer, support::SourceFileID{}, instantiation_location);
 
   auto *ret = _ctx.make_line<MacroInstantiation>(definition, _ctx.arena().copy_texts(args));
   using namespace bits;
@@ -432,11 +433,10 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::expand(DiagnosticTable &diag, const
   parse_statements(diag, &lines);
   ret->lines = _ctx.arena().copy_array<MachineIR *>(lines);
   _conditional_floor = floor;
-  _instantiation_location = enclosing;
   if (!definition->list_conditionals)
     for (const auto &line : ret->lines)
       if (line->type() == ConditionalDirective::TYPE) line->line_flags |= MachineIR::Flags::HiddenFromListing;
-  _lexer_stack.pop();
+  _inputs.pop();
   return ret;
 }
 
@@ -448,7 +448,7 @@ void pepp::tc::asmb::Parser::synchronize() {
   }
 }
 
-void pepp::tc::asmb::Parser::push_lexer(support::SeekableData &&data, support::SourceFileID file) {
-  auto lexer = std::make_shared<Lexer>(std::move(data), _options.lexer, file);
-  _lexer_stack.emplace(lexer, std::make_shared<Tokens>(*lexer));
+pepp::tc::support::SourceLocation pepp::tc::asmb::Parser::diagnostic_location() {
+  return _inputs.top().instantiation_location.value_or(
+      support::SourceLocation{active_lexer().file(), matched_interval(active_tokens())});
 }

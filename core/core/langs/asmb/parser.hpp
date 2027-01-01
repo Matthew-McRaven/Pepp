@@ -17,14 +17,12 @@
 #pragma once
 
 #include <cstddef>
-#include <deque>
 #include <memory>
 #include <optional>
 #include <span>
 #include <stack>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 #include "core/compile/ir_machine/line/directive.hpp"
 #include "core/compile/macro/macro_replacement.hpp"
@@ -125,20 +123,31 @@ protected:
   ParseError error(const expr::Error &err);
 
   // The lexer for the text being parsed, either the source or a macro body expanded within it.
-  Tokens &active_tokens() { return *_lexer_stack.top().second; }
-  Lexer &active_lexer() { return *_lexer_stack.top().first; }
+  Tokens &active_tokens() { return _inputs.top().tokens; }
+  Lexer &active_lexer() { return _inputs.top().lexer; }
 
   Context &_ctx;
   std::shared_ptr<core::symbol::SymbolTable> _symtab;
   std::shared_ptr<MacroTable> _macros;
 
 private:
+  // The source, or a macro body expanded within it.
+  // Must not move, since the tokens refer to the lexer.
+  struct Input {
+    Input(support::SeekableData &&data, const LexerOptions &options, support::SourceFileID file,
+          std::optional<support::SourceLocation> instantiation_location = std::nullopt);
+    Lexer lexer;
+    Tokens tokens;
+    // The outermost macro instantiation's location, or empty for the source. Report an expansion's diagnostics there.
+    std::optional<support::SourceLocation> instantiation_location;
+  };
+
   u8 address_size() const { return _options.expressions.default_type.bits / 8; }
   // The name of this line's location counter, created on first use.
   std::string location_counter();
   MachineIR *parse_line(DiagnosticTable &, core::symbol::Entry *symbol);
   MachineIR *parse_statement(DiagnosticTable &);
-  // Parse the rest of the top lexer's text. Append each line to the given vector, or to the streamer if there is none.
+  // Parse the rest of the active input. Append each line to the given vector, or to the streamer if there is none.
   void parse_statements(DiagnosticTable &, std::vector<MachineIR *> *lines);
   // Accepts a number, symbol, character or expression.
   Operand parse_literal_argument();
@@ -146,17 +155,14 @@ private:
   bool condition_holds(const Operand &arg);
   // Substitutes the arguments into a macro's body, and returns the instantiation holding its parsed lines.
   MachineIR *expand(DiagnosticTable &, const MacroDefinition *definition, std::span<const std::string> args);
-  void push_lexer(support::SeekableData &&data, support::SourceFileID file = {});
   // Skip to the end of the line after an error.
   void synchronize();
+  // Returns the location of the matched tokens. In a macro expansion, returns the outermost instantiation's location.
+  support::SourceLocation diagnostic_location();
 
   const Options _options;
   StreamerBase _streamer;
-  std::stack<std::pair<std::shared_ptr<Lexer>, std::shared_ptr<Tokens>>> _lexer_stack;
-  // Owns each macro expansion's body for its lexer. A deque keeps each string's address stable.
-  std::deque<std::string> _expansion_text;
-  // The outermost macro instantiation being parsed. Report diagnostics from its expansion here.
-  std::optional<support::SourceLocation> _instantiation_location;
+  std::stack<Input> _inputs;
   MacroCounters _counters;
   MacroCapture _macro_capture;
   Conditionals _conditionals;
