@@ -23,8 +23,7 @@ struct Token;
 // The assembler's .IF, .ELSEIF, .ELSE, and .ENDIF groups, with the check for ending a skip.
 class Conditionals : public ConditionalStack {
 public:
-  // Track nesting for a token read while skipping. Returns true if the token is an .ELSEIF or .ELSE at the depth where
-  // skipping began with no group taken yet, or the .ENDIF closing that depth. The caller then parses the token.
+  // Track nesting for a token read while skipping. Returns true for an .ELSEIF, .ELSE or .ENDIF at the skip depth.
   bool resumes_at(const Token &token, std::size_t skip_depth);
 };
 

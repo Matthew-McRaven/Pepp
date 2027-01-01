@@ -138,10 +138,13 @@ private:
           std::optional<support::SourceLocation> instantiation_location = std::nullopt);
     Lexer lexer;
     Tokens tokens;
+    // One per input, so that a macro body's .ELSE and .ENDIF match only its own .IF.
+    Conditionals conditionals;
     // The outermost macro instantiation's location, or empty for the source. Report an expansion's diagnostics there.
     std::optional<support::SourceLocation> instantiation_location;
   };
 
+  Conditionals &active_conditionals() { return _inputs.top().conditionals; }
   u8 address_size() const { return _options.expressions.default_type.bits / 8; }
   // The name of this line's location counter, created on first use.
   std::string location_counter();
@@ -149,6 +152,8 @@ private:
   MachineIR *parse_statement(DiagnosticTable &);
   // Parse the rest of the active input. Append each line to the given vector, or to the streamer if there is none.
   void parse_statements(DiagnosticTable &, std::vector<MachineIR *> *lines);
+  // Consume the lines of an untaken group, stopping before a directive which may end the skip.
+  void skip_untaken_group();
   // Accepts a number, symbol, character or expression.
   Operand parse_literal_argument();
   // Returns true for a nonzero condition. Evaluate conditions while parsing, since they choose which lines to parse.
@@ -159,15 +164,14 @@ private:
   void synchronize();
   // Returns the location of the matched tokens. In a macro expansion, returns the outermost instantiation's location.
   support::SourceLocation diagnostic_location();
+  // Returns the outermost instantiation's location in a macro expansion, otherwise the given location.
+  support::SourceLocation diagnostic_location(const support::SourceLocation &location);
 
   const Options _options;
   StreamerBase _streamer;
   std::stack<Input> _inputs;
   MacroCounters _counters;
   MacroCapture _macro_capture;
-  Conditionals _conditionals;
-  // Depth of conditionals opened outside the current macro body.
-  std::size_t _conditional_floor = 0;
   // The location counter (`.`) of the line being parsed. Null until the line uses it.
   core::symbol::Entry *_location_counter = nullptr;
 };

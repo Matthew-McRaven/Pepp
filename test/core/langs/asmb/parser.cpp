@@ -120,8 +120,7 @@ TEST_CASE("Assembler conditionals",
         {"k: .EQUATE 2\n.IF k * 3 == 6\n.BYTE 5\n.ENDIF", ".clc"},
         {".IF 0\n.BYTE 5\n.byte 5\n.ELSEIF 1\n .WORD 1\n.ENDIF", "cclc"},
         {".IF 1\n.BYTE 5\n.ELSEIF 1\n .WORD 1\n.ENDIF", "clcc"},
-        // Once a branch is taken, a later .ELSE produces no line.
-        {".IF 1\n.BYTE 5\n.ELSEIF 1\n .WORD 1\n.ELSE\n.WORD 5\n.ENDIF", "clcc"},
+        {".IF 1\n.BYTE 5\n.ELSEIF 1\n .WORD 1\n.ELSE\n.WORD 5\n.ENDIF", "clccc"},
         // Only evaluate an .ELSEIF if no earlier branch was taken.
         {".IF 1\n.BYTE 5\n.ELSEIF undefined\n.BYTE 6\n.ENDIF", "clcc"},
         {".IF 1\n.IF 1\n.BYTE 5\n.endif\n.ENDIF", "cclcc"},
@@ -137,17 +136,21 @@ TEST_CASE("Assembler conditionals",
   }
   SECTION("Errors") {
     const auto [source, line, error] = GENERATE(table<const char *, int, NullaryError>({
-        {"\n.IF", 2, NullaryError::Argument_Missing},
+        {"\n.IF\n.ENDIF", 2, NullaryError::Argument_Missing},
         {"\n.IF 0", 2, NullaryError::Conditional_Unterminated},
+        {"\n.IF 1\n\n", 4, NullaryError::Conditional_Unterminated},
         {"\n.elseif 0", 2, NullaryError::Conditional_UnmatchedElseif},
         {"\n.ELSE", 2, NullaryError::Conditional_UnmatchedElse},
         {"\n.endif", 2, NullaryError::Conditional_UnmatchedEndif},
-        {".IF 0\n.ELSE\n.ELSE\n.ENDIF", 3, NullaryError::Conditional_MultipleElse},
+        {".IF 1\n.ELSE\n.ELSE\n.ENDIF", 3, NullaryError::Conditional_MultipleElse},
         // A label, the location counter, and an equate defined later are not known yet.
-        {"x: .BLOCK 1\n.IF x", 2, NullaryError::Conditional_NotConstant},
-        {"\n.IF .", 2, NullaryError::Conditional_NotConstant},
-        {"\n.IF k + 1\nk: .EQUATE 1", 2, NullaryError::Conditional_NotConstant},
+        {"x: .BLOCK 1\n.IF x\n.BYTE\n.ELSE\n.ENDIF", 2, NullaryError::Conditional_NotConstant},
+        {"\n.IF .\n.ENDIF", 2, NullaryError::Conditional_NotConstant},
+        {"\n.IF k + 1\n.ENDIF\nk: .EQUATE 1", 2, NullaryError::Conditional_NotConstant},
         {".IF 0\n.ELSEIF x\n.ENDIF", 2, NullaryError::Conditional_NotConstant},
+        // The parser still skips the group after the error, so it never reads the invalid .BYTE.
+        {".IF 0 5\n.BYTE\n.ENDIF", 1, NullaryError::Token_MissingNewline},
+        {".IF 1\n.ELSEIF\n.BYTE\n.ENDIF", 2, NullaryError::Argument_Missing},
     }));
     CAPTURE(source);
     CHECK(parse_errors<Parser>(ctx, source) ==
@@ -263,6 +266,13 @@ TEST_CASE("Assembler macro instantiation errors",
     (void)parse<Parser>(ctx, macros + "@D");
     CHECK(parse_errors<Parser>(ctx, "@E") ==
           std::vector<std::string>{"1: " + to_string(NullaryError::Macro_ExcessiveRecursion)});
+  }
+  SECTION("Confine conditionals to their macro body") {
+    CHECK(parse_errors<Parser>(ctx, ".macro @OPEN\n.IF 0\n.endm\n@OPEN\n.BYTE") ==
+          std::vector<std::string>{"4: " + to_string(NullaryError::Conditional_Unterminated),
+                                   "5: " + to_string(NullaryError::Argument_ExpectedInteger)});
+    CHECK(parse_errors<Parser>(ctx, ".macro @CLOSE\n.ENDIF\n.endm\n.IF 1\n@CLOSE\n.ENDIF") ==
+          std::vector<std::string>{"5: " + to_string(NullaryError::Conditional_UnmatchedEndif)});
   }
   SECTION("Report an error in a nested expansion at the outermost instantiation") {
     DiagnosticTable diag;

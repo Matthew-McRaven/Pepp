@@ -21,8 +21,9 @@ bool pepp::tc::asmb::Conditionals::resumes_at(const Token &token, std::size_t sk
   if (!token.is_category(Category::Directive)) return false;
   const auto dot = bits::to_upper(token.text);
   // A nested conditional inside a skipped branch is skipped entirely but still needs to be counted due to endif.
-  if (dot == "IF") open_skipped();
-  else if (dot == "ELSEIF" || dot == "ELSE") return can_take_branch_at(skip_depth);
+  if (dot == "IF") on_if(false);
+  // Resume even after a taken group, since the parser reports a repeated .ELSE.
+  else if (dot == "ELSEIF" || dot == "ELSE") return skip_depth == depth();
   else if (dot == "ENDIF") {
     // A nested group is open, so the stack cannot be empty.
     if (skip_depth < depth()) (void)on_endif();

@@ -46,7 +46,7 @@ bool Conditionals::resumes_at(Directive kind, std::size_t skip_depth) {
   // A nested group in a skipped region is not run, but its #endif must still be counted.
   case Directive::If:
   case Directive::Ifdef:
-  case Directive::Ifndef: open_skipped(); return false;
+  case Directive::Ifndef: on_if(false); return false;
   // The directive runs even after a taken group, so a repeated #else is diagnosed.
   case Directive::Elif:
   case Directive::Elifdef:

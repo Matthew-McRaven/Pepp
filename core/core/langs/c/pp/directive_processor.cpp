@@ -202,16 +202,16 @@ void DirectiveProcessor::run_ifdef(const Token &hash, SpanCursor &cursor, bool n
 }
 
 void DirectiveProcessor::run_elif(const Token &hash, SpanCursor &cursor, Directive kind) {
-  const bool has_expression = kind == Directive::Elif;
   const bool negated = kind == Directive::Elifndef;
-  // Read the group's condition only if no earlier group was taken.
-  const auto holds = [&]() -> bool {
-    if (has_expression) return evaluate_directive_expression(cursor);
-    const bool val = read_defined_operand(hash, cursor, PPNullaryError::ExpectedMacroNameAfterElifdef);
-    return negated ? !val : val;
-  };
-  if (const auto ok = _conditionals.on_elseif(holds); !ok)
-    report_error(_ctx, {hash, conditional_error(ok.error())});
+  const auto may_take = _conditionals.on_elseif();
+  if (!may_take) report_error(_ctx, {hash, conditional_error(may_take.error())});
+  else if (*may_take) {
+    const bool holds =
+        kind == Directive::Elif
+            ? evaluate_directive_expression(cursor)
+            : read_defined_operand(hash, cursor, PPNullaryError::ExpectedMacroNameAfterElifdef) != negated;
+    if (holds) _conditionals.take_group();
+  }
 }
 
 void DirectiveProcessor::run_else(const Token &hash, const SpanCursor &cursor) {

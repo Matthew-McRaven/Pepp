@@ -18,7 +18,6 @@
 
 #include <cstddef>
 #include <expected>
-#include <functional>
 #include <vector>
 
 namespace pepp::tc {
@@ -29,19 +28,16 @@ public:
   enum class Error { UnmatchedElseif, UnmatchedElse, MultipleElse, UnmatchedEndif };
   // Open a group, taken if the condition holds.
   void on_if(bool holds);
-  // Evaluate the test only if no earlier group was taken, so an untaken .ELSEIF or #elif need not be constant.
-  std::expected<void, Error> on_elseif(const std::function<bool()> &test);
+  // Start the next group untaken. Returns true if no earlier group was taken, so the caller must test its condition.
+  std::expected<bool, Error> on_elseif();
+  // Take the innermost group. Throws std::logic_error if no group is open.
+  void take_group();
   std::expected<void, Error> on_else();
   std::expected<void, Error> on_endif();
 
   // True while inside an untaken group. Skip its lines rather than parse them.
   bool skipping() const;
   std::size_t depth() const { return _levels.size(); }
-
-  // Open a group nested in a skipped group. Its branches are never taken, so call this only while skipping.
-  void open_skipped();
-  // Returns true if a later .ELSEIF or .ELSE at the given depth may still be taken.
-  bool can_take_branch_at(std::size_t depth) const;
 
 private:
   struct Level {

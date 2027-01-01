@@ -97,9 +97,15 @@ void pepp::tc::asmb::Parser::parse_statements(DiagnosticTable &diag, std::vector
       else if (line) _streamer.append_line(line);
     } catch (const ParseError &e) {
       synchronize();
-      diag.add_message(_inputs.top().instantiation_location.value_or(e.location), e.what(), Severity::Fatal);
+      diag.add_message(diagnostic_location(e.location), e.what(), Severity::Fatal);
     }
+    // Skip after an error too, since the failed line may have opened an untaken group.
+    skip_untaken_group();
   }
+
+  if (active_conditionals().depth() > 0)
+    diag.add_message(diagnostic_location({lexer.file(), lexer.cursor().location()}),
+                     to_string(NullaryError::Conditional_Unterminated), Severity::Fatal);
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_statement(DiagnosticTable &diag) {
@@ -107,63 +113,60 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_statement(DiagnosticTable &di
   auto &lexer = active_lexer();
   pepp::tc::MachineIR *ret = nullptr;
 
-  {
-    // End the mark before the skip loop, since release() throws while a mark is open.
-    Tokens::Mark mark(tokens);
-    if (const auto next = tokens.peek(); match_line_end(tokens) || match_line_marker(tokens, lexer, _ctx)) {
-      auto line = _ctx.make_line<EmptyLine>();
-      line->location = next.location;
-      return line;
-    }
-    if (auto comment = match(tokens, lex::TokenCategory::Comment); comment) {
-      auto line = _ctx.make_line<CommentLine>(Comment(_ctx.arena().copy_text(comment->text)));
-      line->location = comment->location;
-      ret = line;
-    } else {
-      auto symbol = match(tokens, Category::SymbolDeclaration);
-      // The limit counts characters, so skip the continuation bytes of UTF-8.
-      if (symbol && _options.max_symbol_length &&
-          std::cmp_greater(std::ranges::count_if(symbol->text, std::not_fn(bts::is_continuation_byte)),
-                           *_options.max_symbol_length))
-        diag.add_message(diagnostic_location(), to_string(NullaryError::SymbolDeclaration_TooLong), Severity::Warning);
-
-      auto *symbol_decl = symbol ? _symtab->define(symbol->text) : nullptr;
-      if (auto maybe_comment = match(tokens, lex::TokenCategory::Comment);
-          symbol_decl && (tokens.peek().ends_line() || maybe_comment)) {
-        ret = _ctx.make_line<SymbolLine>(SymbolDeclaration{symbol_decl});
-        if (maybe_comment) ret->insert<Comment>(_ctx.arena(), _ctx.arena().copy_text(maybe_comment->text));
-      } else ret = parse_line(diag, symbol_decl);
-      if (!ret) {
-        // The matched interval is invalid if the unrecognized token starts the line.
-        const auto matched = matched_interval(tokens);
-        throw ParseError(UnaryError::Token_Invalid,
-                         {lexer.file(), matched.valid() ? matched : tokens.peek().location.span},
-                         token_repr(tokens.peek()));
-      } else {
-        ret->location = {lexer.file(), matched_interval(tokens)};
-      }
-    }
-
-    if (!match_line_end(tokens)) throw error(NullaryError::Token_MissingNewline);
+  Tokens::Mark mark(tokens);
+  if (const auto next = tokens.peek(); match_line_end(tokens) || match_line_marker(tokens, lexer, _ctx)) {
+    auto line = _ctx.make_line<EmptyLine>();
+    line->location = next.location;
+    return line;
   }
-  // Capture or skip after parsing the statement that starts it, so that a .MACRO's line excludes the body.
+  if (auto comment = match(tokens, lex::TokenCategory::Comment); comment) {
+    auto line = _ctx.make_line<CommentLine>(Comment(_ctx.arena().copy_text(comment->text)));
+    line->location = comment->location;
+    ret = line;
+  } else {
+    auto symbol = match(tokens, Category::SymbolDeclaration);
+    // The limit counts characters, so skip the continuation bytes of UTF-8.
+    if (symbol && _options.max_symbol_length &&
+        std::cmp_greater(std::ranges::count_if(symbol->text, std::not_fn(bts::is_continuation_byte)),
+                         *_options.max_symbol_length))
+      diag.add_message(diagnostic_location(), to_string(NullaryError::SymbolDeclaration_TooLong), Severity::Warning);
+
+    auto *symbol_decl = symbol ? _symtab->define(symbol->text) : nullptr;
+    if (auto maybe_comment = match(tokens, lex::TokenCategory::Comment);
+        symbol_decl && (tokens.peek().ends_line() || maybe_comment)) {
+      ret = _ctx.make_line<SymbolLine>(SymbolDeclaration{symbol_decl});
+      if (maybe_comment) ret->insert<Comment>(_ctx.arena(), _ctx.arena().copy_text(maybe_comment->text));
+    } else ret = parse_line(diag, symbol_decl);
+    if (!ret) {
+      // The matched interval is invalid if the unrecognized token starts the line.
+      const auto matched = matched_interval(tokens);
+      throw ParseError(UnaryError::Token_Invalid,
+                       {lexer.file(), matched.valid() ? matched : tokens.peek().location.span},
+                       token_repr(tokens.peek()));
+    } else {
+      ret->location = {lexer.file(), matched_interval(tokens)};
+    }
+  }
+
+  if (!match_line_end(tokens)) throw error(NullaryError::Token_MissingNewline);
+  // Parse the .MACRO line before capturing, so that its location excludes the body.
   if (_macro_capture.capturing()) {
     if (const auto ok = _macro_capture.capture(tokens, lexer, _ctx); !ok) throw macro_error(ok.error(), lexer.file());
   }
+  return ret;
+}
 
-  const auto start_depth = _conditionals.depth();
-  const auto start_ival = lexer.cursor().location();
+void pepp::tc::asmb::Parser::skip_untaken_group() {
+  auto &tokens = active_tokens();
+  const auto &lexer = active_lexer();
+  auto &conditionals = active_conditionals();
+  const auto start_depth = conditionals.depth();
   // Do not consume a directive which may end the skip, so that it is parsed and emits its IR line.
-  while (_conditionals.skipping() && input_remains(tokens, lexer) &&
-         !_conditionals.resumes_at(tokens.peek(), start_depth)) {
+  while (conditionals.skipping() && input_remains(tokens, lexer) &&
+         !conditionals.resumes_at(tokens.peek(), start_depth)) {
     if (!match_line_marker(tokens, lexer, _ctx)) tokens.advance();
     tokens.release();
   }
-
-  if (!input_remains(tokens, lexer) && _conditionals.depth() > _conditional_floor)
-    throw ParseError(NullaryError::Conditional_Unterminated, {lexer.file(), {start_ival, lexer.cursor().location()}});
-
-  return ret;
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_line(DiagnosticTable &diag, core::symbol::Entry *symbol) {
@@ -349,31 +352,35 @@ bool pepp::tc::asmb::Parser::condition_holds(const Operand &arg) {
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_if(core::symbol::Entry *symbol) {
+  // Open the group before anything can throw, so that the parser skips its lines and matches its .ENDIF.
+  active_conditionals().on_if(false);
   auto arg = parse_argument();
   if (is_empty(arg)) throw error(NullaryError::Argument_Missing);
   else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-  _conditionals.on_if(condition_holds(arg));
+  else if (condition_holds(arg)) active_conditionals().take_group();
   return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Which::IF, arg);
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_elseif(core::symbol::Entry *symbol) {
+  // End the previous group before anything can throw, so that the parser skips the following lines after an error.
+  const auto may_take = active_conditionals().on_elseif();
+  if (!may_take) throw error(conditional_error(may_take.error()));
   auto arg = parse_argument();
   if (is_empty(arg)) throw error(NullaryError::Argument_Missing);
   else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-  if (const auto ok = _conditionals.on_elseif([&] { return condition_holds(arg); }); !ok)
-    throw error(conditional_error(ok.error()));
+  else if (*may_take && condition_holds(arg)) active_conditionals().take_group();
   return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Which::ELSEIF, arg);
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_else(core::symbol::Entry *symbol) {
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-  else if (const auto ok = _conditionals.on_else(); !ok) throw error(conditional_error(ok.error()));
+  else if (const auto ok = active_conditionals().on_else(); !ok) throw error(conditional_error(ok.error()));
   return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Which::ELSE);
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_endif(core::symbol::Entry *symbol) {
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-  else if (const auto ok = _conditionals.on_endif(); !ok) throw error(conditional_error(ok.error()));
+  else if (const auto ok = active_conditionals().on_endif(); !ok) throw error(conditional_error(ok.error()));
   return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Which::ENDIF);
 }
 
@@ -428,11 +435,9 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::expand(DiagnosticTable &diag, const
   auto *ret = _ctx.make_line<MacroInstantiation>(definition, _ctx.arena().copy_texts(args));
   using namespace bits;
   if (!definition->expansion_comments) ret->line_flags |= MachineIR::Flags::ExpansionCommentsSuppressed;
-  const auto floor = std::exchange(_conditional_floor, _conditionals.depth());
   std::vector<MachineIR *> lines;
   parse_statements(diag, &lines);
   ret->lines = _ctx.arena().copy_array<MachineIR *>(lines);
-  _conditional_floor = floor;
   if (!definition->list_conditionals)
     for (const auto &line : ret->lines)
       if (line->type() == ConditionalDirective::TYPE) line->line_flags |= MachineIR::Flags::HiddenFromListing;
@@ -449,6 +454,9 @@ void pepp::tc::asmb::Parser::synchronize() {
 }
 
 pepp::tc::support::SourceLocation pepp::tc::asmb::Parser::diagnostic_location() {
-  return _inputs.top().instantiation_location.value_or(
-      support::SourceLocation{active_lexer().file(), matched_interval(active_tokens())});
+  return diagnostic_location({active_lexer().file(), matched_interval(active_tokens())});
+}
+
+pepp::tc::support::SourceLocation pepp::tc::asmb::Parser::diagnostic_location(const support::SourceLocation &location) {
+  return _inputs.top().instantiation_location.value_or(location);
 }

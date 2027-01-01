@@ -23,14 +23,15 @@ using Error = ConditionalStack::Error;
 TEST_CASE("Conditional groups pick one branch and report stray directives",
           "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   ConditionalStack stack;
-  SECTION("The first true group is taken and later tests are not evaluated") {
+  SECTION("Offer later groups until one is taken") {
     stack.on_if(false);
     CHECK(stack.skipping());
-    CHECK(stack.on_elseif([] { return true; }));
+    CHECK(stack.on_elseif() == true);
+    CHECK(stack.skipping());
+    CHECK(stack.on_elseif() == true);
+    stack.take_group();
     CHECK(!stack.skipping());
-    bool evaluated = false;
-    CHECK(stack.on_elseif([&] { return evaluated = true; }));
-    CHECK(!evaluated);
+    CHECK(stack.on_elseif() == false);
     CHECK(stack.skipping());
     CHECK(stack.on_else());
     CHECK(stack.skipping());
@@ -42,25 +43,11 @@ TEST_CASE("Conditional groups pick one branch and report stray directives",
     CHECK(stack.on_else());
     CHECK(!stack.skipping());
     CHECK(stack.on_else() == std::unexpected(Error::MultipleElse));
-    CHECK(stack.on_elseif([] { return true; }) == std::unexpected(Error::UnmatchedElseif));
+    CHECK(stack.on_elseif() == std::unexpected(Error::UnmatchedElseif));
   }
   SECTION("Directives outside a group are errors") {
-    CHECK(stack.on_elseif([] { return true; }) == std::unexpected(Error::UnmatchedElseif));
+    CHECK(stack.on_elseif() == std::unexpected(Error::UnmatchedElseif));
     CHECK(stack.on_else() == std::unexpected(Error::UnmatchedElse));
     CHECK(stack.on_endif() == std::unexpected(Error::UnmatchedEndif));
-  }
-  SECTION("A group nested inside a skipped group cannot take a branch") {
-    stack.on_if(false);
-    const auto depth = stack.depth();
-    CHECK(stack.can_take_branch_at(depth));
-    stack.open_skipped();
-    CHECK(stack.depth() == depth + 1);
-    CHECK(!stack.can_take_branch_at(depth));
-    CHECK(stack.on_endif());
-    CHECK(stack.can_take_branch_at(depth));
-    stack.on_if(true);
-    stack.on_endif();
-    CHECK(stack.on_else());
-    CHECK(!stack.can_take_branch_at(depth));
   }
 }

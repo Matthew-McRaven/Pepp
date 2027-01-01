@@ -16,6 +16,7 @@
  */
 #include "core/compile/conditional_stack.hpp"
 #include <algorithm>
+#include <stdexcept>
 
 namespace pepp::tc {
 
@@ -23,12 +24,16 @@ void ConditionalStack::on_if(bool holds) {
   _levels.emplace_back(Level{.matched_any = holds, .matched_this = holds, .matched_else = false});
 }
 
-std::expected<void, ConditionalStack::Error> ConditionalStack::on_elseif(const std::function<bool()> &test) {
+std::expected<bool, ConditionalStack::Error> ConditionalStack::on_elseif() {
   if (_levels.empty() || _levels.back().matched_else) return std::unexpected(Error::UnmatchedElseif);
   auto &top = _levels.back();
-  if (top.matched_any) top.matched_this = false;
-  else top.matched_any = top.matched_this = test();
-  return {};
+  top.matched_this = false;
+  return !top.matched_any;
+}
+
+void ConditionalStack::take_group() {
+  if (_levels.empty()) throw std::logic_error("take_group: no group is open");
+  _levels.back().matched_any = _levels.back().matched_this = true;
 }
 
 std::expected<void, ConditionalStack::Error> ConditionalStack::on_else() {
@@ -48,14 +53,6 @@ std::expected<void, ConditionalStack::Error> ConditionalStack::on_endif() {
 
 bool ConditionalStack::skipping() const {
   return std::ranges::any_of(_levels, [](const Level &level) { return !level.matched_this; });
-}
-
-void ConditionalStack::open_skipped() {
-  _levels.emplace_back(Level{.matched_any = false, .matched_this = false, .matched_else = false});
-}
-
-bool ConditionalStack::can_take_branch_at(std::size_t depth) const {
-  return !_levels.empty() && depth == _levels.size() && !_levels.back().matched_any;
 }
 
 } // namespace pepp::tc
