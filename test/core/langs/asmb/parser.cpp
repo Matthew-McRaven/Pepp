@@ -126,6 +126,8 @@ TEST_CASE("Assembler conditionals",
         {".IF 1\n.IF 1\n.BYTE 5\n.endif\n.ENDIF", "cclcc"},
         {".IF 1\n .IF 0\n .BYTE 5\n .endif\n .ENDIF", "cccc"},
         {".IF 0\n .IF 0\n .BYTE 5\n .ENDIF\n .ENDIF", "cc"},
+        // Only a directive starting its line, or following a label, ends a skip.
+        {".IF 0\n.BYTE 5 .ENDIF\n.ENDIF", "cc"},
         {".IF 0\n.IF 1\n.BYTE 5\n.ENDIF\n.ENDIF", "cc"},
         {".IF 0\n.IF 1\n.BYTE 5\n.ENDIF\n.ELSE\n.BYTE 6\n.ENDIF", "cclc"},
         {".IF 0\n.align\n.ELSEIF 1\n.IF 0\n.align 2\n.ELSEIF 1\n.word 2\n.endif\n.ENDIF", "cccclcc"},
@@ -151,6 +153,9 @@ TEST_CASE("Assembler conditionals",
         // The parser still skips the group after the error, so it never reads the invalid .BYTE.
         {".IF 0 5\n.BYTE\n.ENDIF", 1, NullaryError::Token_MissingNewline},
         {".IF 1\n.ELSEIF\n.BYTE\n.ENDIF", 2, NullaryError::Argument_Missing},
+        // A labeled conditional still opens or closes its group.
+        {"x: .IF 0\n.BYTE\n.ENDIF", 1, NullaryError::SymbolDeclaration_Forbidden},
+        {".IF 0\nx: .ENDIF", 2, NullaryError::SymbolDeclaration_Forbidden},
     }));
     CAPTURE(source);
     CHECK(parse_errors<Parser>(ctx, source) ==
@@ -189,6 +194,9 @@ TEST_CASE("Assembler macro definitions",
     // The parser reports a redefinition at its .ENDM.
     CHECK(parse_errors<Parser>(ctx, ".macro @TEST\n.endm\n.macro @TEST\n.endm") ==
           std::vector<std::string>{"4: " + to_string(UnaryError::Macro_Redefinition, "@TEST")});
+    // The invalid .BYTE checks that the parser still captures the body after rejecting the label.
+    CHECK(parse_errors<Parser>(ctx, "x: .macro @LABELED\n.byte\n.endm") ==
+          std::vector<std::string>{"1: " + to_string(NullaryError::SymbolDeclaration_Forbidden)});
   }
 }
 

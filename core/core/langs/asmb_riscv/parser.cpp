@@ -238,24 +238,24 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_directive(core::symbol:
   case D::HALF: return parse_literal(LiteralDirective::Which::Byte2);
   case D::WORD: return parse_literal(LiteralDirective::Which::Byte4);
   case D::EQUATE: return parse_equate(symbol);
-  case D::IF: return parse_if(symbol);
-  case D::ELSEIF: return parse_elseif(symbol);
-  case D::ELSE: return parse_else(symbol);
-  case D::ENDIF: return parse_endif(symbol);
+  case D::IF: return parse_if();
+  case D::ELSEIF: return parse_elseif();
+  case D::ELSE: return parse_else();
+  case D::ENDIF: return parse_endif();
   case D::USER_ERROR: throw error(UnaryError::Directive_UserError, parse_string_argument());
   case D::MACRO: return parse_macro_definition();
   case D::ENDM: throw error(NullaryError::Macro_UnmatchedEndm);
-  case D::ORG: return parse_org(symbol);
-  case D::SECTION: return parse_section(symbol);
-  case D::FILE: return parse_file(symbol);
-  case D::LOC: return parse_loc(symbol);
-  case D::SIZE: return parse_size(symbol);
+  case D::ORG: return parse_org();
+  case D::SECTION: return parse_section();
+  case D::FILE: return parse_file();
+  case D::LOC: return parse_loc();
+  case D::SIZE: return parse_size();
   case D::TEXT: return select_section(".text");
-  case D::OPTION: return parse_option(symbol);
-  case D::ATTRIBUTE: return parse_attribute(symbol);
-  case D::IDENT: return parse_ident(symbol);
-  case D::COMM: return parse_common(symbol);
-  case D::TYPE: return parse_type(symbol);
+  case D::OPTION: return parse_option();
+  case D::ATTRIBUTE: return parse_attribute();
+  case D::IDENT: return parse_ident();
+  case D::COMM: return parse_common();
+  case D::TYPE: return parse_type();
   case D::BSS: return select_section(".bss");
   case D::RODATA: return select_section(".rodata");
   case D::DATA: return select_section(".data");
@@ -310,11 +310,10 @@ pepp::tc::SectionDirective *pepp::tc::asmb_riscv::Parser::select_section(std::st
   return _ctx.make_line<SectionDirective>(_ctx.arena().copy_text(name), section->second);
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_section(core::symbol::Entry *symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_section() {
   const auto arguments = split_remaining_arguments();
   const auto name = arguments.empty() ? std::string_view{} : unquoted(arguments[0]);
   if (name.empty()) throw error(NullaryError::Section_MissingName);
-  else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   else if (is_thread_local_section(name)) throw error(UnaryError::Section_ThreadLocal, name);
   else if (arguments.size() == 1) return select_section(name);
 
@@ -345,10 +344,9 @@ constexpr auto symbol_types = std::to_array<TypeArgument>({
 });
 } // namespace
 
-pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_type(core::symbol::Entry *symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_type() {
   const auto name = parse_identifier_argument();
   if (!match_punct(active_tokens(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
-  else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   const auto arguments = split_remaining_arguments();
   const auto written = arguments.size() == 1 ? std::string_view(arguments[0]) : std::string_view{};
   const auto it = std::ranges::find(symbol_types, read_type_name(written), &TypeArgument::name);
@@ -363,9 +361,8 @@ constexpr auto accepted_options =
     std::to_array<std::string_view>({"nopic", "norelax", "norvc", "pop", "push", "relax"});
 } // namespace
 
-pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_option(core::symbol::Entry *symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_option() {
   const auto arguments = split_remaining_arguments();
-  if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   const auto option = fmt::format("{}", fmt::join(arguments, ", "));
   const auto it = std::ranges::find(accepted_options, option);
   if (it == accepted_options.end()) throw error(UnaryError::Option_Unsupported, option);
@@ -403,8 +400,7 @@ pepp::tc::asmb_riscv::Parser::AttributeTag pepp::tc::asmb_riscv::Parser::parse_a
   return {_ctx.arena().copy_text(std::to_string(tag)), tag};
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_attribute(core::symbol::Entry *symbol) {
-  if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_attribute() {
   const auto [name, tag] = parse_attribute_tag();
   if (!match_punct(active_tokens(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
   else if (tag % 2 == 0)
@@ -426,8 +422,7 @@ u32 default_common_alignment(u32 size) {
 }
 } // namespace
 
-pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_common(core::symbol::Entry *symbol) {
-  if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_common() {
   const auto name = parse_identifier_argument();
   if (!match_punct(active_tokens(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
   const u32 size = parse_integer_constant();
@@ -460,9 +455,8 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_equate(core::symbol::En
   return _ctx.make_line<EquateDirective>(SymbolDeclaration{&entry}, arg);
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_ident(core::symbol::Entry *symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_ident() {
   const auto text = decode_string(parse_string_argument());
-  if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   return _ctx.make_line<IdentDirective>(text);
 }
 

@@ -181,41 +181,34 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(core::symbol::E
     symbol->value = asmb::to_constant(value, 2);
     return _ctx.make_line<EquateDirective>(SymbolDeclaration{symbol}, arg);
   }
-  case D::END: {
-    if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-    return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::END, asmb::Operand{});
-  }
+  case D::END: return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::END, asmb::Operand{});
   case D::EXPORT: {
     auto arg = parse_identifier_argument();
-    if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     entry_of(arg)->binding = pepp::core::symbol::Binding::Global;
     return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::EXPORT, arg);
   }
   case D::INPUT: {
     auto arg = parse_identifier_argument();
-    if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::INPUT, arg);
   }
-  case D::ORG: return parse_org(symbol);
+  case D::ORG: return parse_org();
   case D::OUTPUT: {
     auto arg = parse_identifier_argument();
-    if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::OUTPUT, arg);
   }
   case D::SCALL: {
     auto arg = parse_identifier_argument();
-    if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::SCALL, arg);
   }
-  case D::SECTION: return parse_section(symbol);
-  case D::FILE: return parse_file(symbol);
-  case D::LOC: return parse_loc(symbol);
-  case D::SIZE: return parse_size(symbol);
+  case D::SECTION: return parse_section();
+  case D::FILE: return parse_file();
+  case D::LOC: return parse_loc();
+  case D::SIZE: return parse_size();
   case D::WORD: return parse_literal(LiteralDirective::Which::Byte2);
-  case D::IF: return parse_if(symbol);
-  case D::ELSEIF: return parse_elseif(symbol);
-  case D::ELSE: return parse_else(symbol);
-  case D::ENDIF: return parse_endif(symbol);
+  case D::IF: return parse_if();
+  case D::ELSEIF: return parse_elseif();
+  case D::ELSE: return parse_else();
+  case D::ENDIF: return parse_endif();
   case D::MACRO: return parse_macro_definition();
   case D::ENDM: throw error(NullaryError::Macro_UnmatchedEndm);
   case D::ADDRSS: {
@@ -224,7 +217,6 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(core::symbol::E
   }
   case D::BURN: {
     auto arg = parse_hex_argument();
-    if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     // Define a global symbol which is not possible to write in source, assigning it the value of the BURN argument.
     // This will allow the linker access to the value.
     auto *burn = _symtab->define(".BURN");
@@ -244,14 +236,13 @@ std::vector<pepp::tc::MachineIR *> pepp::tc::asmb_pep::flatten_macros(asmb::Cont
   return asmb::flatten_macros(ctx, program, comments);
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_section(core::symbol::Entry *symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_section() {
   auto &tokens = active_tokens();
   if (auto maybeSecName = match(tokens, lex::TokenCategory::StringLiteral); !maybeSecName)
     throw error(NullaryError::Section_StringName);
   else if (!match_punct(tokens, lex::Punct::Comma)) throw error(NullaryError::Section_TwoArgs);
   else if (auto maybeFlags = match(tokens, lex::TokenCategory::StringLiteral); !maybeFlags)
     throw error(NullaryError::Section_StringFlags);
-  else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   else {
     const auto flags = bits::to_lower(maybeFlags->text);
     bool r = flags.contains('r'), w = flags.contains('w'), x = flags.contains('x'), z = flags.contains('z');

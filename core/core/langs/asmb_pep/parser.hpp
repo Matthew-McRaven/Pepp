@@ -36,7 +36,7 @@ private:
   MachineIR *parse_instruction(DiagnosticTable &) override;
   MachineIR *parse_directive(core::symbol::Entry *symbol) override;
   // Parse `.SECTION "NAME", "FLAGS"`.
-  MachineIR *parse_section(core::symbol::Entry *symbol);
+  MachineIR *parse_section();
 
   const pep::Dialect *_dialect;
 };

@@ -66,7 +66,7 @@ private:
   MachineIR *parse_instruction(DiagnosticTable &) override;
   MachineIR *parse_directive(core::symbol::Entry *symbol) override;
   // Parse `.section NAME [, FLAGS [, TYPE [, ENTRY_SIZE]]]`.
-  MachineIR *parse_section(core::symbol::Entry *symbol);
+  MachineIR *parse_section();
   struct AttributeTag {
     // The name as written, or the tag in decimal.
     std::string_view name;
@@ -75,17 +75,17 @@ private:
   // Accepts a name or an integer.
   AttributeTag parse_attribute_tag();
   // Parse `.attribute TAG, VALUE`.
-  MachineIR *parse_attribute(core::symbol::Entry *symbol);
+  MachineIR *parse_attribute();
   // Parse `.comm NAME, SIZE[, ALIGNMENT]`.
-  MachineIR *parse_common(core::symbol::Entry *symbol);
+  MachineIR *parse_common();
   // Parse `.equ NAME, VALUE`, or `.equ VALUE` after a symbol declaration.
   MachineIR *parse_equate(core::symbol::Entry *symbol);
   // Parse `.ident "TEXT"`.
-  MachineIR *parse_ident(core::symbol::Entry *symbol);
+  MachineIR *parse_ident();
   // Parse `.option NAME`.
-  MachineIR *parse_option(core::symbol::Entry *symbol);
+  MachineIR *parse_option();
   // Parse `.type NAME, TYPE`.
-  MachineIR *parse_type(core::symbol::Entry *symbol);
+  MachineIR *parse_type();
   // Return a line selecting a section by its name alone.
   SectionDirective *select_section(std::string_view name);
 

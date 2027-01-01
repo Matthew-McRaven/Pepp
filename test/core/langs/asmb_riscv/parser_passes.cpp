@@ -352,11 +352,12 @@ TEST_CASE("RISCV ASM parser directive errors",
                                    "5: " + asmb::to_string(asmb::UnaryError::Attribute_InvalidArch,
                                                            "unsupported version number 9.0 for extension 'i'")});
   }
-  SECTION(".type") {
-    CHECK(parse_errors<Parser>(ctx, ".type f\n.type f, @bogus\n.type f, @object, 1") ==
+  SECTION("Symbol directives") {
+    CHECK(parse_errors<Parser>(ctx, ".type f\n.type f, @bogus\n.type f, @object, 1\nfoo: .globl foo") ==
           std::vector<std::string>{"1: " + asmb::to_string(asmb::NullaryError::Token_MissingComma),
                                    "2: " + asmb::to_string(asmb::UnaryError::Symbol_UnknownType, "@bogus"),
-                                   "3: " + asmb::to_string(asmb::UnaryError::Symbol_UnknownType, "")});
+                                   "3: " + asmb::to_string(asmb::UnaryError::Symbol_UnknownType, ""),
+                                   "4: " + asmb::to_string(asmb::NullaryError::SymbolDeclaration_Forbidden)});
   }
   SECTION(".ENDM requires a .MACRO") {
     CHECK(parse_errors<Parser>(ctx, ".endm") ==

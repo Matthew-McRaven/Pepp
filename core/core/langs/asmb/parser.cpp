@@ -78,6 +78,14 @@ ParseError macro_error(const pepp::tc::asmb::MacroCapture::Error &error, pepp::t
   PEPP_UNREACHABLE();
 }
 
+// Returns true if the line gives its label an address or a value.
+bool assigns_value_to_label(const pepp::tc::MachineIR &line) {
+  const auto type = line.type();
+  // A label alone or before a macro instantiation takes the address of a following line.
+  return type == pepp::tc::SymbolLine::TYPE || type == pepp::tc::MacroInstantiation::TYPE ||
+         type == pepp::tc::EquateDirective::TYPE || line.object_code_size(0).has_value();
+}
+
 // Assume that an expansion nested deeper than this recurses forever.
 constexpr std::size_t max_expansion_depth = 4;
 
@@ -149,6 +157,10 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_statement(DiagnosticTable &di
   }
 
   if (!match_line_end(tokens)) throw error(NullaryError::Token_MissingNewline);
+  // The newline is already consumed, so a throw would make synchronize() skip the following line.
+  if (ret->has_attribute<SymbolDeclaration>() && !assigns_value_to_label(*ret))
+    diag.add_message(diagnostic_location(ret->location), to_string(NullaryError::SymbolDeclaration_Forbidden),
+                     Severity::Fatal);
   // Parse the .MACRO line before capturing, so that its location excludes the body.
   if (_macro_capture.capturing()) {
     if (const auto ok = _macro_capture.capture(tokens, lexer, _ctx); !ok) throw macro_error(ok.error(), lexer.file());
@@ -161,10 +173,16 @@ void pepp::tc::asmb::Parser::skip_untaken_group() {
   const auto &lexer = active_lexer();
   auto &conditionals = active_conditionals();
   const auto start_depth = conditionals.depth();
-  // Do not consume a directive which may end the skip, so that it is parsed and emits its IR line.
-  while (conditionals.skipping() && input_remains(tokens, lexer) &&
-         !conditionals.resumes_at(tokens.peek(), start_depth)) {
-    if (!match_line_marker(tokens, lexer, _ctx)) tokens.advance();
+  const auto ends_skip = [&] {
+    const std::size_t directive_offset = tokens.peek().is_category(Category::SymbolDeclaration) ? 1 : 0;
+    return conditionals.resumes_at(tokens.peek(directive_offset), start_depth);
+  };
+  // Keep the line which ends the skip, so that parse_statement() can emit the directive and reject a label.
+  while (conditionals.skipping() && input_remains(tokens, lexer) && !ends_skip()) {
+    if (!match_line_marker(tokens, lexer, _ctx)) {
+      synchronize();
+      match_line_end(tokens);
+    }
     tokens.release();
   }
 }
@@ -290,10 +308,8 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_block() {
   return _ctx.make_line<BlockDirective>(parse_numeric_argument());
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_org(core::symbol::Entry *symbol) {
-  auto arg = parse_hex_argument();
-  if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-  return _ctx.make_line<OrgDirective>(OrgDirective::Which::ORG, arg);
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_org() {
+  return _ctx.make_line<OrgDirective>(OrgDirective::Which::ORG, parse_hex_argument());
 }
 
 u32 pepp::tc::asmb::Parser::parse_integer_constant() {
@@ -303,13 +319,12 @@ u32 pepp::tc::asmb::Parser::parse_integer_constant() {
   return static_cast<u32>(number->value);
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_file(core::symbol::Entry *symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_file() {
   std::optional<u32> number;
   if (active_tokens().peek().category == lex::TokenCategory::IntegerConstant) number = parse_integer_constant();
   if (number == 0) throw error(NullaryError::File_NumberZero);
   const auto name = decode_string(parse_string_argument());
-  if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-  else if (number) {
+  if (number) {
     const auto file = _ctx.sources().find_or_add(std::string(name.bytes));
     if (_ctx.files_by_number().try_emplace(*number, file).first->second != file)
       throw error(NullaryError::File_NumberReassigned);
@@ -317,26 +332,24 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_file(core::symbol::Entry *sym
   return _ctx.make_line<FileDirective>(number, name);
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_loc(core::symbol::Entry *symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_loc() {
   const u32 number = parse_integer_constant();
   const auto numbered = _ctx.files_by_number().find(number);
   if (numbered == _ctx.files_by_number().end()) throw error(NullaryError::Loc_UnassignedFile);
   const u32 line = parse_integer_constant();
   std::optional<u32> column;
   if (active_tokens().peek().category == lex::TokenCategory::IntegerConstant) column = parse_integer_constant();
-  if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   // Every line of an expansion has the location of its instantiation.
-  else if (_inputs.top().instantiation_location) throw error(NullaryError::Loc_InMacro);
+  if (_inputs.top().instantiation_location) throw error(NullaryError::Loc_InMacro);
   const support::SourceLocation location{active_lexer().file(), matched_interval(active_tokens())};
   _ctx.loc_directives().add(location.file, location.physical_line() + 1, {numbered->second, line});
   return _ctx.make_line<LocDirective>(number, line, column);
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_size(core::symbol::Entry *symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_size() {
   const auto name = parse_identifier_argument();
   if (!match_punct(active_tokens(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
   const auto size = parse_literal_argument();
-  if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   return _ctx.make_line<SizeDirective>(entry_of(name), size);
 }
 
@@ -351,36 +364,32 @@ bool pepp::tc::asmb::Parser::condition_holds(const Operand &arg) {
   return (constant_value(arg, NullaryError::Conditional_NotConstant).bits & bits::mask(address_size())) != 0;
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_if(core::symbol::Entry *symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_if() {
   // Open the group before anything can throw, so that the parser skips its lines and matches its .ENDIF.
   active_conditionals().on_if(false);
   auto arg = parse_argument();
   if (is_empty(arg)) throw error(NullaryError::Argument_Missing);
-  else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   else if (condition_holds(arg)) active_conditionals().take_group();
   return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Which::IF, arg);
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_elseif(core::symbol::Entry *symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_elseif() {
   // End the previous group before anything can throw, so that the parser skips the following lines after an error.
   const auto may_take = active_conditionals().on_elseif();
   if (!may_take) throw error(conditional_error(may_take.error()));
   auto arg = parse_argument();
   if (is_empty(arg)) throw error(NullaryError::Argument_Missing);
-  else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   else if (*may_take && condition_holds(arg)) active_conditionals().take_group();
   return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Which::ELSEIF, arg);
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_else(core::symbol::Entry *symbol) {
-  if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-  else if (const auto ok = active_conditionals().on_else(); !ok) throw error(conditional_error(ok.error()));
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_else() {
+  if (const auto ok = active_conditionals().on_else(); !ok) throw error(conditional_error(ok.error()));
   return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Which::ELSE);
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_endif(core::symbol::Entry *symbol) {
-  if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-  else if (const auto ok = active_conditionals().on_endif(); !ok) throw error(conditional_error(ok.error()));
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_endif() {
+  if (const auto ok = active_conditionals().on_endif(); !ok) throw error(conditional_error(ok.error()));
   return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Which::ENDIF);
 }
 

@@ -72,21 +72,21 @@ protected:
   virtual MachineIR *parse_directive(core::symbol::Entry *symbol) = 0;
   // Returns nullptr if the line does not start with an identifier. For an unknown name, throws or returns nullptr.
   virtual MachineIR *parse_instruction(DiagnosticTable &) = 0;
-  // Directives shared by the assemblers. A function taking a symbol throws if the line declares one.
+  // Directives shared by the assemblers.
   MachineIR *parse_ascii();
   MachineIR *parse_literal(LiteralDirective::Which width);
   MachineIR *parse_block();
-  MachineIR *parse_org(core::symbol::Entry *symbol);
-  MachineIR *parse_if(core::symbol::Entry *symbol);
-  MachineIR *parse_elseif(core::symbol::Entry *symbol);
-  MachineIR *parse_else(core::symbol::Entry *symbol);
-  MachineIR *parse_endif(core::symbol::Entry *symbol);
+  MachineIR *parse_org();
+  MachineIR *parse_if();
+  MachineIR *parse_elseif();
+  MachineIR *parse_else();
+  MachineIR *parse_endif();
   // Parse `.file NUMBER NAME`. Reject the directory and MD5 operands added by GNU as for DWARF 5.
-  MachineIR *parse_file(core::symbol::Entry *symbol);
+  MachineIR *parse_file();
   // Parse `.loc FILE LINE [COLUMN]`. Reject the options of GNU as (e.g., is_stmt).
-  MachineIR *parse_loc(core::symbol::Entry *symbol);
+  MachineIR *parse_loc();
   // Parse `.size NAME, EXPRESSION`.
-  MachineIR *parse_size(core::symbol::Entry *symbol);
+  MachineIR *parse_size();
   // Parse a .MACRO line. The parser captures the body from the lines that follow.
   MachineIR *parse_macro_definition();
   // Expands a macro. If an instruction shares its name, pass the operand error to throw if the macro fails too.
@@ -152,7 +152,7 @@ private:
   MachineIR *parse_statement(DiagnosticTable &);
   // Parse the rest of the active input. Append each line to the given vector, or to the streamer if there is none.
   void parse_statements(DiagnosticTable &, std::vector<MachineIR *> *lines);
-  // Consume the lines of an untaken group, stopping before a directive which may end the skip.
+  // Consume an untaken group up to the next line which may end the skip.
   void skip_untaken_group();
   // Accepts a number, symbol, character or expression.
   Operand parse_literal_argument();
@@ -160,7 +160,7 @@ private:
   bool condition_holds(const Operand &arg);
   // Substitutes the arguments into a macro's body, and returns the instantiation holding its parsed lines.
   MachineIR *expand(DiagnosticTable &, const MacroDefinition *definition, std::span<const std::string> args);
-  // Skip to the end of the line after an error.
+  // Skip to the end of the line, and release the skipped tokens.
   void synchronize();
   // Returns the location of the matched tokens. In a macro expansion, returns the outermost instantiation's location.
   support::SourceLocation diagnostic_location();
