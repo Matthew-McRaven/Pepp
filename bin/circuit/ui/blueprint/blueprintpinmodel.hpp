@@ -12,16 +12,14 @@
 //  Standard C++
 #include <unordered_map>
 
-#include "schematic/orient.hpp"
-#include "schematic/pin.hpp"
+#include "blueprintconstants.hpp"
 
-class BluePrintPin {
-  Q_GADGET
-  // QML_VALUE_TYPE(bluePrintPin)
+class BluePrintPin : public QObject {
+  Q_OBJECT
 
   Q_PROPERTY(uint16_t pinId READ pinId CONSTANT)
-  Q_PROPERTY(PinType pinType READ pinType CONSTANT)
-  Q_PROPERTY(PinDirection pinDirection READ pinDirection CONSTANT)
+  Q_PROPERTY(BluePrintConstants::PinType pinType READ pinType CONSTANT)
+  Q_PROPERTY(BluePrintConstants::PinDirection pinDirection READ pinDirection CONSTANT)
   Q_PROPERTY(QString name READ name CONSTANT)
 
   Pin _pin;
@@ -29,36 +27,13 @@ class BluePrintPin {
 public:
   //  Pin is a copy
   BluePrintPin() = delete;
-  BluePrintPin(const Pin &pin) : _pin(pin) {};
+  explicit BluePrintPin(const Pin &pin, QObject *parent = nullptr) : QObject(parent), _pin(pin) {};
   ~BluePrintPin() = default;
-
-  // Can copy and move
-  BluePrintPin(const BluePrintPin &) = default;
-  BluePrintPin &operator=(const BluePrintPin &) = default;
-  BluePrintPin(BluePrintPin &&) noexcept = default;
-  BluePrintPin &operator=(BluePrintPin &&) noexcept = default;
-
-  //  Wrap c++ types in Qt enum so that they can be access in QML
-  enum class PinDirection : uint8_t {
-    Top = static_cast<uint8_t>(Direction::Up),      // 0x0,
-    Bottom = static_cast<uint8_t>(Direction::Down), // 0x40,
-    Right = static_cast<uint8_t>(Direction::Right), // 0x80,
-    Left = static_cast<uint8_t>(Direction::Left),   // 0xC0,
-  };
-  Q_ENUM(PinDirection)
-
-  enum class PinType : uint8_t {
-    HighZ = static_cast<uint8_t>(Pin::PinType::HighZ),
-    Input = static_cast<uint8_t>(Pin::PinType::Input),
-    Output = static_cast<uint8_t>(Pin::PinType::Output),
-    Clock = static_cast<uint8_t>(Pin::PinType::Clock),
-  };
-  Q_ENUM(PinType)
 
   QString name() const;
   uint16_t pinId() const;
-  PinType pinType() const;
-  PinDirection pinDirection() const;
+  BluePrintConstants::PinType pinType() const;
+  BluePrintConstants::PinDirection pinDirection() const;
 };
 
 class BluePrintPinModel : public QAbstractListModel {
@@ -107,7 +82,7 @@ public:
   Q_INVOKABLE void insertRowAt(const int row, const QString &value = "");
   Q_INVOKABLE void removeRowAt(const int row);
 
-  Q_INVOKABLE QList<BluePrintPin> pinList();
+  Q_INVOKABLE QList<BluePrintPin *> pinList();
 
 signals:
   void currentIndexChanged();

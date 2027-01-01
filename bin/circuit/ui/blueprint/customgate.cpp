@@ -21,7 +21,7 @@ void CustomGate::setSourceGate(const QString &source) {
 }
 
 bool CustomGate::hasPins() const noexcept { return !_pins.isEmpty(); }
-void CustomGate::addPin(const PinSide side, const uint16_t index) {
+void CustomGate::addPin(const BluePrintConstants::PinDirection side, const uint16_t index) {
   _pins.append({side, index});
   emit pinsChanged();
 }
@@ -59,7 +59,7 @@ bool CustomGate::createCustomGate(const QString &fileName) const {
     //  Add logic to insert pins
     for (const auto &pin : _pins) {
       switch (pin.side) {
-      case PinSide::right: {
+      case BluePrintConstants::PinDirection::Right: {
         const auto e = group->createElementAs<SvgLineElement>(SvgType::Type::SvgLineElement);
         e->setX1(0);
         e->setX2(10);
@@ -69,7 +69,7 @@ bool CustomGate::createCustomGate(const QString &fileName) const {
 
         break;
       }
-      case PinSide::left: {
+      case BluePrintConstants::PinDirection::Left: {
         const auto e = group->createElementAs<SvgLineElement>(SvgType::Type::SvgLineElement);
         e->setX1(40);
         e->setX2(48);

@@ -4,8 +4,10 @@
 
 QString BluePrintPin::name() const { return QString(_pin.name().c_str()); }
 uint16_t BluePrintPin::pinId() const { return static_cast<uint16_t>(_pin.pinId().value); }
-BluePrintPin::PinType BluePrintPin::pinType() const { return static_cast<PinType>(_pin.pinType()); }
-BluePrintPin::PinDirection BluePrintPin::pinDirection() const { return static_cast<PinDirection>(_pin.pinDirection()); }
+BluePrintConstants::PinType BluePrintPin::pinType() const { return BluePrintConstants::convertfrom(_pin.pinType()); }
+BluePrintConstants::PinDirection BluePrintPin::pinDirection() const {
+  return BluePrintConstants::convertfrom(_pin.pinDirection());
+}
 
 BluePrintPinModel::BluePrintPinModel(QObject *parent) : QAbstractListModel(parent) {}
 
@@ -142,12 +144,12 @@ void BluePrintPinModel::removeRowAt(const int row) {
   emit dataChanged(index, index);
 }
 
-QList<BluePrintPin> BluePrintPinModel::pinList() {
-  QList<BluePrintPin> list;
+QList<BluePrintPin *> BluePrintPinModel::pinList() {
+  QList<BluePrintPin *> list;
   list.reserve(_pins.size());
 
   for (const auto &[id, pin] : _pins) {
-    list.emplace_back(pin);
+    list.append(new BluePrintPin(pin, this));
   }
 
   return list;

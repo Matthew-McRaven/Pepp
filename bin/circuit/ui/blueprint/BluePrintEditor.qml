@@ -18,6 +18,10 @@ SplitView {
         id: customGate
     }
 
+    BluePrintPinModel {
+        id: pinModel
+    }
+
     Dialog {
         id: pinEditDialog
         modal: false
@@ -25,6 +29,7 @@ SplitView {
         Bp.BluePrintPopOut {
             anchors.fill: parent
             gateType: root.gateType
+            pinModel: pinModel
         }
 
         width: parent.width * .7
@@ -35,9 +40,16 @@ SplitView {
             customGate.sourceGate = root.gateType;
             //  Hard code gates for testing
             //  Pins are on 12-line screen height
-            customGate.addPin(3, 6);
-            customGate.addPin(4, 4);
-            customGate.addPin(4, 8);
+            customGate.addPin(1, 6);
+
+            const inputPins = pinModel.pinList();
+            for (const pin of inputPins) {
+                console.log("Type:", pin.pinType, " location", pin.pinId);
+                customGate.addPin(pin.pinType, pin.pinId);
+            }
+
+            //customGate.addPin(4, 4);
+            //customGate.addPin(4, 8);
 
             customGate.createCustomGate("x:\\test.svg");
 

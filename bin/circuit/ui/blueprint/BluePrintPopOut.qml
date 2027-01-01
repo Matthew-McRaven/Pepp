@@ -14,9 +14,7 @@ Item {
     property int colGridWidth: 5
     property string gateType: "qrc:/xor"
 
-    BluePrintPinModel {
-        id: pinModel
-    }
+    required property BluePrintPinModel pinModel
 
     Rectangle {
         anchors.fill: root
@@ -33,7 +31,7 @@ Item {
             Repeater {
                 anchors.fill: parent
                 //model: root.rowGridHeight
-                model: pinModel
+                model: root.pinModel
                 Row {
                     id: rows
                     required property int index

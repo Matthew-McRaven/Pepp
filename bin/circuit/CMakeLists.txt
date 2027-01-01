@@ -33,6 +33,7 @@ qt_add_qml_module(
   ui/graphiccanvas.cpp
   ui/blueprint/customgate.hpp
   ui/blueprint/customgate.cpp
+  ui/blueprint/blueprintconstants.hpp
   ui/blueprint/blueprintpinmodel.hpp
   ui/blueprint/blueprintpinmodel.cpp
   ui/pixmaps/mipmappixmap.cpp
