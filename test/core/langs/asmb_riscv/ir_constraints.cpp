@@ -56,7 +56,8 @@ TEST_CASE("Argument constraints of RISC-V lines", "[scope:core][scope:core.langs
 TEST_CASE("RISC-V data arguments are validated while generating object code",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using E = pepp::tc::asmb::ObjectCodeError;
-  for (const char *source : {".byte 255", ".byte -128", ".half 0xFFFF", ".word -1", "l: .word l", ".word undefined",
+  for (const char *source : {".byte 255", ".byte -128", ".byte 3 - 4", ".half 0xFFFF", ".word -1", "l: .word l",
+                             ".word undefined",
                              ".equ t, -1\n.byte t\naddi x1, x0, t\n.equ c, 1 == 1\n.byte c\naddi x1, x0, c"}) {
     CAPTURE(source);
     CHECK(assemble<pepp::tc::RISCVDriverOptions>(source).ok());
@@ -86,7 +87,7 @@ TEST_CASE("RISC-V instruction arguments are validated while generating object co
   // An undefined target is only known once linked.
   for (const char *source : {"addi x1, x1, 2047", "addi x1, x1, -2048", "slli x1, x1, 31", "lui x1, 0xFFFFF",
                              "lui x1, %hi(0x12345678)", "l: beq x1, x2, l", "jal x1, undefined",
-                             "l: auipc x1, %pcrel_hi(l)"}) {
+                             "l: auipc x1, %pcrel_hi(l)", "andi x2, x2, ~15", ".equ m, ~15\nandi x2, x2, m"}) {
     CAPTURE(source);
     CHECK(assemble<pepp::tc::RISCVDriverOptions>(source).ok());
   }

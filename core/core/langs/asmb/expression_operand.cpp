@@ -95,8 +95,7 @@ pepp::tc::asmb::equate_value(const Operand &arg, const core::symbol::SymbolTable
     if (!symbolic->target.symbol->is_constant()) return std::nullopt;
   } else if (const auto *expression = std::get_if<Expression>(&arg)) {
     const auto &tree = *expression->tree;
-    const auto result = expr::evaluate_expression(
-        tree, expression->default_type, constants_of(symtab, expression->default_type), expression->operators);
+    const auto result = evaluate(*expression, constants_of(symtab, expression->default_type));
     if (result) return *result;
     // Failing at a symbol means the symbol is not a constant
     else if (result.error().node && any(tree.kinds()[*result.error().node] & expr::Kind::Symbolic))

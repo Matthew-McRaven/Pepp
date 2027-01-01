@@ -129,6 +129,8 @@ std::string to_string(const Operand &operand, bits::NumericEscapes numeric = bit
 // Returns the operand's value. An expression looks up its identifiers in the symbol table.
 std::expected<expr::Value, expr::EvaluationError> evaluate(const Operand &operand,
                                                            const core::symbol::SymbolTable &symtab);
+// A value of Signedness::Bits takes the default type's sign (e.g., ~15 is -16 in RISC-V).
+std::expected<expr::Value, expr::EvaluationError> evaluate(const Expression &expression, const expr::ValueOf &value_of);
 
 // Returns a constant as Signed or Bits at its own width if that width is 1, 2, 4 or 8 bytes. Otherwise returns the
 // value masked to the default type's width, or 0 for a symbol without a value.

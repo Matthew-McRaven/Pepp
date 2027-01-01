@@ -61,6 +61,7 @@ TEST_CASE("Pep/10 arguments are validated while generating object code",
   for (const auto &[source, bits] :
        std::vector<std::pair<const char *, const char *>>{{".BYTE 256", "8 bits"},
                                                           {".BYTE -129", "8 bits"},
+                                                          {".BYTE ~0", "8 bits"},
                                                           {".BYTE k\nk: .EQUATE 300", "8 bits"},
                                                           // 65535 needs 17 signed bits, so u stays unsigned.
                                                           {"u: .EQUATE 0x10000 + -1\n.BYTE u", "8 bits"},
