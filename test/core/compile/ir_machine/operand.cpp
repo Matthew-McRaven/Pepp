@@ -19,15 +19,9 @@
 #include <catch.hpp>
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/symbol_table.hpp"
-#include "core/langs/expr/parser.hpp"
+#include "expr_parser.hpp"
 
-namespace {
-pepp::tc::expr::Tree tree_of(const char *source) {
-  auto result = pepp::tc::expr::parse(source);
-  REQUIRE(std::holds_alternative<pepp::tc::expr::Parsed>(result));
-  return std::get<pepp::tc::expr::Parsed>(std::move(result)).tree;
-}
-} // namespace
+using expr_test::tree_of;
 
 TEST_CASE("Operands format and evaluate", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc;

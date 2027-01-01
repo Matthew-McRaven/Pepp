@@ -17,22 +17,18 @@
 #include <catch.hpp>
 #include <string>
 #include <vector>
-#include "core/langs/expr/parser.hpp"
+#include "expr_parser.hpp"
 
 TEST_CASE("Expression tree traversal", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc::expr;
-  const auto tree = [](const char *source) {
-    auto result = parse(source);
-    REQUIRE(std::holds_alternative<Parsed>(result));
-    return std::get<Parsed>(std::move(result)).tree;
-  };
+  using expr_test::tree_of;
   SECTION("Visit nodes of a single type") {
     std::vector<std::string> names;
-    for_each_node<Identifier>(tree("a * (b - a) + 1"), [&](const Identifier &id) { names.push_back(id.name); });
+    for_each_node<Identifier>(tree_of("a * (b - a) + 1"), [&](const Identifier &id) { names.push_back(id.name); });
     CHECK(names == std::vector<std::string>{"a", "b", "a"});
   }
   SECTION("Walk from the root") {
-    const auto t = tree("a * (b - c) + d");
+    const auto t = tree_of("a * (b - c) + d");
     const auto order = [&](auto &&descend) {
       std::string ret;
       walk(t, [&](NodeId id, const Node &node) {
@@ -51,7 +47,7 @@ TEST_CASE("Expression tree traversal", "[scope:core][scope:core.langs][kind:unit
   SECTION("Linearize expression chains") {
     // Stops at any node of another kind, and the right operand of each inverse flips inversion.
     const auto operands = [&](const char *source, const AssociativeOp &op) {
-      const auto t = strip_parens(tree(source));
+      const auto t = strip_parens(tree_of(source));
       std::vector<std::string> ret;
       for (const auto &[id, inverted] : linearize(t, t.root(), op)) {
         const auto *identifier = std::get_if<Identifier>(&t[id]);
@@ -65,7 +61,7 @@ TEST_CASE("Expression tree traversal", "[scope:core][scope:core.langs][kind:unit
     // A node of another kind is a single operand.
     CHECK(operands("a * b", add) == std::vector<std::string>{"?"});
     // Parens end a chain unless stripped.
-    const auto t = tree("a - (b - c)");
+    const auto t = tree_of("a - (b - c)");
     CHECK(linearize(t, t.root(), add).size() == 2);
   }
 }

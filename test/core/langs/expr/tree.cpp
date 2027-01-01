@@ -16,18 +16,14 @@
 #include "core/langs/expr/tree.hpp"
 #include <catch.hpp>
 #include <vector>
-#include "core/langs/expr/parser.hpp"
+#include "expr_parser.hpp"
 
 TEST_CASE("Expression tree", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace bits;
   using namespace pepp::tc::expr;
+  using expr_test::tree_of;
   using Integer = pepp::tc::expr::Integer;
   using K = Kind;
-  const auto tree = [](const char *source) {
-    auto result = parse(source);
-    REQUIRE(std::holds_alternative<Parsed>(result));
-    return std::get<Parsed>(std::move(result)).tree;
-  };
 
   SECTION("Each node type's KIND, narrowed to the operator") {
     STATIC_REQUIRE(Integer::KIND == K::Integer);
@@ -35,20 +31,20 @@ TEST_CASE("Expression tree", "[scope:core][scope:core.langs][kind:unit][arch:*]"
     STATIC_REQUIRE(any(Binary::KIND & kind(BinaryOp::Subtract)));
     STATIC_REQUIRE(none(Unary::KIND & kind(BinaryOp::Subtract)));
     // Postorder: operands before their operator, which is how the nodes are stored.
-    CHECK(tree("sym + 1").kinds() == std::vector<K>{K::Identifier, K::Integer, K::Add});
-    CHECK(tree("-(a - 'b') * 2").kinds() ==
+    CHECK(tree_of("sym + 1").kinds() == std::vector<K>{K::Identifier, K::Integer, K::Add});
+    CHECK(tree_of("-(a - 'b') * 2").kinds() ==
           std::vector<K>{K::Identifier, K::Character, K::Subtract, K::Parens, K::Minus, K::Integer, K::Multiply});
   }
   SECTION("Tests for integral constant expressions") {
-    CHECK(is_constant_expression(tree("-(1 + 'a') * 0x2")));
-    CHECK(!is_constant_expression(tree("1 + (2 * sym)")));
+    CHECK(is_constant_expression(tree_of("-(1 + 'a') * 0x2")));
+    CHECK(!is_constant_expression(tree_of("1 + (2 * sym)")));
     CHECK(is_constant_expression(Tree{}));
     Tree here;
     here.add(LocationCounter{"<.0>"});
     CHECK(!is_constant_expression(here));
   }
   SECTION("Stripping parentheses") {
-    const auto stripped = strip_parens(tree("((a + b)) * -(c)"));
+    const auto stripped = strip_parens(tree_of("((a + b)) * -(c)"));
     CHECK(to_postfix(stripped) == "a b + c u- *");
     // to_infix() restores only the parentheses required by precedence.
     CHECK(to_infix(stripped) == "(a + b) * -c");
@@ -56,15 +52,15 @@ TEST_CASE("Expression tree", "[scope:core][scope:core.langs][kind:unit][arch:*]"
   SECTION("Pattern matching") {
     // symbol + constant, which is a common pattern for relocations.
     const std::vector<K> sym_plus_const = {K::Identifier, K::Constant, K::Add};
-    CHECK(matches(tree("sym + 1").kinds(), sym_plus_const));
-    CHECK(matches(tree("sym + 'c'").kinds(), sym_plus_const));
-    CHECK(!matches(tree("1 + sym").kinds(), sym_plus_const));     // Operands in the wrong order.
-    CHECK(!matches(tree("sym - 1").kinds(), sym_plus_const));     // Wrong operator.
-    CHECK(!matches(tree("sym + 1 + 2").kinds(), sym_plus_const)); // Wrong tree structure.
-    CHECK(!matches(tree("sym").kinds(), sym_plus_const));
+    CHECK(matches(tree_of("sym + 1").kinds(), sym_plus_const));
+    CHECK(matches(tree_of("sym + 'c'").kinds(), sym_plus_const));
+    CHECK(!matches(tree_of("1 + sym").kinds(), sym_plus_const));     // Operands in the wrong order.
+    CHECK(!matches(tree_of("sym - 1").kinds(), sym_plus_const));     // Wrong operator.
+    CHECK(!matches(tree_of("sym + 1 + 2").kinds(), sym_plus_const)); // Wrong tree structure.
+    CHECK(!matches(tree_of("sym").kinds(), sym_plus_const));
 
     const std::vector<K> add_or_sub = {K::Identifier, K::Constant, K::Add | K::Subtract};
-    CHECK(matches(tree("sym - 1").kinds(), add_or_sub));
-    CHECK(matches(tree("1 * 2").kinds(), std::vector<K>{K::Constant, K::Constant, K::AnyBinary}));
+    CHECK(matches(tree_of("sym - 1").kinds(), add_or_sub));
+    CHECK(matches(tree_of("1 * 2").kinds(), std::vector<K>{K::Constant, K::Constant, K::AnyBinary}));
   }
 }

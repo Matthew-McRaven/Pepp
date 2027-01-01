@@ -15,53 +15,22 @@
  */
 #include "core/langs/expr/parser.hpp"
 #include <catch.hpp>
-#include <array>
-#include <expected>
-#include <span>
 #include <string>
+#include "expr_parser.hpp"
 
 namespace {
 using namespace pepp::tc::expr;
 using pepp::tc::expr::Integer;
 using pepp::tc::support::Location;
 
-// Constexpr %twice and %add, and non-constexpr %where, which take their first argument's type. ConstEval %defined, and
-// %twice_now, a ConstEval %twice.
-std::expected<Value, NullaryError> twice(std::span<const Argument> x, Type) {
-  const auto value = std::get<Value>(x[0]);
-  return Value{value.bits * 2, value.type};
-}
-std::expected<Value, NullaryError> add(std::span<const Argument> x, Type) {
-  const auto lhs = std::get<Value>(x[0]), rhs = std::get<Value>(x[1]);
-  return Value{lhs.bits + rhs.bits, lhs.type};
-}
-std::expected<Value, NullaryError> defined(std::span<const Argument> x, Type default_type) {
-  const bool is_defined = std::get<EvaluatedSymbol>(x[0]).state != pepp::core::symbol::DefinitionState::Undefined;
-  return Value{is_defined, {default_type.bits, Signedness::Signed}};
-}
-Type first(std::span<const Type> types, Type) { return types[0]; }
-using Category = Function::Category;
-constexpr std::array one_value{Function::Parameter::Value};
-constexpr std::array two_values{Function::Parameter::Value, Function::Parameter::Value};
-constexpr std::array one_symbol{Function::Parameter::Symbol};
-const std::array<Function, 5> functions{{
-    {"%twice", Category::ConstExpr, one_value, twice, first},
-    {"%add", Category::ConstExpr, two_values, add, first},
-    {"%where", Category::NonConstExpr, one_value, nullptr, first},
-    {"%defined", Category::ConstEval, one_symbol, defined, nullptr},
-    {"%twice_now", Category::ConstEval, one_value, twice, nullptr},
-}};
+using expr_test::functions;
+using expr_test::parsed;
 
 // Defines only k, as a constant.
 const ValueOf constant_of = [](const Identifier &id) -> EvaluatedSymbol {
   if (id.name == "k") return {pepp::core::symbol::DefinitionState::Single, Value{5, {32, Signedness::Bits}}};
   return {};
 };
-
-Parsed parsed(const ParseResult &result) {
-  REQUIRE(std::holds_alternative<Parsed>(result));
-  return std::get<Parsed>(result);
-}
 } // namespace
 
 TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*]") {

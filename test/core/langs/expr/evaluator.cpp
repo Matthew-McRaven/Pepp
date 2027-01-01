@@ -15,44 +15,20 @@
  */
 #include "core/langs/expr/evaluator.hpp"
 #include <catch.hpp>
-#include <array>
 #include <limits>
 #include <optional>
-#include <span>
 #include <vector>
 #include "core/langs/expr/parser.hpp"
+#include "expr_parser.hpp"
 
 namespace {
 using namespace pepp::tc::expr;
 using enum Signedness;
 using pepp::core::symbol::DefinitionState;
 
-// One constexpr and one non-constexpr function which preserve their argument's type, and a ConstEval function.
-// %constexpr_defined is %defined as a constexpr function, so that folding calls it.
-std::expected<Value, NullaryError> twice(std::span<const Argument> x, Type) {
-  const auto value = std::get<Value>(x[0]);
-  return Value{value.bits * 2, value.type};
-}
-std::expected<Value, NullaryError> defined(std::span<const Argument> x, Type default_type) {
-  const bool is_defined = std::get<EvaluatedSymbol>(x[0]).state != DefinitionState::Undefined;
-  return Value{is_defined, {default_type.bits, Signed}};
-}
-Type same(std::span<const Type> types, Type) { return types[0]; }
-using Category = Function::Category;
-constexpr std::array one_value{Function::Parameter::Value};
-constexpr std::array one_symbol{Function::Parameter::Symbol};
-const std::array<Function, 4> functions{{
-    {"%twice", Category::ConstExpr, one_value, twice, same},
-    {"%where", Category::NonConstExpr, one_value, nullptr, same},
-    {"%defined", Category::ConstEval, one_symbol, defined, nullptr},
-    {"%constexpr_defined", Category::ConstExpr, one_symbol, defined, same},
-}};
-
-Tree tree_of(const char *source) {
-  auto result = parse(source);
-  REQUIRE(std::holds_alternative<Parsed>(result));
-  return std::get<Parsed>(std::move(result)).tree;
-}
+using expr_test::functions;
+using expr_test::parsed;
+using expr_test::tree_of;
 
 std::expected<Value, EvaluationError> evaluate(const char *source, Type default_type) {
   return evaluate_expression(tree_of(source), default_type);
@@ -149,15 +125,13 @@ TEST_CASE("Expression evaluation", "[scope:core][scope:core.langs][kind:unit][ar
     }
 
     // Check that errors are localized to the failing text of the expression.
-    const auto parse_result = parse("2 + 1 / 0");
-    REQUIRE(std::holds_alternative<Parsed>(parse_result));
-    const auto &parsed = std::get<Parsed>(parse_result);
-    const auto result = evaluate_expression(parsed.tree, pep);
+    const auto expression = parsed(parse("2 + 1 / 0"));
+    const auto result = evaluate_expression(expression.tree, pep);
     REQUIRE(!result.has_value());
-    const auto division = std::get<Binary>(parsed.tree[parsed.tree.root()]).rhs;
+    const auto division = std::get<Binary>(expression.tree[expression.tree.root()]).rhs;
     CHECK(result.error().node == division);
-    CHECK(parsed.locations[division].lower() == pepp::tc::support::Location(0, 4));
-    CHECK(parsed.locations[division].upper() == pepp::tc::support::Location(0, 9));
+    CHECK(expression.locations[division].lower() == pepp::tc::support::Location(0, 4));
+    CHECK(expression.locations[division].upper() == pepp::tc::support::Location(0, 9));
 
     const auto empty = evaluate_expression(Tree{}, pep);
     REQUIRE(!empty.has_value());
@@ -171,10 +145,8 @@ TEST_CASE("Expression evaluation", "[scope:core][scope:core.langs][kind:unit][ar
       return {};
     };
     const auto call = [&](const char *source) {
-      auto result = parse(source, pepp::tc::support::Location(0, 0),
-                          Options{.percent_identifiers = true, .functions = functions}, {}, defined_so_far);
-      REQUIRE(std::holds_alternative<Parsed>(result));
-      return std::get<Parsed>(std::move(result)).tree;
+      const Options options{.percent_identifiers = true, .functions = functions};
+      return parsed(parse(source, pepp::tc::support::Location(0, 0), options, {}, defined_so_far)).tree;
     };
     // A constexpr call participates in constant folding
     CHECK(evaluate_expression(call("%twice(3) + 1"), pep).value() == Value{7, {16, Bits}});
