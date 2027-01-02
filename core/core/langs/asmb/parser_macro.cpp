@@ -159,9 +159,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::expand(DiagnosticTable &diag, const
   auto *ret = _ctx.make_line<MacroInstantiation>(definition, _ctx.arena().copy_texts(args));
   using namespace bits;
   if (!definition->expansion_comments) ret->line_flags |= MachineIR::Flags::ExpansionCommentsSuppressed;
-  std::vector<MachineIR *> lines;
-  parse_statements(diag, &lines);
-  ret->lines = _ctx.arena().copy_array<MachineIR *>(lines);
+  ret->lines = _ctx.arena().copy_array<MachineIR *>(parse_statements(diag));
   if (!definition->list_conditionals)
     for (const auto &line : ret->lines)
       if (line->type() == ConditionalDirective::TYPE) line->line_flags |= MachineIR::Flags::HiddenFromListing;

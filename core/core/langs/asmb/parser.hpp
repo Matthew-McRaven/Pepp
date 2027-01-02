@@ -135,8 +135,12 @@ private:
   u8 address_size() const { return _options.expressions.default_type.bits / 8; }
   // The name of this line's location counter, created on first use.
   std::string location_counter();
-  MachineIR *parse_line(DiagnosticTable &, core::symbol::Entry *symbol);
   MachineIR *parse_statement(DiagnosticTable &);
+  // Returns nullptr if the line does not start with a symbol declaration. Otherwise, parse the declaration, and define
+  // + return the synbol.
+  core::symbol::Entry *parse_symbol_declaration(DiagnosticTable &);
+  // Returns nullptr if neither a directive nor an instruction is next.
+  MachineIR *parse_directive_or_instruction(DiagnosticTable &, core::symbol::Entry *symbol);
   // Returns nullptr if the line does not start with a directive. Throws for an unknown name.
   MachineIR *parse_directive(core::symbol::Entry *symbol);
   // Directives shared by the assemblers.
@@ -157,8 +161,8 @@ private:
   MachineIR *parse_macro_definition();
   // Always throws, since parse_macro_body() consumes the .ENDM of every definition.
   MachineIR *parse_endm();
-  // Parse the rest of the active input. Append each line to the given vector, or to the context if there is none.
-  void parse_statements(DiagnosticTable &, std::vector<MachineIR *> *lines);
+  // Parse the rest of the active input, and return its lines.
+  std::vector<MachineIR *> parse_statements(DiagnosticTable &);
   // Consume an untaken group up to the next line which may end the skip.
   void skip_untaken_group();
   // Accepts a number, symbol, character or expression.

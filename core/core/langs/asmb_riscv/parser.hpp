@@ -26,7 +26,7 @@
 #include "core/langs/asmb_riscv/ir_lines.hpp"
 
 /*
- * N= { <statement>, <line>, <instruction>, <directive>, <mem_arg>, <operand> }
+ * N= { <statement>, <instruction>, <directive>, <mem_arg>, <operand> }
  * T= { INTEGER, IDENTIFIER, SYMBOL_DECL, DOT_CMD, COMMENT, EMPTY, STRING, CHAR }
  *    REGISTER ⊂ IDENTIFIER (valid x0–x31 register, arch or ABI name)
  *    Literal tokens: COMMA=",", LPAREN="(", RPAREN=")"
@@ -42,8 +42,7 @@
  *      J-type:        REGISTER COMMA <operand>
  *      pseudo:        (<operand> (COMMA <operand>)*)?
  *   4. <directive>   → DOT_CMD (<operand> (COMMA <operand>)*)?
- *   5. <line>        → (<instruction> | <directive>) [COMMENT]
- *   6. <statement>   → [COMMENT | SYMBOL_DECL <line> | SYMBOL_DECL [COMMENT]] EMPTY
+ *   5. <statement>   → [SYMBOL_DECL] [<instruction> | <directive>] [COMMENT] EMPTY
  * S= <statement>
  */
 namespace pepp::tc::asmb_riscv {
