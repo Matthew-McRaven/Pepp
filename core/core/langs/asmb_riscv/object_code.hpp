@@ -50,7 +50,7 @@ inline const asmb::SectionDescriptor text_section = {.name = ".text", .flags = *
 std::vector<MachineIR *> allocate_commons(DiagnosticTable &diag, asmb::Context &ctx, std::span<MachineIR *const> prog);
 
 struct SectionAnalysisResults {
-  std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> grouped_ir;
+  std::vector<asmb::Section> sections;
 };
 
 // Groups the lines by section, keeping program order in each. The result shares the input's lines, so the addresses
@@ -59,21 +59,18 @@ SectionAnalysisResults split_to_sections(DiagnosticTable &diag, std::span<Machin
                                          asmb::SectionDescriptor initial_section = text_section);
 
 // Lay out sections using assign_addresses.
-asmb::IRMemoryAddressTable<Address>
-assign_addresses(DiagnosticTable &diag, std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                 const pepp::core::symbol::SymbolTable &symtab);
+asmb::IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag, std::vector<asmb::Section> &prog,
+                                                     const pepp::core::symbol::SymbolTable &symtab);
 
 // The constraint for a line's argument.
 std::optional<asmb::ArgumentConstraint> argument_constraint(const MachineIR &line);
 
-asmb::ProgramObjectCodeResult
-to_object_code(DiagnosticTable &diag, const asmb::IRMemoryAddressTable<Address> &,
-               std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
-               const pepp::core::symbol::SymbolTable &symtab);
+asmb::ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const asmb::IRMemoryAddressTable<Address> &,
+                                             std::vector<asmb::Section> &prog,
+                                             const pepp::core::symbol::SymbolTable &symtab);
 
 // Writes one listing line program per listing.
-asmb::ElfResult to_elf(std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                       const asmb::IRMemoryAddressTable<Address> &addrs,
+asmb::ElfResult to_elf(std::vector<asmb::Section> &prog, const asmb::IRMemoryAddressTable<Address> &addrs,
                        const asmb::ProgramObjectCodeResult &object_code, const pepp::core::symbol::SymbolTable &symbols,
                        const asmb::DebugLineFiles &files = {},
                        const std::vector<const InlineMacroDefinition *> &macros = {},

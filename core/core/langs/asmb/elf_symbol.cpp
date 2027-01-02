@@ -20,7 +20,7 @@
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/symbol_table.hpp"
 #include "core/formats/elf/enums_sections.hpp"
-#include "core/langs/asmb/context.hpp"
+#include "core/langs/asmb/ir_program.hpp"
 #include "core/math/bitmanip/enums.hpp"
 
 namespace {

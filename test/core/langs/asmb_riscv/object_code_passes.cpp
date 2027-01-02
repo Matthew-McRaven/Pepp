@@ -80,10 +80,10 @@ TEST_CASE("RISCV ASM object code", "[scope:core][scope:core.langs][level:asmb3][
     auto result = pepp::tc::asmb_riscv::split_to_sections(diag, results);
     CHECK(diag.count() == 0);
     auto symbol_tab = ctx.symbol_table();
-    auto &sections = result.grouped_ir;
+    auto &sections = result.sections;
     auto addresses = pepp::tc::asmb_riscv::assign_addresses(diag, sections, *ctx.symbol_table());
     CHECK(addresses.container.size() == 1);
-    auto instr = dynamic_cast<asmb_riscv::IntegerInstruction *>(sections[0].second[0]);
+    auto instr = dynamic_cast<asmb_riscv::IntegerInstruction *>(sections[0].lines[0]);
     CHECK(instr != nullptr);
     CHECK(instr->mnemonic == riscv::ADD);
     CHECK(addresses.count(instr) == 1);
@@ -113,7 +113,7 @@ TEST_CASE("RISCV ASM object code", "[scope:core][scope:core.langs][level:asmb3][
     auto p = Parser(ctx, data("add x1, x2, x3\nsub x1, x2, x3"));
     auto results = p.parse(diag);
     auto result = pepp::tc::asmb_riscv::split_to_sections(diag, results);
-    auto &sections = result.grouped_ir;
+    auto &sections = result.sections;
     auto addresses = pepp::tc::asmb_riscv::assign_addresses(diag, sections, *ctx.symbol_table());
     auto object_code = pepp::tc::asmb_riscv::to_object_code(diag, addresses, sections, *ctx.symbol_table());
     const pepp::tc::asmb::DebugLineFiles files{.source = "prog.s", .directory = "/work"};
@@ -408,8 +408,8 @@ TEST_CASE("RISCV ASM object code relocations",
     ret.program = asmb::flatten_macros(*ret.context, p.parse(ret.diag));
     REQUIRE(ret.diag.count() == 0);
     ret.split = asmb_riscv::split_to_sections(ret.diag, ret.program);
-    ret.addresses = asmb_riscv::assign_addresses(ret.diag, ret.split.grouped_ir, *ret.context->symbol_table());
-    ret.code = asmb_riscv::to_object_code(ret.diag, ret.addresses, ret.split.grouped_ir, *ret.context->symbol_table());
+    ret.addresses = asmb_riscv::assign_addresses(ret.diag, ret.split.sections, *ret.context->symbol_table());
+    ret.code = asmb_riscv::to_object_code(ret.diag, ret.addresses, ret.split.sections, *ret.context->symbol_table());
     return ret;
   };
   const auto word = [](const Assembled &assembled, u32 offset) {
@@ -470,7 +470,7 @@ data: .word 0)");
   }
   SECTION("Local labels are removed unless they are a target of a relocation") {
     auto written =
-        asmb_riscv::to_elf(result.split.grouped_ir, result.addresses, result.code, *result.context->symbol_table());
+        asmb_riscv::to_elf(result.split.sections, result.addresses, result.code, *result.context->symbol_table());
     const auto bytes = elf_bytes(written);
     std::istringstream in(std::string(reinterpret_cast<const char *>(bytes.data()), bytes.size()));
     ELFIO::elfio elf;
@@ -538,7 +538,7 @@ d: .word 0)";
     CHECK(std::ranges::equal(object.code.section_slices.at(0).get(8, 20), fields));
     // GNU ld adds the addend of an R_RISCV_SUB32, so the relocation keeps its label.
     auto elf =
-        asmb_riscv::to_elf(object.split.grouped_ir, object.addresses, object.code, *object.context->symbol_table());
+        asmb_riscv::to_elf(object.split.sections, object.addresses, object.code, *object.context->symbol_table());
     const auto bytes = elf_bytes(elf);
     CHECK(!std::ranges::search(bytes, std::string_view(".La")).empty());
   }

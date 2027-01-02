@@ -94,9 +94,9 @@ pepp::tc::asmb_pep::split_to_sections(DiagnosticTable &diag, std::vector<Machine
                                       const pepp::core::symbol::SymbolTable &symtab,
                                       asmb::SectionDescriptor initial_section) {
   SectionAnalysisResults ret;
-  auto &grouped_ir = ret.grouped_ir;
+  auto &sections = ret.sections;
   // Only create sections as-needed.
-  decltype(&grouped_ir[0]) active = nullptr;
+  asmb::Section *active = nullptr;
   // Blank / comment lines should not force a section to exist but should still be emitted in source order.
   std::vector<pepp::tc::MachineIR *> pending;
   const auto contributes_nothing = [](const auto &line) {
@@ -121,9 +121,9 @@ pepp::tc::asmb_pep::split_to_sections(DiagnosticTable &diag, std::vector<Machine
   int burn_count = 0;
   // Opening a section takes pending lines as its prefix.
   const auto open_section = [&](const asmb::SectionDescriptor &desc) {
-    grouped_ir.emplace_back(std::make_pair(desc, std::move(pending)));
+    sections.push_back({.descriptor = desc, .lines = std::move(pending)});
     pending.clear();
-    active = &grouped_ir.back();
+    active = &sections.back();
   };
 
   for (auto &line : prog) {
@@ -145,14 +145,14 @@ pepp::tc::asmb_pep::split_to_sections(DiagnosticTable &diag, std::vector<Machine
       auto flags = as_section->flags;
       auto name = std::string(as_section->name);
       auto existing_sec =
-          std::find_if(grouped_ir.begin(), grouped_ir.end(), [&name](auto &i) { return i.first.name == name; });
-      if (existing_sec == grouped_ir.end()) {
+          std::find_if(sections.begin(), sections.end(), [&name](auto &i) { return i.descriptor.name == name; });
+      if (existing_sec == sections.end()) {
         asmb::SectionDescriptor desc{.name = name, .flags = flags};
         // Compute the index in the ELF file which this section will become.
-        desc.section_index = desc.section_base_index + ret.grouped_ir.size();
+        desc.section_index = desc.section_base_index + ret.sections.size();
         open_section(desc);
       } else {
-        if (existing_sec->first.flags != flags) {
+        if (existing_sec->descriptor.flags != flags) {
           const auto message =
               asmb::ObjectCodeError::to_string(asmb::ObjectCodeError::UnaryError::Section_FlagsChanged, name);
           diag.add_message(line->location, message, Severity::Fatal);
@@ -165,7 +165,7 @@ pepp::tc::asmb_pep::split_to_sections(DiagnosticTable &diag, std::vector<Machine
     }
     case AlignDirective::TYPE: {
       auto *as_align = static_cast<pepp::tc::AlignDirective *>(line);
-      active->first.alignment = std::max(active->first.alignment, static_cast<u32>(as_align->alignment()));
+      active->descriptor.alignment = std::max(active->descriptor.alignment, static_cast<u32>(as_align->alignment()));
       break;
     }
     case AnnotateDirective::TYPE: {
@@ -219,19 +219,18 @@ pepp::tc::asmb_pep::split_to_sections(DiagnosticTable &diag, std::vector<Machine
       }
     }
 
-    active->second.emplace_back(line);
+    active->lines.emplace_back(line);
   }
 
   // Whole file was comments, but still create a section to hold our pending lines for the sake of formatting.
   if (!pending.empty()) open_section(initial_section);
-  suppress_zeroed_object_code(grouped_ir);
+  suppress_zeroed_object_code(sections);
   asmb::suppress_object_code_before_burn(prog);
   return ret;
 }
 
 pepp::tc::asmb::IRMemoryAddressTable<pepp::tc::asmb_pep::Address>
-pepp::tc::asmb_pep::assign_addresses(DiagnosticTable &diag,
-                                     std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog) {
+pepp::tc::asmb_pep::assign_addresses(DiagnosticTable &diag, std::vector<asmb::Section> &prog) {
   static constexpr auto is_code = [](const MachineIR &line) { return line.type() == InstructionLine::TYPE; };
   return asmb::assign_addresses<Address>(diag, prog, is_code);
 }
@@ -398,10 +397,10 @@ std::optional<asmb::ArgumentConstraint> argument_constraint(const MachineIR &lin
   return std::nullopt;
 }
 
-asmb::ProgramObjectCodeResult
-to_object_code(DiagnosticTable &diag, const asmb::IRMemoryAddressTable<Address> &addresses,
-               std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
-               const pepp::core::symbol::SymbolTable &symtab) {
+asmb::ProgramObjectCodeResult to_object_code(DiagnosticTable &diag,
+                                             const asmb::IRMemoryAddressTable<Address> &addresses,
+                                             std::vector<asmb::Section> &prog,
+                                             const pepp::core::symbol::SymbolTable &symtab) {
   // Every section shares the 16-bit address space, so their sizes are summed, NOBITS included.
   u64 total = 0;
   for (const auto &[desc, ir] : prog) total += desc.byte_count;
@@ -418,8 +417,7 @@ to_object_code(DiagnosticTable &diag, const asmb::IRMemoryAddressTable<Address> 
 } // namespace pepp::tc::asmb_pep
 
 pepp::tc::asmb::ElfResult
-pepp::tc::asmb_pep::to_elf(std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                           const asmb::IRMemoryAddressTable<Address> &addrs,
+pepp::tc::asmb_pep::to_elf(std::vector<asmb::Section> &prog, const asmb::IRMemoryAddressTable<Address> &addrs,
                            const asmb::ProgramObjectCodeResult &object_code,
                            const pepp::core::symbol::SymbolTable &symbols, const std::vector<asmb::IO> &mmios,
                            const asmb::DebugLineFiles &files, const std::vector<const InlineMacroDefinition *> &macros,

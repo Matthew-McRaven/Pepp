@@ -30,6 +30,7 @@
 #include "core/formats/elf/packed_io.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/integers.h"
+#include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/asmb/object_code.hpp"
 #include "core/math/bitmanip/leb128.hpp"
 #include "core/math/bitmanip/span.hpp"
@@ -72,9 +73,8 @@ struct ElfResult {
 // Returns an ET_REL with one section per entry of the program, each at address 0. If debug info is on, callers must
 // then call write_debug_info().
 ElfResult sections_to_elf(pepp::bts::ElfBits bits, pepp::bts::ElfEndian endian, pepp::bts::ElfMachineType machine,
-                          const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                          const ProgramObjectCodeResult &object_code, const pepp::core::symbol::SymbolTable &symbols,
-                          const DebugLineFiles &files);
+                          const std::vector<Section> &prog, const ProgramObjectCodeResult &object_code,
+                          const pepp::core::symbol::SymbolTable &symbols, const DebugLineFiles &files);
 
 // Lay the file out and return its bytes. Empty if there is no file.
 std::vector<u8> elf_bytes(ElfResult &result);

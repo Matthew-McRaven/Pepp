@@ -36,8 +36,10 @@ namespace pepp::tc::asmb_pep {
 
 static constexpr u64 address_space_size = u64(1) << bts::address_bits(bts::ElfMachineType::EM_PEP10, bts::ElfBits::b32);
 
+inline const asmb::SectionDescriptor text_section = {.name = ".text", .flags = {.r = true, .w = true, .x = true}};
+
 struct SectionAnalysisResults {
-  std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> grouped_ir;
+  std::vector<asmb::Section> sections;
   std::vector<std::string> system_calls;
   std::vector<asmb::IO> mmios;
 };
@@ -51,26 +53,22 @@ struct SectionAnalysisResults {
 // at once.
 SectionAnalysisResults split_to_sections(DiagnosticTable &diag, std::vector<MachineIR *> &prog,
                                          const pepp::core::symbol::SymbolTable &symtab,
-                                         asmb::SectionDescriptor initial_section = asmb::default_descriptor);
+                                         asmb::SectionDescriptor initial_section = text_section);
 
 // Lay out sections using assign_addresses.
-asmb::IRMemoryAddressTable<Address>
-assign_addresses(DiagnosticTable &diag,
-                 std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog);
+asmb::IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag, std::vector<asmb::Section> &prog);
 
 // The constraint for a line's argument.
 std::optional<asmb::ArgumentConstraint> argument_constraint(const MachineIR &line);
 
 // Object code larger than the address space is an error, and produces no object code. Undefined symbols are left as
 // relocations.
-asmb::ProgramObjectCodeResult
-to_object_code(DiagnosticTable &diag, const asmb::IRMemoryAddressTable<Address> &,
-               std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
-               const pepp::core::symbol::SymbolTable &symtab);
+asmb::ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const asmb::IRMemoryAddressTable<Address> &,
+                                             std::vector<asmb::Section> &prog,
+                                             const pepp::core::symbol::SymbolTable &symtab);
 
 // Writes one listing line program per listing.
-asmb::ElfResult to_elf(std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                       const asmb::IRMemoryAddressTable<Address> &addrs,
+asmb::ElfResult to_elf(std::vector<asmb::Section> &prog, const asmb::IRMemoryAddressTable<Address> &addrs,
                        const asmb::ProgramObjectCodeResult &object_code, const pepp::core::symbol::SymbolTable &symbols,
                        const std::vector<asmb::IO> &mmios, const asmb::DebugLineFiles &files = {},
                        const std::vector<const InlineMacroDefinition *> &macros = {},

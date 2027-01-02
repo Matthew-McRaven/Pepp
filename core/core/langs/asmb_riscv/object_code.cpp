@@ -139,9 +139,9 @@ pepp::tc::asmb_riscv::SectionAnalysisResults
 pepp::tc::asmb_riscv::split_to_sections(DiagnosticTable &diag, std::span<MachineIR *const> prog,
                                         asmb::SectionDescriptor initial_section) {
   SectionAnalysisResults ret;
-  auto &grouped_ir = ret.grouped_ir;
+  auto &sections = ret.sections;
   // Only create sections as-needed.
-  decltype(&grouped_ir[0]) active = nullptr;
+  asmb::Section *active = nullptr;
   // Blank / comment lines should not force a section to exist but should still be emitted in source order.
   std::vector<pepp::tc::MachineIR *> pending;
   const auto contributes_nothing = [](const auto &line) {
@@ -151,9 +151,9 @@ pepp::tc::asmb_riscv::split_to_sections(DiagnosticTable &diag, std::span<Machine
   };
   // Opening a section takes pending lines as its prefix.
   const auto open_section = [&](const asmb::SectionDescriptor &desc) {
-    grouped_ir.emplace_back(std::make_pair(desc, std::move(pending)));
+    sections.push_back({.descriptor = desc, .lines = std::move(pending)});
     pending.clear();
-    active = &grouped_ir.back();
+    active = &sections.back();
   };
 
   for (auto *line : prog) {
@@ -176,14 +176,14 @@ pepp::tc::asmb_riscv::split_to_sections(DiagnosticTable &diag, std::span<Machine
       auto flags = as_section->flags;
       auto name = std::string(as_section->name);
       auto existing_sec =
-          std::find_if(grouped_ir.begin(), grouped_ir.end(), [&name](auto &i) { return i.first.name == name; });
-      if (existing_sec == grouped_ir.end()) {
+          std::find_if(sections.begin(), sections.end(), [&name](auto &i) { return i.descriptor.name == name; });
+      if (existing_sec == sections.end()) {
         asmb::SectionDescriptor desc{.name = name, .flags = flags};
         // Compute the index in the ELF file which this section will become.
-        desc.section_index = desc.section_base_index + ret.grouped_ir.size();
+        desc.section_index = desc.section_base_index + ret.sections.size();
         open_section(desc);
       } else {
-        if (existing_sec->first.flags != flags) {
+        if (existing_sec->descriptor.flags != flags) {
           const auto message =
               asmb::ObjectCodeError::to_string(asmb::ObjectCodeError::UnaryError::Section_FlagsChanged, name);
           // As in GNU as, only warn for a special section.
@@ -197,7 +197,7 @@ pepp::tc::asmb_riscv::split_to_sections(DiagnosticTable &diag, std::span<Machine
     }
     case AlignDirective::TYPE: {
       auto *as_align = static_cast<pepp::tc::AlignDirective *>(line);
-      active->first.alignment = std::max(active->first.alignment, static_cast<u32>(as_align->alignment()));
+      active->descriptor.alignment = std::max(active->descriptor.alignment, static_cast<u32>(as_align->alignment()));
       break;
     }
     // A .ORG's padding is never listed.
@@ -215,11 +215,11 @@ pepp::tc::asmb_riscv::split_to_sections(DiagnosticTable &diag, std::span<Machine
       }
     }
 
-    active->second.emplace_back(line);
+    active->lines.emplace_back(line);
   }
   // Whole file was comments, but still create a section to hold our pending lines for the sake of formatting.
   if (!pending.empty()) open_section(initial_section);
-  suppress_zeroed_object_code(ret.grouped_ir);
+  suppress_zeroed_object_code(ret.sections);
   if (diag.count(Severity::Fatal) == 0) check_alias_targets(diag, prog);
   return ret;
 }
@@ -238,9 +238,8 @@ std::optional<pepp::tc::asmb::SymbolOffset> branch_target(const pepp::tc::Machin
 }
 
 // Mark as far each branch whose distance only the linker knows, since it may override a weak definition.
-void mark_unresolved_branches(
-    std::vector<std::pair<pepp::tc::asmb::SectionDescriptor, std::vector<pepp::tc::MachineIR *>>> &prog,
-    const pepp::core::symbol::SymbolTable &symtab) {
+void mark_unresolved_branches(std::vector<pepp::tc::asmb::Section> &prog,
+                              const pepp::core::symbol::SymbolTable &symtab) {
   for (auto &[desc, ir] : prog)
     for (auto *line : ir)
       if (const auto target = branch_target(*line, symtab); target)
@@ -250,10 +249,9 @@ void mark_unresolved_branches(
 }
 
 // Mark as far each near branch whose offset does not fit the instruction. Returns true if it marks any.
-bool mark_out_of_range_branches(
-    std::vector<std::pair<pepp::tc::asmb::SectionDescriptor, std::vector<pepp::tc::MachineIR *>>> &prog,
-    const pepp::tc::asmb::IRMemoryAddressTable<pepp::tc::asmb_riscv::Address> &addresses,
-    const pepp::core::symbol::SymbolTable &symtab) {
+bool mark_out_of_range_branches(std::vector<pepp::tc::asmb::Section> &prog,
+                                const pepp::tc::asmb::IRMemoryAddressTable<pepp::tc::asmb_riscv::Address> &addresses,
+                                const pepp::core::symbol::SymbolTable &symtab) {
   bool marked = false;
   for (auto &[desc, ir] : prog)
     for (auto *line : ir) {
@@ -270,8 +268,7 @@ bool mark_out_of_range_branches(
 } // namespace
 
 pepp::tc::asmb::IRMemoryAddressTable<pepp::tc::asmb_riscv::Address>
-pepp::tc::asmb_riscv::assign_addresses(DiagnosticTable &diag,
-                                       std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
+pepp::tc::asmb_riscv::assign_addresses(DiagnosticTable &diag, std::vector<asmb::Section> &prog,
                                        const pepp::core::symbol::SymbolTable &symtab) {
   static constexpr auto is_code = [](const MachineIR &line) { return line.type() == IntegerInstruction::TYPE; };
   DiagnosticTable address_diag;
@@ -699,16 +696,17 @@ std::optional<pepp::tc::asmb::ArgumentConstraint> pepp::tc::asmb_riscv::argument
 
 pepp::tc::asmb::ProgramObjectCodeResult
 pepp::tc::asmb_riscv::to_object_code(DiagnosticTable &diag, const asmb::IRMemoryAddressTable<Address> &addresses,
-                                     std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                                     const pepp::core::symbol::SymbolTable &symtab) {
+                                     std::vector<asmb::Section> &prog, const pepp::core::symbol::SymbolTable &symtab) {
   return asmb::to_object_code<Address, ObjectVisitor>(diag, addresses, prog, symtab);
 }
 
-pepp::tc::asmb::ElfResult pepp::tc::asmb_riscv::to_elf(
-    std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
-    const asmb::IRMemoryAddressTable<Address> &addrs, const asmb::ProgramObjectCodeResult &object_code,
-    const pepp::core::symbol::SymbolTable &symbols, const asmb::DebugLineFiles &files,
-    const std::vector<const InlineMacroDefinition *> &macros, bits::span<const asmb::Listing> listings) {
+pepp::tc::asmb::ElfResult pepp::tc::asmb_riscv::to_elf(std::vector<asmb::Section> &prog,
+                                                       const asmb::IRMemoryAddressTable<Address> &addrs,
+                                                       const asmb::ProgramObjectCodeResult &object_code,
+                                                       const pepp::core::symbol::SymbolTable &symbols,
+                                                       const asmb::DebugLineFiles &files,
+                                                       const std::vector<const InlineMacroDefinition *> &macros,
+                                                       bits::span<const asmb::Listing> listings) {
   using namespace pepp::bts;
   SPDLOG_INFO("Creating RISC-V ELF");
   auto ret =

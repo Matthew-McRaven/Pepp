@@ -79,7 +79,7 @@ inline void suppress_object_code(MachineIR &line) {
 }
 
 // Hide all "Z" sections object code from the listing.
-inline void suppress_zeroed_object_code(std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog) {
+inline void suppress_zeroed_object_code(std::vector<Section> &prog) {
   for (auto &[desc, ir] : prog)
     if (desc.flags.z)
       for (auto &line : ir) suppress_object_code(*line);
@@ -106,9 +106,8 @@ inline void assign_location_counter(const MachineIR &line, u16 section, u32 addr
 
 // Assign each line its offset into its section. If the size of a line changes, call this again.
 template <typename Address>
-IRMemoryAddressTable<Address>
-assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                 bool (*is_code)(const MachineIR &)) {
+IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag, std::vector<Section> &prog,
+                                               bool (*is_code)(const MachineIR &)) {
   using pepp::core::symbol::Location;
   using addr_t = typename Address::Type;
   static const auto max_address = std::numeric_limits<addr_t>::max();
@@ -295,17 +294,16 @@ using LinesByAddress = fc::vector_map<u32, const MachineIR *>;
 // Values which do not fit their field are reported to diag, and their bytes are left as zeros.
 template <typename Address, typename Visitor, typename... Extra>
 ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const IRMemoryAddressTable<Address> &addresses,
-                                       std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                                       const Extra &...extra) {
+                                       std::vector<Section> &prog, const Extra &...extra) {
   ProgramObjectCodeResult ret;
   std::vector<detail::SectionOffsets> offsets(prog.size(), detail::SectionOffsets{});
   u64 total_object_code_size = 0;
   for (u32 it = 0; it < prog.size(); it++) {
     const auto &sec = prog[it];
-    if (sec.first.flags.z) continue; // No bytes in ELF for Z section; no relocations possible.
-    offsets[it].object_code_size = sec.first.byte_count;
+    if (sec.descriptor.flags.z) continue; // No bytes in ELF for Z section; no relocations possible.
+    offsets[it].object_code_size = sec.descriptor.byte_count;
     offsets[it].object_code_offset = total_object_code_size;
-    total_object_code_size += sec.first.byte_count;
+    total_object_code_size += sec.descriptor.byte_count;
   }
   ret.object_code = std::make_shared<pepp::bts::BlockStorage>();
   ret.object_code->allocate(total_object_code_size);

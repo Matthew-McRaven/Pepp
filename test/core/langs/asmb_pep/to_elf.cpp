@@ -159,9 +159,9 @@ Assembled assemble_lines(pepp::tc::asmb::Context &ctx, pepp::tc::DiagnosticTable
   using namespace pepp::bts;
   Assembled ret{.symbols = ctx.symbol_table(), .code = std::move(code)};
   ret.split = asmb_pep::split_to_sections(diag, ret.code, *ctx.symbol_table());
-  ret.addresses = asmb_pep::assign_addresses(diag, ret.split.grouped_ir);
+  ret.addresses = asmb_pep::assign_addresses(diag, ret.split.sections);
   asmb::assign_symbol_sizes(diag, ret.code, *ctx.symbol_table());
-  ret.object_code = asmb_pep::to_object_code(diag, ret.addresses, ret.split.grouped_ir, *ctx.symbol_table());
+  ret.object_code = asmb_pep::to_object_code(diag, ret.addresses, ret.split.sections, *ctx.symbol_table());
   std::string messages;
   for (const auto &[_, diagnostic] : diag) messages += diagnostic.message + "\n";
   INFO(messages);
@@ -171,8 +171,8 @@ Assembled assemble_lines(pepp::tc::asmb::Context &ctx, pepp::tc::DiagnosticTable
                                ret.addresses, no_text);
   const auto listings =
       options.listing ? bits::span<const asmb::Listing>(&ret.listing, 1) : bits::span<const asmb::Listing>();
-  ret.elf = asmb_pep::to_elf(ret.split.grouped_ir, ret.addresses, ret.object_code, *ret.symbols, ret.split.mmios, {},
-                             {}, ElfMachineType::EM_PEP10, listings);
+  ret.elf = asmb_pep::to_elf(ret.split.sections, ret.addresses, ret.object_code, *ret.symbols, ret.split.mmios, {}, {},
+                             ElfMachineType::EM_PEP10, listings);
   return ret;
 }
 
@@ -199,7 +199,7 @@ TEST_CASE("Pepp ASM object code elf", "[scope:core][scope:core.langs][level:asmb
     CHECK(dynamic_cast<SectionDirective *>(a.code[3]));
     CHECK(dynamic_cast<SectionDirective *>(a.code[6]));
     CHECK(dynamic_cast<SectionDirective *>(a.code[8]));
-    const auto &sections = a.split.grouped_ir;
+    const auto &sections = a.split.sections;
     REQUIRE(sections.size() == 3);
     auto elf = read_back(a.elf);
     std::ostringstream streamed;
@@ -238,10 +238,10 @@ TEST_CASE("Pepp ASM object code elf", "[scope:core][scope:core.langs][level:asmb
     auto a = assemble(R"(
       .SECTION ".data","rwx"
       test:BR 10,i)");
-    const auto &sections = a.split.grouped_ir;
+    const auto &sections = a.split.sections;
     // The blank first line joins .data instead of forcing an empty .text into existence.
     REQUIRE(sections.size() == 1);
-    CHECK(sections[0].first.name == ".data");
+    CHECK(sections[0].descriptor.name == ".data");
     auto elf = read_back(a.elf);
     CHECK(elf.sections[".data"] != nullptr);
     CHECK(elf.sections[".text"] == nullptr);
@@ -274,7 +274,7 @@ TEST_CASE("Pepp ASM object code elf", "[scope:core][scope:core.langs][level:asmb
       .SECTION "scratch","rw"
       .SECTION ".data","rw"
       val:.BLOCK 2)");
-    const auto &sections = a.split.grouped_ir;
+    const auto &sections = a.split.sections;
     REQUIRE(sections.size() == 3);
     auto elf = read_back(a.elf);
     const auto *scratch = elf.sections["scratch"];
@@ -296,7 +296,7 @@ TEST_CASE("Pepp ASM object code elf", "[scope:core][scope:core.langs][level:asmb
 			LDWA a,i
 			LDWA d,d
 )");
-    const auto &sections = a.split.grouped_ir;
+    const auto &sections = a.split.sections;
     auto elf = read_back(a.elf);
     const auto symbols = symbols_of(elf);
     // The null symbol and a section symbol per section, then per reserved DWARF section, are local. a is global via
@@ -306,12 +306,12 @@ TEST_CASE("Pepp ASM object code elf", "[scope:core][scope:core.langs][level:asmb
     CHECK(symbols[0].name.empty());
     // Every section gets one, in order, so prog section i is symbol [1 + i]
     for (u32 it = 0; it < sections.size(); ++it) {
-      INFO(sections[it].first.name);
+      INFO(sections[it].descriptor.name);
       const auto &sym = symbols.at(1 + it);
       CHECK(sym.name.empty());
       CHECK(sym.type == ELFIO::STT_SECTION);
       CHECK(sym.bind == ELFIO::STB_LOCAL);
-      CHECK(sym.shndx == elf.sections[sections[it].first.name]->get_index());
+      CHECK(sym.shndx == elf.sections[sections[it].descriptor.name]->get_index());
     }
     for (size_t it = 0; it < asmb::debugSections.size(); ++it) {
       INFO(asmb::debugSections[it]);

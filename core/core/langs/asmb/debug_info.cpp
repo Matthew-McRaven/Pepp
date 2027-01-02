@@ -103,8 +103,7 @@ pepp::bts::Tags tag_of(const pepp::core::symbol::Entry &entry) {
 const bits::span<const pepp::bts::Abbreviation> pepp::tc::asmb::detail::unit_abbreviations = abbreviations;
 
 std::vector<pepp::tc::asmb::detail::DefinedSymbol>
-pepp::tc::asmb::detail::defined_symbols(const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                                        DebugFileTable &file_table) {
+pepp::tc::asmb::detail::defined_symbols(const std::vector<Section> &prog, DebugFileTable &file_table) {
   using pepp::core::symbol::Binding;
   std::vector<std::pair<const pepp::core::symbol::Entry *, support::SourceLocation>> declared;
   for (const auto &[desc, lines] : prog) {

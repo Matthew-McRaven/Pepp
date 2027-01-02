@@ -20,38 +20,22 @@
 #include <memory>
 #include <optional>
 #include <span>
-#include <string>
 #include <type_traits>
 #include <utility>
 #include <vector>
 #include "core/compile/ir_machine/line/base.hpp"
-#include "core/compile/ir_machine/section_flags.hpp"
 #include "core/compile/macro/macro_table.hpp"
 #include "core/compile/source/line_directives.hpp"
 #include "core/compile/source/source_table.hpp"
 #include "core/compile/symbol/symbol_table.hpp"
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/integers.h"
-#include "core/langs/asmb/ir_program.hpp"
 
 namespace pepp::tc {
 struct MachineFunction;
 } // namespace pepp::tc
 
 namespace pepp::tc::asmb {
-
-struct SectionDescriptor {
-  std::string name;
-  SectionFlags flags;
-  u32 alignment = 1;
-  // The section's size. A Z section writes none of these bytes to the ELF file.
-  u32 byte_count = 0;
-  // ELF section index of the first output section, after the null entry and .shstrtab.
-  static constexpr u16 section_base_index = 2;
-  u16 section_index = section_base_index;
-};
-
-inline const SectionDescriptor default_descriptor = {.name = ".text", .flags = {.r = true, .w = true, .x = true}};
 
 // Create one context per assembly.
 class Context {

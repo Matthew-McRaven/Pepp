@@ -22,7 +22,6 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
-#include <utility>
 #include <vector>
 #include "core/formats/dwarf/line_program.hpp"
 #include "core/formats/dwarf/line_table.hpp"
@@ -85,9 +84,8 @@ pepp::bts::LineProgramHeader debug_line_header(u8 address_size, std::string_view
 
 // Returns a line table of a program, in section order. Omits lines without coordinates.
 template <typename Address, typename CoordinatesOf>
-std::vector<pepp::bts::LineRow>
-line_rows(const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
-          const IRMemoryAddressTable<Address> &addrs, const CoordinatesOf &coordinates_of) {
+std::vector<pepp::bts::LineRow> line_rows(const std::vector<Section> &prog, const IRMemoryAddressTable<Address> &addrs,
+                                          const CoordinatesOf &coordinates_of) {
   std::vector<pepp::bts::LineRow> ret;
   for (const auto &[desc, lines] : prog) {
     for (const auto &line : lines) {
@@ -112,9 +110,9 @@ std::unordered_map<const MachineIR *, support::PresumedLocation> loc_locations(c
 
 // Returns the source line table of prog, in section order.
 template <typename Address>
-std::vector<pepp::bts::LineRow>
-source_line_rows(const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                 const IRMemoryAddressTable<Address> &addrs, const DebugLineFiles &files, DebugFileTable &file_table) {
+std::vector<pepp::bts::LineRow> source_line_rows(const std::vector<Section> &prog,
+                                                 const IRMemoryAddressTable<Address> &addrs,
+                                                 const DebugLineFiles &files, DebugFileTable &file_table) {
   std::unordered_map<const MachineIR *, support::PresumedLocation> locations;
   if (files.context) locations = loc_locations(*files.context);
   const auto coordinates_of = [&](const SectionDescriptor &desc,
@@ -133,9 +131,8 @@ std::unordered_map<const MachineIR *, u32> compiled_line_numbers(std::span<Machi
 // Returns the assembly's line table, or nothing for preprocessed text or a copy of the source's rows.
 template <typename Address>
 std::vector<pepp::bts::LineRow>
-assembly_line_rows(const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                   const IRMemoryAddressTable<Address> &addrs, const DebugLineFiles &files,
-                   bits::span<const pepp::bts::LineRow> source_rows) {
+assembly_line_rows(const std::vector<Section> &prog, const IRMemoryAddressTable<Address> &addrs,
+                   const DebugLineFiles &files, bits::span<const pepp::bts::LineRow> source_rows) {
   if (!files.context || files.origin == AssemblyOrigin::Preprocessor) return {};
   const bool compiled = files.origin == AssemblyOrigin::Compiler;
   std::unordered_map<const MachineIR *, u32> numbers;

@@ -27,6 +27,7 @@
 #include "core/compile/ir_machine/line/directive.hpp"
 #include "core/compile/ir_machine/operand.hpp"
 #include "core/compile/ir_tac/constant.hpp"
+#include "core/langs/asmb/ir_program.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::backend {

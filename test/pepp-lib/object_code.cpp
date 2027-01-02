@@ -70,7 +70,7 @@ TEST_CASE("New assembler emits MMIO notes compatible with old simulator",
   auto code = pepp::tc::asmb::flatten_macros(ctx, results);
   auto result = pepp::tc::asmb_pep::split_to_sections(diag, code, *ctx.symbol_table());
   CHECK(diag.count() == 0);
-  auto &sections = result.grouped_ir;
+  auto &sections = result.sections;
   auto addresses = pepp::tc::asmb_pep::assign_addresses(diag, sections);
   auto object_code = pepp::tc::asmb_pep::to_object_code(diag, addresses, sections, *ctx.symbol_table());
   auto elf_result = pepp::tc::asmb_pep::to_elf(sections, addresses, object_code, *ctx.symbol_table(), result.mmios);

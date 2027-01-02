@@ -55,10 +55,10 @@ DriverResult assemble_context(DriverResult result, const pep::Dialect &dialect, 
   auto split = asmb_pep::split_to_sections(result.diagnostics, flattened, *ctx.symbol_table());
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
 
-  auto addresses = asmb_pep::assign_addresses(result.diagnostics, split.grouped_ir);
+  auto addresses = asmb_pep::assign_addresses(result.diagnostics, split.sections);
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
   asmb::assign_symbol_sizes(result.diagnostics, flattened, *ctx.symbol_table());
-  auto object_code = asmb_pep::to_object_code(result.diagnostics, addresses, split.grouped_ir, *ctx.symbol_table());
+  auto object_code = asmb_pep::to_object_code(result.diagnostics, addresses, split.sections, *ctx.symbol_table());
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
   const auto format = [&](const MachineIR &line) { return asmb_pep::format_source(dialect, &line); };
   std::vector<asmb::Listing> listings;
@@ -68,7 +68,7 @@ DriverResult assemble_context(DriverResult result, const pep::Dialect &dialect, 
   auto files = debug_files;
   files.context = &ctx;
   // After flattening, so that a definition inside an expansion has its instantiation's line.
-  result.set_elf(asmb_pep::to_elf(split.grouped_ir, addresses, object_code, *ctx.symbol_table(), split.mmios, files,
+  result.set_elf(asmb_pep::to_elf(split.sections, addresses, object_code, *ctx.symbol_table(), split.mmios, files,
                                   asmb::defined_macros(program), machine, listings));
   for (auto &listing : listings) result.listings.emplace(listing.kind, std::move(listing));
   return result;

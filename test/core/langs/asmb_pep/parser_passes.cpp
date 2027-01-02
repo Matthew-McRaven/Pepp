@@ -134,7 +134,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     auto code = pepp::tc::asmb::flatten_macros(ctx, results);
     pepp::tc::DiagnosticTable diag;
     auto split = pepp::tc::asmb_pep::split_to_sections(diag, code, *ctx.symbol_table());
-    (void)pepp::tc::asmb_pep::assign_addresses(diag, split.grouped_ir); // Gives x its address and k its value.
+    (void)pepp::tc::asmb_pep::assign_addresses(diag, split.sections); // Gives x its address and k its value.
     const auto line = dynamic_cast<asmb_pep::InstructionLine *>(results[2]);
     REQUIRE(line);
     const auto *expression = std::get_if<pepp::tc::asmb::Expression>(&line->instruction.operand);
@@ -273,7 +273,7 @@ TEST_CASE("Pepp ASM symbol-only lines", "[scope:core][scope:core.langs][level:as
   pepp::tc::DiagnosticTable diag;
   auto split = asmb_pep::split_to_sections(diag, flat, *ctx.symbol_table());
   CHECK(diag.count() == 0);
-  auto &sections = split.grouped_ir;
+  auto &sections = split.sections;
   auto addresses = asmb_pep::assign_addresses(diag, sections);
   (void)asmb_pep::to_object_code(diag, addresses, sections, *ctx.symbol_table());
   const std::vector<Expect> expected = {{"a", 3, 3, true}, {"b", 3, 3, true}, {"c", 6, 3, true},  {"d", 6, 3, true},
