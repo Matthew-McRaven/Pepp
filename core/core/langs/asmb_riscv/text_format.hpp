@@ -21,7 +21,6 @@
 #include "core/langs/asmb/listing.hpp"
 #include "core/langs/asmb_riscv/object_code.hpp"
 #include "core/math/bitmanip/span.hpp"
-#include "ir_attributes.hpp"
 
 namespace pepp::tc::asmb_riscv {
 // Relative sizes for each column in the listing.

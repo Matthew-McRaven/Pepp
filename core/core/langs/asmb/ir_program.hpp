@@ -42,8 +42,13 @@ struct Section {
   std::vector<MachineIR *> lines;
 };
 
-template <typename Address> using IRMemoryAddressPair = std::pair<const MachineIR *, Address>;
-template <typename Address> using IRMemoryAddressTable = fc::flat_map<std::vector<IRMemoryAddressPair<Address>>>;
+// The memory occupied by a line, in bytes from the start of its section.
+struct AddressRange {
+  u32 address = 0, size = 0;
+  // ELF section index.
+  u16 section = 0;
+};
+using AddressTable = fc::flat_map<std::vector<std::pair<const MachineIR *, AddressRange>>>;
 
 // Replace each function node with its lines.
 std::vector<MachineIR *> flatten_functions(std::span<MachineIR *const> program);

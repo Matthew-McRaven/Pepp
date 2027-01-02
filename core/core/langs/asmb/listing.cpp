@@ -20,6 +20,8 @@
 #include <algorithm>
 #include <optional>
 #include <ranges>
+#include "core/compile/ir_machine/attr/comment.hpp"
+#include "core/compile/ir_machine/line/comment.hpp"
 #include "core/formats/elf/enums_sections.hpp"
 #include "core/text/ascii.hpp"
 #include "core/text/hex_dump.hpp"
@@ -144,6 +146,31 @@ std::expected<std::vector<std::string>, std::string> format(const PackedElf<B, E
   return ret;
 }
 } // namespace
+
+pepp::tc::asmb::Listing pepp::tc::asmb::layout_listing(ListingKind kind, ListingStyle style, std::string file,
+                                                       std::span<MachineIR *const> source_order,
+                                                       const AddressTable &addresses, const ListingFormatter &format) {
+  const bool source = kind == ListingKind::Assembler;
+  Listing ret{.kind = kind, .style = style, .file = std::move(file), .text = {}, .rows = {}};
+  u32 row = 1; // 0 is invalid, so start at 1.
+  using namespace bits;
+  for (const auto &line : source_order) {
+    if (any(line->line_flags & MachineIR::Flags::HiddenFromListing)) continue;
+    if (!source && line->type() == CommentLine::TYPE) continue;
+    const auto *comment = line->typed_attribute<Comment>();
+    ret.text.emplace_back(source ? format(*line) : comment ? std::string(comment->value) : std::string());
+    const auto it = addresses.find(line);
+    const u64 size =
+        it == addresses.cend() || any(line->line_flags & MachineIR::Flags::ObjectCodeSuppressed) ? 0 : it->second.size;
+    if (it != addresses.cend()) {
+      const u64 start = it->second.address;
+      ret.rows.push_back({.line = row, .section = it->second.section, .start = start, .end = start + size});
+    }
+    // The first row always prints, even without object code. Each further row continues the object code.
+    row += std::max<u64>(1, (size + style.bytes_per_row - 1) / style.bytes_per_row);
+  }
+  return ret;
+}
 
 std::expected<std::vector<std::string>, std::string> pepp::tc::asmb::format_listing(const pepp::bts::AnyInputElf &elf,
                                                                                     const Listing &listing) {

@@ -20,8 +20,6 @@
 #include <utility>
 #include <vector>
 #include "core/compile/ir_machine/attr/debug_scope.hpp"
-#include "core/compile/ir_machine/attr/symbol.hpp"
-#include "core/compile/ir_machine/line/function.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/math/bitmanip/span.hpp"
@@ -46,31 +44,7 @@ struct SizedFunction {
 };
 
 // Returns each MachineFunction that declares a symbol.
-template <typename Address>
-std::vector<SizedFunction> sized_functions(bits::span<MachineIR *const> program,
-                                           const IRMemoryAddressTable<Address> &addrs) {
-  std::vector<SizedFunction> ret;
-  for (const auto *line : program) {
-    if (line->type() != MachineFunction::TYPE) continue;
-    SizedFunction function{.symbol = nullptr,
-                           .size = 0,
-                           .lines = line->children(),
-                           .object_offsets = static_cast<const MachineFunction *>(line)->object_offsets,
-                           .scopes = {}};
-    for (auto *child : function.lines) {
-      const auto *declaration = child->template typed_attribute<SymbolDeclaration>();
-      if (!function.symbol && declaration) function.symbol = declaration->entry;
-      const auto it = addrs.find(child);
-      if (it == addrs.cend() || it->second.size == 0) continue;
-      const u64 start = it->second.address, size = it->second.size;
-      function.size += size;
-      if (const auto *scope = child->template typed_attribute<DebugScope>())
-        function.scopes.emplace_back(scope->id, pepp::core::Interval<u64>(start, start + size - 1));
-    }
-    if (function.symbol) ret.push_back(std::move(function));
-  }
-  return ret;
-}
+std::vector<SizedFunction> sized_functions(bits::span<MachineIR *const> program, const AddressTable &addrs);
 } // namespace detail
 
 } // namespace pepp::tc::asmb

@@ -22,6 +22,7 @@
 #include <ranges>
 #include <set>
 #include <stdexcept>
+#include "core/compile/ir_machine/line/directive.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/formats/elf/enums_sections.hpp"
 #include "core/formats/elf/packed_access_relocations.hpp"

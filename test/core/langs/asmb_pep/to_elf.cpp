@@ -31,6 +31,7 @@
 #include "core/compile/ir_machine/line/directive.hpp"
 #include "core/compile/ir_machine/line/empty.hpp"
 #include "core/compile/ir_machine/line/symbol.hpp"
+#include "core/compile/symbol/entry.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/driver/executable.hpp"
 #include "core/formats/dwarf/die_cu.hpp"
@@ -144,7 +145,7 @@ struct Assembled {
   std::unique_ptr<pepp::tc::asmb::Context> context;
   std::vector<pepp::tc::MachineIR *> code; // Flattened, in source order.
   pepp::tc::asmb_pep::SectionAnalysisResults split;
-  pepp::tc::asmb::IRMemoryAddressTable<pepp::tc::asmb_pep::Address> addresses;
+  pepp::tc::asmb::AddressTable addresses;
   pepp::tc::asmb::ProgramObjectCodeResult object_code;
   pepp::tc::asmb::Listing listing; // Rows have no source text.
   pepp::tc::asmb::ElfResult elf;

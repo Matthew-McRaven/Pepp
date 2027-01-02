@@ -35,6 +35,9 @@
 #include "spdlog/spdlog.h"
 
 namespace {
+// In bytes.
+constexpr u64 address_space = u64{1} << 16;
+
 // Returns the line if it is an instruction with an operand specifier, otherwise nullptr.
 const pepp::tc::asmb_pep::InstructionLine *with_operand_specifier(const pepp::tc::MachineIR &line) {
   if (line.type() != pepp::tc::asmb_pep::InstructionLine::TYPE) return nullptr;
@@ -105,26 +108,26 @@ pepp::tc::asmb_pep::split_to_sections(DiagnosticTable &diag, std::span<MachineIR
   return ret;
 }
 
-pepp::tc::asmb::IRMemoryAddressTable<pepp::tc::asmb_pep::Address>
-pepp::tc::asmb_pep::assign_addresses(DiagnosticTable &diag, std::vector<asmb::Section> &prog) {
+pepp::tc::asmb::AddressTable pepp::tc::asmb_pep::assign_addresses(DiagnosticTable &diag,
+                                                                  std::vector<asmb::Section> &prog) {
   static constexpr auto is_code = [](const MachineIR &line) { return line.type() == InstructionLine::TYPE; };
-  return asmb::assign_addresses<Address>(diag, prog, is_code);
+  return asmb::assign_addresses(diag, prog, address_space, is_code);
 }
 
 namespace pepp::tc::asmb_pep {
 struct ObjectVisitor : public IRVisitor {
   DiagnosticTable &diag;
-  const asmb::IRMemoryAddressTable<Address> &ir_to_address;
+  const asmb::AddressTable &ir_to_address;
   // On each call, out_bytes will be shortened by the size of the visited line;
   bits::span<u8> out_bytes;
   std::vector<asmb::Relocation> &relocations;
   const pepp::core::symbol::SymbolTable &symtab;
   // The section is unused, since every Pep relocation is absolute.
-  ObjectVisitor(DiagnosticTable &, const asmb::IRMemoryAddressTable<Address> &, const asmb::Section &, bits::span<u8>,
+  ObjectVisitor(DiagnosticTable &, const asmb::AddressTable &, const asmb::Section &, bits::span<u8>,
                 std::vector<asmb::Relocation> &, const pepp::core::symbol::SymbolTable &);
   // Returns false after reporting an argument which cannot be encoded. Otherwise records its relocation, if any.
   bool check_and_relocate(const MachineIR &line, const asmb::Operand &arg, asmb::ArgumentConstraint constraint,
-                          u16 offset);
+                          u32 offset);
   void visit(const EmptyLine *) override;
   void visit(const CommentLine *) override;
   void visit(const SymbolLine *) override;
@@ -144,15 +147,14 @@ struct ObjectVisitor : public IRVisitor {
   void visit(const MacroInstantiation *) override;
 };
 
-pepp::tc::asmb_pep::ObjectVisitor::ObjectVisitor(DiagnosticTable &diag,
-                                                 const asmb::IRMemoryAddressTable<Address> &ir_to_address,
+pepp::tc::asmb_pep::ObjectVisitor::ObjectVisitor(DiagnosticTable &diag, const asmb::AddressTable &ir_to_address,
                                                  const asmb::Section &, bits::span<u8> out_bytes,
                                                  std::vector<asmb::Relocation> &relocs,
                                                  const pepp::core::symbol::SymbolTable &symtab)
     : diag(diag), ir_to_address(ir_to_address), out_bytes(out_bytes), relocations(relocs), symtab(symtab) {}
 
 bool pepp::tc::asmb_pep::ObjectVisitor::check_and_relocate(const MachineIR &line, const asmb::Operand &arg,
-                                                           asmb::ArgumentConstraint constraint, u16 offset) {
+                                                           asmb::ArgumentConstraint constraint, u32 offset) {
   using enum pepp::bts::RelocationsPep;
   const auto value = asmb::evaluate_as_relocatable(arg, symtab);
   if (value && value->is_absolute()) return asmb::validate_value(diag, line, value->constant, constraint);
@@ -187,7 +189,7 @@ void pepp::tc::asmb_pep::ObjectVisitor::visit(const InstructionLine *line) {
   const auto addr_info = ir_to_address.at(line);
   out_bytes[0] = pep::encode(*instruction.row, instruction.mode);
   if (!pep::is_unary(*instruction.row)) {
-    const u16 offset = addr_info.address + 1; // Offset by 1 to reach operand specifier.
+    const u32 offset = addr_info.address + 1; // Offset by 1 to reach operand specifier.
     const auto &operand = instruction.operand;
     if (check_and_relocate(*line, operand, *argument_constraint(*line), offset))
       (void)serialize(operand, symtab, out_bytes.subspan(1).first(2), bits::Order::BigEndian);
@@ -280,17 +282,16 @@ std::optional<asmb::ArgumentConstraint> argument_constraint(const MachineIR &lin
   return std::nullopt;
 }
 
-asmb::ProgramObjectCodeResult to_object_code(DiagnosticTable &diag,
-                                             const asmb::IRMemoryAddressTable<Address> &addresses,
+asmb::ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const asmb::AddressTable &addresses,
                                              std::vector<asmb::Section> &prog,
                                              const pepp::core::symbol::SymbolTable &symtab) {
-  return asmb::to_object_code<Address, ObjectVisitor>(diag, addresses, prog, symtab);
+  return asmb::to_object_code<ObjectVisitor>(diag, addresses, prog, symtab, address_space);
 }
 
 } // namespace pepp::tc::asmb_pep
 
 pepp::tc::asmb::ElfResult
-pepp::tc::asmb_pep::to_elf(std::vector<asmb::Section> &prog, const asmb::IRMemoryAddressTable<Address> &addrs,
+pepp::tc::asmb_pep::to_elf(std::vector<asmb::Section> &prog, const asmb::AddressTable &addrs,
                            const asmb::ProgramObjectCodeResult &object_code,
                            const pepp::core::symbol::SymbolTable &symbols, const std::vector<asmb::IO> &mmios,
                            const asmb::DebugLineFiles &files, const std::vector<const InlineMacroDefinition *> &macros,

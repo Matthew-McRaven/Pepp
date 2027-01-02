@@ -21,6 +21,7 @@
 #include <utility>
 #include <variant>
 #include <vector>
+#include "core/compile/symbol/entry.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/formats/dwarf/line_table.hpp"
 #include "core/formats/elf/packed_ops.hpp"

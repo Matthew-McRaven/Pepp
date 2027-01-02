@@ -17,13 +17,8 @@
 
 #pragma once
 #include <algorithm>
-#include <memory>
-#include <optional>
 #include <stdexcept>
-#include <string>
 #include <string_view>
-#include <utility>
-#include <variant>
 #include <vector>
 #include "core/formats/dwarf/abbrev.hpp"
 #include "core/formats/dwarf/die_cu.hpp"
@@ -31,14 +26,14 @@
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/integers.h"
-#include "core/langs/asmb/debug_frame.hpp"
-#include "core/langs/asmb/debug_info_tree.hpp"
 #include "core/langs/asmb/debug_line.hpp"
-#include "core/langs/asmb/debug_macro.hpp"
 #include "core/langs/asmb/debug_sections.hpp"
 #include "core/langs/asmb/ir_program.hpp"
-#include "core/langs/asmb/sized_function.hpp"
 #include "core/math/bitmanip/span.hpp"
+
+namespace pepp::tc {
+struct InlineMacroDefinition;
+}
 
 namespace pepp::core::symbol {
 class SymbolTable;
@@ -154,49 +149,11 @@ void write_line_tables_only_unit(DwarfOutput<B, E> &out, size_t abbrev_offset, s
 }
 
 // Returns the source's line table in section offsets. If debug info is on, also fills the DWARF sections.
-template <typename Address>
-std::vector<pepp::bts::LineRow>
-write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_relocation, u32 offset_relocation,
-                 const std::vector<Section> &prog, const IRMemoryAddressTable<Address> &addrs,
-                 const pepp::core::symbol::SymbolTable &table, bits::span<const Listing> listings,
-                 const DebugLineFiles &files = {}, const std::vector<const InlineMacroDefinition *> &macros = {}) {
-  const auto source_name = source_unit_name(files);
-  const auto directory = detail::name_or(files.directory, ".");
-  // Map every row, symbol, entry and macro before writing the source's line program, whose header lists the files.
-  DebugFileTable file_table(files);
-  auto rows = detail::source_line_rows(prog, addrs, files, file_table);
-  if (!files.debug_info) return rows;
-  const auto assembly_rows = detail::assembly_line_rows(prog, addrs, files, rows);
-  std::vector<detail::SizedFunction> functions;
-  if (files.context) functions = detail::sized_functions(files.context->lines(), addrs);
-  std::optional<pepp::bts::DebugInfoTree> compiled_tree;
-  std::vector<detail::DefinedSymbol> symbols;
-  if (!files.entries) symbols = detail::defined_symbols(prog, file_table);
-  else compiled_tree = detail::resolve_values(*files.entries, table, functions, file_table);
-  for (const auto *macro : macros) file_table.coordinates(macro->location);
-  auto f = [&](auto &file) {
-    if (!file) return;
-    DwarfOutput out(*file, address_size, address_relocation, offset_relocation, directory);
-    const auto line_program = write_line_program(out, source_name, file_table.names().subspan(1), rows);
-    const auto range_list = write_range_list(out, prog);
-    const auto abbrev_offset = pepp::bts::write_abbreviations(out.abbrev.data, detail::unit_abbreviations);
-    if (compiled_tree) write_tree_unit(out, std::move(*compiled_tree), source_name, line_program, range_list, table);
-    else {
-      const auto macro_offset = write_macro_unit(out, line_program, file_table, macros);
-      const auto declarations = detail::undefined_symbols(table);
-      write_source_unit(out, abbrev_offset, source_name, line_program, range_list, macro_offset, symbols, declarations);
-    }
-    const auto write_lines = [&](std::string_view name, bits::span<const pepp::bts::LineRow> line_table) {
-      write_line_tables_only_unit(out, abbrev_offset, name, write_line_program(out, name, {}, line_table));
-    };
-    // Must follow the source's unit, since LLDB and addr2line report the first unit covering an address.
-    if (!assembly_rows.empty()) write_lines(assembly_file(files), assembly_rows);
-    for (const auto &listing : listings) write_lines(listing.file, listing.rows);
-    if (files.cie) write_call_frames(out, *files.cie, functions, addrs);
-    out.relocate();
-  };
-  std::visit(f, elf);
-  return rows;
-}
+std::vector<pepp::bts::LineRow> write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size,
+                                                 u32 address_relocation, u32 offset_relocation,
+                                                 const std::vector<Section> &prog, const AddressTable &addrs,
+                                                 const pepp::core::symbol::SymbolTable &table,
+                                                 bits::span<const Listing> listings, const DebugLineFiles &files = {},
+                                                 const std::vector<const InlineMacroDefinition *> &macros = {});
 
 } // namespace pepp::tc::asmb

@@ -23,6 +23,33 @@
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/ir_program.hpp"
 
+namespace {
+using namespace pepp::tc;
+
+// Returns a line table of a program, in section order. Omits lines without coordinates.
+template <typename CoordinatesOf>
+std::vector<pepp::bts::LineRow> line_rows(const std::vector<asmb::Section> &prog, const asmb::AddressTable &addrs,
+                                          const CoordinatesOf &coordinates_of) {
+  std::vector<pepp::bts::LineRow> ret;
+  for (const auto &[desc, lines] : prog) {
+    for (const auto &line : lines) {
+      // A symbol-only line's size-0 entry would shadow the line it labels.
+      if (line->type() == static_cast<int>(MachineIR::Type::Symbol)) continue;
+      const auto it = addrs.find(line);
+      if (it == addrs.cend()) continue;
+      const std::optional<asmb::DeclarationCoordinates> coordinates = coordinates_of(desc, *line);
+      if (!coordinates) continue;
+      ret.push_back({.line = coordinates->line,
+                     .section = desc.section_index,
+                     .start = it->second.address,
+                     .end = u64(it->second.address) + it->second.size,
+                     .file = coordinates->file});
+    }
+  }
+  return ret;
+}
+} // namespace
+
 pepp::tc::asmb::DeclarationCoordinates
 pepp::tc::asmb::DebugFileTable::coordinates(const support::SourceLocation &location) {
   if (!_context || !location.file) return {1, location.physical_line()};
@@ -58,6 +85,41 @@ pepp::tc::asmb::detail::compiled_line_numbers(std::span<MachineIR *const> progra
   u32 number = 1;
   for (const auto *line : formatted_lines(program)) ret.emplace(line, number++);
   return ret;
+}
+
+std::vector<pepp::bts::LineRow> pepp::tc::asmb::detail::source_line_rows(const std::vector<Section> &prog,
+                                                                         const AddressTable &addrs,
+                                                                         const DebugLineFiles &files,
+                                                                         DebugFileTable &file_table) {
+  std::unordered_map<const MachineIR *, support::PresumedLocation> locations;
+  if (files.context) locations = loc_locations(*files.context);
+  const auto coordinates_of = [&](const SectionDescriptor &desc,
+                                  const MachineIR &line) -> std::optional<DeclarationCoordinates> {
+    if (line.location.physical_line() == 0) return std::nullopt;
+    else if (!desc.flags.x || locations.empty()) return file_table.coordinates(line.location);
+    else if (const auto it = locations.find(&line); it == locations.end()) return std::nullopt;
+    else return DeclarationCoordinates{file_table.file_number(it->second.file), it->second.line};
+  };
+  return line_rows(prog, addrs, coordinates_of);
+}
+
+std::vector<pepp::bts::LineRow>
+pepp::tc::asmb::detail::assembly_line_rows(const std::vector<Section> &prog, const AddressTable &addrs,
+                                           const DebugLineFiles &files,
+                                           bits::span<const pepp::bts::LineRow> source_rows) {
+  if (!files.context || files.origin == AssemblyOrigin::Preprocessor) return {};
+  const bool compiled = files.origin == AssemblyOrigin::Compiler;
+  std::unordered_map<const MachineIR *, u32> numbers;
+  if (compiled) numbers = compiled_line_numbers(files.context->lines());
+  const auto coordinates_of = [&](const SectionDescriptor &,
+                                  const MachineIR &line) -> std::optional<DeclarationCoordinates> {
+    const u32 number = compiled ? numbers.at(&line) : line.location.physical_line();
+    if (number == 0) return std::nullopt;
+    else return DeclarationCoordinates{1, number};
+  };
+  auto ret = line_rows(prog, addrs, coordinates_of);
+  if (!compiled && std::ranges::equal(ret, source_rows)) return {};
+  else return ret;
 }
 
 pepp::bts::LineProgramHeader pepp::tc::asmb::detail::debug_line_header(u8 address_size, std::string_view directory,

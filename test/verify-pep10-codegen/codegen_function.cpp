@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/compile/ir_machine/line/symbol.hpp"
 #include "selector_fixture.hpp"
 
 TEST_CASE("Pep/10 function codegen", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {

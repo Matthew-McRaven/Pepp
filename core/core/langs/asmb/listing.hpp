@@ -16,15 +16,12 @@
  */
 
 #pragma once
-#include <algorithm>
 #include <expected>
 #include <functional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
-#include "core/compile/ir_machine/attr/comment.hpp"
-#include "core/compile/ir_machine/line/comment.hpp"
 #include "core/formats/dwarf/line_table.hpp"
 #include "core/formats/elf/packed_access_headers.hpp"
 #include "core/integers.h"
@@ -65,31 +62,9 @@ struct Listing {
 using ListingFormatter = std::function<std::string(const MachineIR &)>;
 
 // Lay out a listing of source_order
-template <typename Address>
 Listing layout_listing(ListingKind kind, ListingStyle style, std::string file,
-                       std::span<MachineIR *const> source_order, const IRMemoryAddressTable<Address> &addresses,
-                       const ListingFormatter &format) {
-  const bool source = kind == ListingKind::Assembler;
-  Listing ret{.kind = kind, .style = style, .file = std::move(file), .text = {}, .rows = {}};
-  u32 row = 1; // 0 is invalid, so start at 1.
-  using namespace bits;
-  for (const auto &line : source_order) {
-    if (any(line->line_flags & MachineIR::Flags::HiddenFromListing)) continue;
-    if (!source && line->type() == CommentLine::TYPE) continue;
-    const auto *comment = line->template typed_attribute<Comment>();
-    ret.text.emplace_back(source ? format(*line) : comment ? std::string(comment->value) : std::string());
-    const auto it = addresses.find(line);
-    const u64 size =
-        it == addresses.cend() || any(line->line_flags & MachineIR::Flags::ObjectCodeSuppressed) ? 0 : it->second.size;
-    if (it != addresses.cend()) {
-      const u64 start = it->second.address;
-      ret.rows.push_back({.line = row, .section = it->second.section, .start = start, .end = start + size});
-    }
-    // The first row always prints, even without object code. Each further row continues the object code.
-    row += std::max<u64>(1, (size + style.bytes_per_row - 1) / style.bytes_per_row);
-  }
-  return ret;
-}
+                       std::span<MachineIR *const> source_order, const AddressTable &addresses,
+                       const ListingFormatter &format);
 
 // Format a listing, reading each line's object code from elf. Fails on mismatches between the line table and text.
 std::expected<std::vector<std::string>, std::string> format_listing(const pepp::bts::AnyInputElf &elf,

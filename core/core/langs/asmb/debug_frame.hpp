@@ -28,9 +28,9 @@
 
 namespace pepp::tc::asmb {
 // Write a CIE and an FDE per function, with a row at each change of MachineIR::cfa_offset (Section 6.4).
-template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E, typename Address>
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 void write_call_frames(DwarfOutput<B, E> &out, const pepp::bts::CommonInformationEntry &cie,
-                       bits::span<const detail::SizedFunction> functions, const IRMemoryAddressTable<Address> &addrs) {
+                       bits::span<const detail::SizedFunction> functions, const AddressTable &addrs) {
   using enum pepp::bts::CallFrameOpcodes;
   using Writer = pepp::bts::CallFrameEntryWriter<E>;
   auto &frame = out.frame.value();

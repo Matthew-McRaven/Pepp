@@ -23,7 +23,6 @@
 #include "core/compile/ir_machine/line/directive.hpp"
 #include "core/compile/ir_machine/operand.hpp"
 #include "core/langs/asmb/context.hpp"
-#include "core/langs/asmb_riscv/ir_attributes.hpp"
 
 namespace pepp::tc::asmb_riscv {
 enum class IRType : int {

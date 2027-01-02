@@ -14,12 +14,19 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/asmb/object_code.hpp"
+#include <algorithm>
+#include <limits>
 #include <stdexcept>
+#include <string>
+#include "core/compile/ir_machine/line/directive.hpp"
 #include "core/compile/ir_machine/line/function.hpp"
 #include "core/compile/ir_machine/line/macro.hpp"
+#include "core/compile/ir_machine/line/symbol.hpp"
+#include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/symbol_table.hpp"
 #include "core/langs/asmb/object_code_error.hpp"
 #include "core/langs/asmb/relocatable_value.hpp"
+#include "fmt/format.h"
 
 namespace {
 using namespace pepp::tc;
@@ -35,6 +42,11 @@ bool needs_section(const MachineIR &line) {
   const auto type = line.type();
   return type != static_cast<int>(Type::Empty) && type != static_cast<int>(Type::Comment) &&
          type != FileDirective::TYPE && type != LocDirective::TYPE;
+}
+
+// Returns true for a .ORG directive, but not for a .BURN.
+bool is_org(const MachineIR &line) {
+  return line.type() == OrgDirective::TYPE && static_cast<const OrgDirective &>(line).which == OrgDirective::Which::ORG;
 }
 
 // Appends a section which takes the pending lines, and returns it.
@@ -76,6 +88,50 @@ void suppress_zeroed_object_code(std::vector<asmb::Section> &sections) {
   for (auto &[desc, ir] : sections)
     if (desc.flags.z)
       for (auto *line : ir) asmb::suppress_object_code(*line);
+}
+
+// Sets the symbol of the line's "." to the address, if the line has one.
+void assign_location_counter(const MachineIR &line, u16 section, u32 address) {
+  const auto *counter = line.typed_attribute<LocationCounterDeclaration>();
+  // An alias of the line's label already has the address.
+  if (!counter || std::holds_alternative<pepp::core::symbol::Alias>(counter->entry->value)) return;
+  counter->entry->value = pepp::core::symbol::Location{.section = section, .address = address};
+}
+
+// Assigns the address to a symbol-only line and its symbol, both with size 0.
+void assign_label_address(asmb::AddressTable &addresses, const SymbolLine &line, u16 section,
+                          const asmb::SectionDescriptor &desc, u32 base_address) {
+  addresses.container.emplace_back(
+      &line, asmb::AddressRange{.address = base_address, .size = 0, .section = desc.section_index});
+  line.symbol.entry->value = pepp::core::symbol::Location{.section = section, .address = base_address};
+}
+
+// Pads the section to a .ORG's target and returns the new location counter. Reports a backwards .ORG and skips it.
+u32 pad_to_org(DiagnosticTable &diag, asmb::AddressTable &addresses, const OrgDirective &line,
+               asmb::SectionDescriptor &desc, u32 base_address) {
+  const auto target = static_cast<u32>(asmb::immediate_value(line.argument));
+  if (target < base_address) {
+    diag.add_message(
+        line.location,
+        to_string(asmb::ObjectCodeError::Org_Backwards, fmt::format("from {:#x} to {:#x}", base_address, target)),
+        Severity::Error);
+    return base_address;
+  }
+  // Pad to the target, so that offsets into the section's object code equal its addresses.
+  const u32 padding = target - base_address;
+  if (padding > 0)
+    addresses.container.emplace_back(
+        &line, asmb::AddressRange{.address = base_address, .size = padding, .section = desc.section_index});
+  desc.byte_count += padding;
+  return target;
+}
+
+// Gives a line's location to its own label and to each preceding label, and then clears the preceding labels.
+void set_label_locations(const MachineIR &line, const pepp::core::symbol::Location &location,
+                         std::vector<pepp::core::symbol::Entry *> &preceding_labels) {
+  for (auto *symbol : preceding_labels) symbol->value = location;
+  preceding_labels.clear();
+  if (const auto *declaration = line.typed_attribute<SymbolDeclaration>()) declaration->entry->value = location;
 }
 } // namespace
 
@@ -126,27 +182,82 @@ pepp::tc::asmb::split_to_sections(DiagnosticTable &diag, std::span<MachineIR *co
   return ret;
 }
 
-void pepp::tc::asmb::detail::set_label_locations(const MachineIR &line, const pepp::core::symbol::Location &location,
-                                                 std::vector<pepp::core::symbol::Entry *> &preceding_labels) {
-  for (auto *symbol : preceding_labels) symbol->value = location;
-  preceding_labels.clear();
-  if (const auto *declaration = line.typed_attribute<SymbolDeclaration>()) declaration->entry->value = location;
-}
-
-bool pepp::tc::asmb::is_org(const MachineIR &line) {
-  return line.type() == OrgDirective::TYPE && static_cast<const OrgDirective &>(line).which == OrgDirective::Which::ORG;
-}
-
 void pepp::tc::asmb::suppress_object_code(MachineIR &line) {
   using namespace bits;
   line.line_flags |= MachineIR::Flags::ObjectCodeSuppressed;
 }
 
-void pepp::tc::asmb::assign_location_counter(const MachineIR &line, u16 section, u32 address) {
-  const auto *counter = line.typed_attribute<LocationCounterDeclaration>();
-  // An alias of the line's label already has the address.
-  if (!counter || std::holds_alternative<pepp::core::symbol::Alias>(counter->entry->value)) return;
-  counter->entry->value = pepp::core::symbol::Location{.section = section, .address = address};
+pepp::tc::asmb::AddressTable pepp::tc::asmb::assign_addresses(DiagnosticTable &diag, std::vector<Section> &prog,
+                                                              u64 address_space, bool (*is_code)(const MachineIR &)) {
+  using pepp::core::symbol::Location;
+
+  // Every line gets at most one entry, so the table never reallocates.
+  size_t line_count = 0;
+  for (const auto &[desc, ir] : prog) line_count += ir.size();
+  AddressTable ret;
+  ret.container.reserve(line_count);
+
+  for (u16 section = 0; section < prog.size(); ++section) {
+    auto &[sec_desc, ir] = prog[section];
+    u32 base_address = 0;
+    sec_desc.byte_count = 0;
+    // Labels which take the location of the next line with a size, unless a .ORG comes first.
+    std::vector<pepp::core::symbol::Entry *> preceding_labels;
+    for (const auto *line : ir) {
+      using Type = MachineIR::Type;
+      switch (line->type()) {
+      case (int)Type::Symbol: {
+        const auto &label = static_cast<const SymbolLine &>(*line);
+        assign_label_address(ret, label, section, sec_desc, base_address);
+        preceding_labels.push_back(label.symbol.entry);
+        continue;
+      }
+      case (int)Type::OrgDirective: {
+        if (!is_org(*line)) break;
+        preceding_labels.clear();
+        const auto &org = static_cast<const OrgDirective &>(*line);
+        base_address = pad_to_org(diag, ret, org, sec_desc, base_address);
+        continue;
+      }
+      // Give the "." in ".-f" the byte_count, since base_address wraps to 0 at the end of a full Pep section.
+      case (int)Type::SizeDirective: assign_location_counter(*line, section, sec_desc.byte_count); continue;
+      // The parser sets an equate's value, so assign only its location counter.
+      case (int)Type::EquateDirective: assign_location_counter(*line, section, base_address); continue;
+      default: break;
+      }
+
+      const auto size = line->object_code_size(base_address);
+      if (!size) continue;
+      ret.container.emplace_back(
+          line,
+          AddressRange{.address = base_address, .size = static_cast<u32>(*size), .section = sec_desc.section_index});
+      assign_location_counter(*line, section, base_address);
+      const Location location{
+          .section = section, .address = base_address, .size = static_cast<u32>(*size), .is_code = is_code(*line)};
+      set_label_locations(*line, location, preceding_labels);
+      base_address = static_cast<u32>((u64{base_address} + *size) % address_space);
+      sec_desc.byte_count += *size;
+    }
+  }
+
+  // The table is keyed by the line pointer, so lookups work only after this sort.
+  std::ranges::sort(ret.container, {}, &std::pair<const MachineIR *, AddressRange>::first);
+  return ret;
+}
+
+bool pepp::tc::asmb::detail::check_total_size(DiagnosticTable &diag, const std::vector<Section> &prog,
+                                              u64 address_space) {
+  // A 32-bit ELF sh_size holds at most 2^32 - 1.
+  const u64 limit = std::min<u64>(address_space, std::numeric_limits<u32>::max());
+  // Z sections occupy addresses, so add their sizes too.
+  u64 total = 0;
+  for (const auto &[desc, ir] : prog) total += desc.byte_count;
+  if (total <= limit) return true;
+  using support::Location;
+  // No one line is at fault, so the error covers the whole file.
+  diag.add_message(support::LocationInterval(Location(0, 0), Location(Location::MAX, Location::MAX)),
+                   to_string(ObjectCodeError::ObjectCode_TooLarge, std::to_string(limit)), Severity::Fatal);
+  return false;
 }
 
 bool pepp::tc::asmb::validate_value(DiagnosticTable &diag, const MachineIR &line, expr::Value value,

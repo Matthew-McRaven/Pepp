@@ -17,14 +17,21 @@
 #include "core/langs/asmb/debug_info.hpp"
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <set>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 #include "core/compile/ir_machine/attr/symbol.hpp"
+#include "core/compile/ir_machine/line/macro.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/symbol_table.hpp"
+#include "core/langs/asmb/debug_frame.hpp"
+#include "core/langs/asmb/debug_info_tree.hpp"
+#include "core/langs/asmb/debug_macro.hpp"
 #include "core/langs/asmb/elf_symbol.hpp"
+#include "core/langs/asmb/sized_function.hpp"
 
 namespace {
 // The source compilation unit's attributes, from Section 3.1.1. The order matches that of GNU as, with the addition of
@@ -141,4 +148,49 @@ std::vector<std::string_view> pepp::tc::asmb::detail::undefined_symbols(const pe
     if (entry->is_undefined()) ret.push_back(entry->name);
   std::ranges::sort(ret);
   return ret;
+}
+
+std::vector<pepp::bts::LineRow>
+pepp::tc::asmb::write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_relocation,
+                                 u32 offset_relocation, const std::vector<Section> &prog, const AddressTable &addrs,
+                                 const pepp::core::symbol::SymbolTable &table, bits::span<const Listing> listings,
+                                 const DebugLineFiles &files,
+                                 const std::vector<const InlineMacroDefinition *> &macros) {
+  const auto source_name = source_unit_name(files);
+  const auto directory = detail::name_or(files.directory, ".");
+  // Map every row, symbol, entry and macro before writing the source's line program, whose header lists the files.
+  DebugFileTable file_table(files);
+  auto rows = detail::source_line_rows(prog, addrs, files, file_table);
+  if (!files.debug_info) return rows;
+  const auto assembly_rows = detail::assembly_line_rows(prog, addrs, files, rows);
+  std::vector<detail::SizedFunction> functions;
+  if (files.context) functions = detail::sized_functions(files.context->lines(), addrs);
+  std::optional<pepp::bts::DebugInfoTree> compiled_tree;
+  std::vector<detail::DefinedSymbol> symbols;
+  if (!files.entries) symbols = detail::defined_symbols(prog, file_table);
+  else compiled_tree = detail::resolve_values(*files.entries, table, functions, file_table);
+  for (const auto *macro : macros) file_table.coordinates(macro->location);
+  auto f = [&](auto &file) {
+    if (!file) return;
+    DwarfOutput out(*file, address_size, address_relocation, offset_relocation, directory);
+    const auto line_program = write_line_program(out, source_name, file_table.names().subspan(1), rows);
+    const auto range_list = write_range_list(out, prog);
+    const auto abbrev_offset = pepp::bts::write_abbreviations(out.abbrev.data, detail::unit_abbreviations);
+    if (compiled_tree) write_tree_unit(out, std::move(*compiled_tree), source_name, line_program, range_list, table);
+    else {
+      const auto macro_offset = write_macro_unit(out, line_program, file_table, macros);
+      const auto declarations = detail::undefined_symbols(table);
+      write_source_unit(out, abbrev_offset, source_name, line_program, range_list, macro_offset, symbols, declarations);
+    }
+    const auto write_lines = [&](std::string_view name, bits::span<const pepp::bts::LineRow> line_table) {
+      write_line_tables_only_unit(out, abbrev_offset, name, write_line_program(out, name, {}, line_table));
+    };
+    // Must follow the source's unit, since LLDB and addr2line report the first unit covering an address.
+    if (!assembly_rows.empty()) write_lines(assembly_file(files), assembly_rows);
+    for (const auto &listing : listings) write_lines(listing.file, listing.rows);
+    if (files.cie) write_call_frames(out, *files.cie, functions, addrs);
+    out.relocate();
+  };
+  std::visit(f, elf);
+  return rows;
 }

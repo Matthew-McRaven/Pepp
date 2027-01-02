@@ -402,7 +402,7 @@ TEST_CASE("RISCV ASM object code relocations",
     std::unique_ptr<asmb::Context> context = std::make_unique<asmb::Context>();
     std::vector<MachineIR *> program;
     asmb_riscv::SectionAnalysisResults split;
-    asmb::IRMemoryAddressTable<asmb_riscv::Address> addresses;
+    asmb::AddressTable addresses;
     asmb::ProgramObjectCodeResult code;
   };
   const auto assemble = [](const char *source) {

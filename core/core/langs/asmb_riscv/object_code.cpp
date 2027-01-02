@@ -45,6 +45,9 @@
 #include "spdlog/spdlog.h"
 
 namespace {
+// In bytes.
+constexpr u64 address_space = u64{1} << 32;
+
 struct SpecialSection {
   std::string_view name;
   pepp::tc::SectionFlags flags;
@@ -169,7 +172,7 @@ void mark_unresolved_branches(std::vector<pepp::tc::asmb::Section> &prog,
 
 // Mark as far each near branch whose offset does not fit the instruction. Returns true if it marks any.
 bool mark_out_of_range_branches(std::vector<pepp::tc::asmb::Section> &prog,
-                                const pepp::tc::asmb::IRMemoryAddressTable<pepp::tc::asmb_riscv::Address> &addresses,
+                                const pepp::tc::asmb::AddressTable &addresses,
                                 const pepp::core::symbol::SymbolTable &symtab) {
   bool marked = false;
   for (auto &[desc, ir] : prog)
@@ -186,18 +189,18 @@ bool mark_out_of_range_branches(std::vector<pepp::tc::asmb::Section> &prog,
 }
 } // namespace
 
-pepp::tc::asmb::IRMemoryAddressTable<pepp::tc::asmb_riscv::Address>
-pepp::tc::asmb_riscv::assign_addresses(DiagnosticTable &diag, std::vector<asmb::Section> &prog,
-                                       const pepp::core::symbol::SymbolTable &symtab) {
+pepp::tc::asmb::AddressTable pepp::tc::asmb_riscv::assign_addresses(DiagnosticTable &diag,
+                                                                    std::vector<asmb::Section> &prog,
+                                                                    const pepp::core::symbol::SymbolTable &symtab) {
   static constexpr auto is_code = [](const MachineIR &line) { return line.type() == IntegerInstruction::TYPE; };
   DiagnosticTable address_diag;
   // Finding the unresolved branches needs the section of each label.
-  auto ret = asmb::assign_addresses<Address>(address_diag, prog, is_code);
+  auto ret = asmb::assign_addresses(address_diag, prog, address_space, is_code);
   mark_unresolved_branches(prog, symtab);
   // A far branch is longer, so marking one can push the target of another out of range.
   do {
     address_diag = {};
-    ret = asmb::assign_addresses<Address>(address_diag, prog, is_code);
+    ret = asmb::assign_addresses(address_diag, prog, address_space, is_code);
   } while (mark_out_of_range_branches(prog, ret, symtab));
   diag.merge(std::move(address_diag));
   return ret;
@@ -210,14 +213,14 @@ using LinesByAddress = fc::vector_map<u32, const MachineIR *>;
 
 struct ObjectVisitor : public IRVisitor {
   DiagnosticTable &diag;
-  const asmb::IRMemoryAddressTable<Address> &ir_to_address;
+  const asmb::AddressTable &ir_to_address;
   LinesByAddress lines_by_address;
   const asmb::SectionDescriptor &section;
   // On each call, out_bytes will be shortened by the size of the visited line;
   bits::span<u8> out_bytes;
   std::vector<asmb::Relocation> &relocations;
   const pepp::core::symbol::SymbolTable &symtab;
-  ObjectVisitor(DiagnosticTable &, const asmb::IRMemoryAddressTable<Address> &, const asmb::Section &, bits::span<u8>,
+  ObjectVisitor(DiagnosticTable &, const asmb::AddressTable &, const asmb::Section &, bits::span<u8>,
                 std::vector<asmb::Relocation> &, const pepp::core::symbol::SymbolTable &);
   // Integer instructions can delegate to a shared implementation.
   void emit_line(const IntegerInstruction *line);
@@ -259,8 +262,7 @@ struct ObjectVisitor : public IRVisitor {
   void visit(const MacroInstantiation *) override;
 };
 
-pepp::tc::asmb_riscv::ObjectVisitor::ObjectVisitor(DiagnosticTable &diag,
-                                                   const asmb::IRMemoryAddressTable<Address> &ir_to_address,
+pepp::tc::asmb_riscv::ObjectVisitor::ObjectVisitor(DiagnosticTable &diag, const asmb::AddressTable &ir_to_address,
                                                    const asmb::Section &input, bits::span<u8> out_bytes,
                                                    std::vector<asmb::Relocation> &relocs,
                                                    const pepp::core::symbol::SymbolTable &symtab)
@@ -609,18 +611,15 @@ std::optional<pepp::tc::asmb::ArgumentConstraint> pepp::tc::asmb_riscv::argument
 }
 
 pepp::tc::asmb::ProgramObjectCodeResult
-pepp::tc::asmb_riscv::to_object_code(DiagnosticTable &diag, const asmb::IRMemoryAddressTable<Address> &addresses,
+pepp::tc::asmb_riscv::to_object_code(DiagnosticTable &diag, const asmb::AddressTable &addresses,
                                      std::vector<asmb::Section> &prog, const pepp::core::symbol::SymbolTable &symtab) {
-  return asmb::to_object_code<Address, ObjectVisitor>(diag, addresses, prog, symtab);
+  return asmb::to_object_code<ObjectVisitor>(diag, addresses, prog, symtab, address_space);
 }
 
-pepp::tc::asmb::ElfResult pepp::tc::asmb_riscv::to_elf(std::vector<asmb::Section> &prog,
-                                                       const asmb::IRMemoryAddressTable<Address> &addrs,
-                                                       const asmb::ProgramObjectCodeResult &object_code,
-                                                       const pepp::core::symbol::SymbolTable &symbols,
-                                                       const asmb::DebugLineFiles &files,
-                                                       const std::vector<const InlineMacroDefinition *> &macros,
-                                                       bits::span<const asmb::Listing> listings) {
+pepp::tc::asmb::ElfResult pepp::tc::asmb_riscv::to_elf(
+    std::vector<asmb::Section> &prog, const asmb::AddressTable &addrs, const asmb::ProgramObjectCodeResult &object_code,
+    const pepp::core::symbol::SymbolTable &symbols, const asmb::DebugLineFiles &files,
+    const std::vector<const InlineMacroDefinition *> &macros, bits::span<const asmb::Listing> listings) {
   using namespace pepp::bts;
   SPDLOG_INFO("Creating RISC-V ELF");
   auto ret =

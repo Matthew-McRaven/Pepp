@@ -26,7 +26,6 @@
 #include "core/langs/asmb/ir_constraints.hpp"
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/asmb/listing.hpp"
-#include "ir_attributes.hpp"
 
 namespace pepp::core::symbol {
 class SymbolTable;
@@ -58,18 +57,18 @@ SectionAnalysisResults split_to_sections(DiagnosticTable &diag, std::span<Machin
                                          asmb::SectionDescriptor initial_section = text_section);
 
 // Lay out sections using assign_addresses.
-asmb::IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag, std::vector<asmb::Section> &prog,
-                                                     const pepp::core::symbol::SymbolTable &symtab);
+asmb::AddressTable assign_addresses(DiagnosticTable &diag, std::vector<asmb::Section> &prog,
+                                    const pepp::core::symbol::SymbolTable &symtab);
 
 // The constraint for a line's argument.
 std::optional<asmb::ArgumentConstraint> argument_constraint(const MachineIR &line);
 
-asmb::ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const asmb::IRMemoryAddressTable<Address> &,
+asmb::ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const asmb::AddressTable &,
                                              std::vector<asmb::Section> &prog,
                                              const pepp::core::symbol::SymbolTable &symtab);
 
 // Writes one listing line program per listing.
-asmb::ElfResult to_elf(std::vector<asmb::Section> &prog, const asmb::IRMemoryAddressTable<Address> &addrs,
+asmb::ElfResult to_elf(std::vector<asmb::Section> &prog, const asmb::AddressTable &addrs,
                        const asmb::ProgramObjectCodeResult &object_code, const pepp::core::symbol::SymbolTable &symbols,
                        const asmb::DebugLineFiles &files = {},
                        const std::vector<const InlineMacroDefinition *> &macros = {},
