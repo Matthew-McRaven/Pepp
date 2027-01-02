@@ -189,11 +189,6 @@ bool match_line_marker(Tokens &tokens, const Lexer &lexer, Context &ctx) {
   return true;
 }
 
-void skip_to_line_end(Tokens &tokens, bool before_comment) {
-  while (!tokens.peek().ends_line() && !(before_comment && tokens.peek().category == lex::TokenCategory::Comment))
-    tokens.advance();
-}
-
 bool input_remains(const Tokens &tokens, const Lexer &lexer) {
   return !tokens.lookahead().empty() || lexer.input_remains();
 }

@@ -14,46 +14,20 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
-#include <expected>
 #include <functional>
-#include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
-#include "core/compile/source/location.hpp"
 #include "core/langs/asmb/ir_program.hpp"
-#include "core/langs/asmb/lexer.hpp"
 
 namespace pepp::tc {
-class MacroTable;
 struct InlineMacroDefinition;
 } // namespace pepp::tc
 
 namespace pepp::tc::asmb {
 class Context;
-
-// Split a token list into the source text of each comma-separated item (e.g., `.MACRO name a, b` or `name 1, 2`).
-std::vector<std::string> split_arguments(std::span<Token *const> tokens, const Lexer &lexer);
-
-// Reads the body of a .MACRO definition, then registers the macro.
-class MacroCapture {
-public:
-  struct Error {
-    enum class Kind { MissingNewline, Unterminated, Redefinition } kind;
-    support::LocationInterval location;
-    std::string macro;
-  };
-  // A .MACRO line was parsed, and its body follows.
-  void begin(InlineMacroDefinition *definition);
-  bool capturing() const { return _definition != nullptr; }
-  // Consume the body through the newline after the matching .ENDM, then register the macro.
-  std::expected<void, Error> capture(Tokens &tokens, Lexer &lexer, Context &ctx);
-
-private:
-  InlineMacroDefinition *_definition = nullptr;
-};
 
 // Formats a listing's four columns, for comments around each expanded macro.
 struct MacroComments {

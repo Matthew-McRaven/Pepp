@@ -87,7 +87,7 @@ protected:
   MachineIR *parse_loc();
   // Parse `.size NAME, EXPRESSION`.
   MachineIR *parse_size();
-  // Parse a .MACRO line. The parser captures the body from the lines that follow.
+  // Parse a .MACRO line. The parser reads the body from the lines that follow.
   MachineIR *parse_macro_definition();
   // Expands a macro. If an instruction shares its name, pass the operand error to throw if the macro fails too.
   MachineIR *parse_macro_instantiation(DiagnosticTable &, const std::string &macro, std::string_view written_name,
@@ -154,6 +154,8 @@ private:
   void parse_statements(DiagnosticTable &, std::vector<MachineIR *> *lines);
   // Consume an untaken group up to the next line which may end the skip.
   void skip_untaken_group();
+  // Consume a definition's body through the line of its .ENDM, then register the macro.
+  void parse_macro_body(DiagnosticTable &, InlineMacroDefinition &definition);
   // Accepts a number, symbol, character or expression.
   Operand parse_literal_argument();
   // Returns true for a nonzero condition. Evaluate conditions while parsing, since they choose which lines to parse.
@@ -171,7 +173,6 @@ private:
   StreamerBase _streamer;
   std::stack<Input> _inputs;
   MacroCounters _counters;
-  MacroCapture _macro_capture;
   // The location counter (`.`) of the line being parsed. Null until the line uses it.
   core::symbol::Entry *_location_counter = nullptr;
 };

@@ -167,7 +167,7 @@ TEST_CASE("Assembler macro definitions",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*][!throws]") {
   asmb::Context ctx;
   SECTION("Register the parameters and body") {
-    const auto lines = parse<Parser>(ctx, ".macro @A\n.byte 0xfe\n.endm\n.macro @B feed\n.byte \\feed\n.endm");
+    const auto lines = parse<Parser>(ctx, ".macro @A\n.byte 0xfe\n.endm\n.macro @B feed ; one\n.byte \\feed\n.endm");
     REQUIRE(lines.size() == 2);
     CHECK(dynamic_cast<InlineMacroDefinition *>(lines[0]));
     CHECK(dynamic_cast<InlineMacroDefinition *>(lines[1]));
@@ -191,9 +191,9 @@ TEST_CASE("Assembler macro definitions",
           std::vector<std::string>{"2: " + to_string(NullaryError::Macro_Unterminated)});
     CHECK(parse_errors<Parser>(ctx, "\n.endm") ==
           std::vector<std::string>{"2: " + to_string(NullaryError::Macro_UnmatchedEndm)});
-    // The parser reports a redefinition at its .ENDM.
-    CHECK(parse_errors<Parser>(ctx, ".macro @TEST\n.endm\n.macro @TEST\n.endm") ==
-          std::vector<std::string>{"4: " + to_string(UnaryError::Macro_Redefinition, "@TEST")});
+    CHECK(parse_errors<Parser>(ctx, ".macro @TEST\n.endm\n.macro @TEST\n.endm\n.byte") ==
+          std::vector<std::string>{"3: " + to_string(UnaryError::Macro_Redefinition, "@TEST"),
+                                   "5: " + to_string(NullaryError::Argument_ExpectedInteger)});
     // The invalid .BYTE checks that the parser still captures the body after rejecting the label.
     CHECK(parse_errors<Parser>(ctx, "x: .macro @LABELED\n.byte\n.endm") ==
           std::vector<std::string>{"1: " + to_string(NullaryError::SymbolDeclaration_Forbidden)});

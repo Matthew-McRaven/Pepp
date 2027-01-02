@@ -59,8 +59,6 @@ bool is_symbol_name(std::string_view text) noexcept;
 bool match_line_end(Tokens &tokens);
 // Consume a line marker (e.g., # 7 "a.c" 1) and renumber the lines after it, or consume nothing and return false.
 bool match_line_marker(Tokens &tokens, const Lexer &lexer, Context &ctx);
-// Consume tokens up to the end of the line, or optionally up to a comment.
-void skip_to_line_end(Tokens &tokens, bool before_comment);
 // True if the buffer holds unread tokens or the lexer holds unread text.
 bool input_remains(const Tokens &tokens, const Lexer &lexer);
 // The interval spanned by the tokens consumed since the last release().

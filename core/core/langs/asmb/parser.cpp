@@ -53,9 +53,12 @@ std::span<pepp::tc::MachineIR *const> pepp::tc::asmb::Parser::parse(DiagnosticTa
 }
 
 namespace {
+namespace support = pepp::tc::support;
+using pepp::tc::asmb::Context;
+using pepp::tc::asmb::Lexer;
 using pepp::tc::asmb::NullaryError;
-using pepp::tc::asmb::ParseError;
-using pepp::tc::asmb::UnaryError;
+using pepp::tc::asmb::Token;
+using pepp::tc::asmb::Tokens;
 
 NullaryError conditional_error(pepp::tc::asmb::Conditionals::Error error) {
   using E = pepp::tc::asmb::Conditionals::Error;
@@ -68,14 +71,73 @@ NullaryError conditional_error(pepp::tc::asmb::Conditionals::Error error) {
   PEPP_UNREACHABLE();
 }
 
-ParseError macro_error(const pepp::tc::asmb::MacroCapture::Error &error, pepp::tc::support::SourceFileID file) {
-  using K = pepp::tc::asmb::MacroCapture::Error::Kind;
-  switch (error.kind) {
-  case K::MissingNewline: return ParseError(NullaryError::Token_MissingNewline, {file, error.location});
-  case K::Unterminated: return ParseError(NullaryError::Macro_Unterminated, {file, error.location});
-  case K::Redefinition: return ParseError(UnaryError::Macro_Redefinition, {file, error.location}, error.macro);
+// Returns the source text of each item of a comma-separated token list (e.g., `1, 2`).
+std::vector<std::string> split_arguments(std::span<Token *const> tokens, const Lexer &lexer) {
+  const auto is_comma = [](const Token *token) { return token->is_punct(pepp::tc::lex::Punct::Comma); };
+  std::vector<std::string> ret;
+  if (tokens.empty()) return ret;
+  auto head = tokens.begin();
+  while (true) {
+    const auto tail = std::find_if(head, tokens.end(), is_comma);
+    if (head == tail) ret.emplace_back();
+    else ret.emplace_back(lexer.view({(*head)->location.span.lower(), (*(tail - 1))->location.span.upper()}));
+    if (tail == tokens.end()) break;
+    head = tail + 1;
   }
-  PEPP_UNREACHABLE();
+  return ret;
+}
+
+// The source occupied by a macro's body and .ENDM.
+struct MacroExtent {
+  // Excludes the newline ending the last line. A blank body has no interval.
+  std::optional<support::LocationInterval> body;
+  // The location just past .ENDM.
+  support::Location end;
+};
+
+// Consume a body through its .ENDM and return its extent, or nullopt if the input ends first.
+std::optional<MacroExtent> parse_macro_extent(Tokens &tokens, const Lexer &lexer, Context &ctx) {
+  MacroExtent ret;
+  std::optional<support::Location> first, last;
+  int depth = 1;
+  while (depth > 0 && input_remains(tokens, lexer)) {
+    // Apply a marker now, since it also renumbers the lines after the definition.
+    if (match_line_marker(tokens, lexer, ctx)) continue;
+    const auto &token = tokens.advance();
+    const auto location = token.location.span;
+    const auto dot =
+        token.is_category(pepp::tc::asmb::Category::Directive) ? bits::to_upper(token.text) : std::string{};
+    if (dot == "MACRO") ++depth;
+    else if (dot == "ENDM") --depth;
+
+    if (depth == 0) ret.end = location.upper();
+    else {
+      if (!first) first = location.lower();
+      if (!token.ends_line()) last = location.upper();
+    }
+  }
+  if (depth > 0) return std::nullopt;
+  else if (first && last) ret.body = support::LocationInterval{*first, *last};
+  return ret;
+}
+
+// Returns false if a macro already has this name and parameter count.
+bool register_macro(pepp::tc::InlineMacroDefinition &definition, const MacroExtent &extent, const Lexer &lexer,
+                    Context &ctx) {
+  auto macro = std::make_shared<pepp::tc::MacroDefinition>();
+  macro->name = std::string(definition.name);
+  for (const auto &parameter : definition.parameters)
+    macro->parameters.emplace_back(
+        pepp::tc::MacroDefinition::Parameter{.name = std::string(parameter), .default_value = std::nullopt});
+  if (extent.body) {
+    macro->body = lexer.view(*extent.body);
+    definition.body = ctx.arena().copy_text(macro->body);
+  }
+  if (const auto header = definition.location.span.lower(); header.valid())
+    definition.source = ctx.arena().copy_text(lexer.view({support::Location(header.row, 0), extent.end}));
+  if (!ctx.macros()->insert(macro)) return false;
+  definition.macro = macro.get();
+  return true;
 }
 
 // Returns true if the line gives its label an address or a value.
@@ -161,11 +223,23 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_statement(DiagnosticTable &di
   if (ret->has_attribute<SymbolDeclaration>() && !assigns_value_to_label(*ret))
     diag.add_message(diagnostic_location(ret->location), to_string(NullaryError::SymbolDeclaration_Forbidden),
                      Severity::Fatal);
-  // Parse the .MACRO line before capturing, so that its location excludes the body.
-  if (_macro_capture.capturing()) {
-    if (const auto ok = _macro_capture.capture(tokens, lexer, _ctx); !ok) throw macro_error(ok.error(), lexer.file());
-  }
+  // The line's location is set above, so it excludes the body consumed here.
+  if (ret->type() == InlineMacroDefinition::TYPE) parse_macro_body(diag, static_cast<InlineMacroDefinition &>(*ret));
   return ret;
+}
+
+void pepp::tc::asmb::Parser::parse_macro_body(DiagnosticTable &diag, InlineMacroDefinition &definition) {
+  auto &tokens = active_tokens();
+  const auto &lexer = active_lexer();
+  const auto extent = parse_macro_extent(tokens, lexer, _ctx);
+  if (!extent) throw ParseError(NullaryError::Macro_Unterminated, definition.location);
+  else if (!match_line_end(tokens))
+    throw ParseError(NullaryError::Token_MissingNewline, {lexer.file(), tokens.peek().location.span});
+  else if (!register_macro(definition, *extent, lexer, _ctx)) {
+    // match_line_end() consumed the newline, so a throw would make synchronize() skip the following line.
+    diag.add_message(diagnostic_location(definition.location),
+                     to_string(UnaryError::Macro_Redefinition, definition.name), Severity::Fatal);
+  }
 }
 
 void pepp::tc::asmb::Parser::skip_untaken_group() {
@@ -212,7 +286,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_line(DiagnosticTable &diag, c
 
 std::vector<std::string> pepp::tc::asmb::Parser::split_arguments_after(Tokens::TokenIndex start) {
   auto &tokens = active_tokens();
-  skip_to_line_end(tokens, true);
+  while (!tokens.peek().ends_line() && tokens.peek().category != lex::TokenCategory::Comment) tokens.advance();
   return split_arguments(tokens.matched_after(start), active_lexer());
 }
 
@@ -398,13 +472,8 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_macro_definition() {
   // A macro's name is not a symbol, and may use characters which expressions cannot (e.g., @TEST).
   auto name = match(tokens, lex::TokenCategory::Identifier);
   if (!name) throw error(NullaryError::Argument_ExpectedIdentifier);
-  Tokens::Mark parameters(tokens);
-  skip_to_line_end(tokens, false);
-  auto *definition = _ctx.make_line<InlineMacroDefinition>(
-      _ctx.arena().copy_text(name->text),
-      _ctx.arena().copy_texts(split_arguments(tokens.matched_after(parameters.token_index()), active_lexer())));
-  _macro_capture.begin(definition);
-  return definition;
+  return _ctx.make_line<InlineMacroDefinition>(_ctx.arena().copy_text(name->text),
+                                               _ctx.arena().copy_texts(split_remaining_arguments()));
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_macro_instantiation(DiagnosticTable &diag, const std::string &macro,

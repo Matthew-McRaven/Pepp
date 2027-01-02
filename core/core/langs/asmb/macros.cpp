@@ -14,11 +14,9 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/asmb/macros.hpp"
-#include <algorithm>
 #include <deque>
 #include <fmt/ranges.h>
 #include <ranges>
-#include <utility>
 #include "core/compile/ir_machine/attr/comment.hpp"
 #include "core/compile/ir_machine/attr/debug_scope.hpp"
 #include "core/compile/ir_machine/attr/symbol.hpp"
@@ -30,77 +28,6 @@
 #include "core/compile/macro/macro_table.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/langs/asmb/context.hpp"
-#include "core/langs/asmb/lexer.hpp"
-#include "core/text/ascii.hpp"
-
-std::vector<std::string> pepp::tc::asmb::split_arguments(std::span<Token *const> tokens, const Lexer &lexer) {
-  const auto is_comma = [](const Token *token) { return token->is_punct(lex::Punct::Comma); };
-  std::vector<std::string> ret;
-  if (tokens.empty()) return ret;
-  // Each item is the text from its first token to its last excluding the ,. An empty item has no tokens.
-  auto head = tokens.begin();
-  while (true) {
-    const auto tail = std::find_if(head, tokens.end(), is_comma);
-    if (head == tail) ret.emplace_back();
-    else ret.emplace_back(lexer.view({(*head)->location.span.lower(), (*(tail - 1))->location.span.upper()}));
-    if (tail == tokens.end()) break;
-    head = tail + 1;
-  }
-  return ret;
-}
-
-void pepp::tc::asmb::MacroCapture::begin(InlineMacroDefinition *definition) { _definition = definition; }
-
-std::expected<void, pepp::tc::asmb::MacroCapture::Error>
-pepp::tc::asmb::MacroCapture::capture(Tokens &tokens, Lexer &lexer, Context &ctx) {
-  using Kind = Error::Kind;
-  // Release the definition's tokens on every return, otherwise the next line's span includes them.
-  Tokens::Mark mark(tokens);
-  const auto definition = std::exchange(_definition, nullptr);
-  const std::string name(definition->name);
-  const auto start = lexer.cursor().location();
-  // Extent of the body's text, if it has any.
-  std::optional<support::Location> first, last, end;
-  for (int depth = 1; depth > 0;) {
-    if (!input_remains(tokens, lexer))
-      return std::unexpected(Error{Kind::Unterminated, {start, lexer.cursor().location()}, name});
-    // Apply a marker now, since it also renumbers the lines after the definition.
-    if (match_line_marker(tokens, lexer, ctx)) continue;
-    const auto &token = tokens.advance();
-    const auto location = token.location.span;
-    if (token.is_category(Category::Directive)) {
-      const auto dot = bits::to_upper(token.text);
-      if (dot == "MACRO") ++depth;
-      else if (dot == "ENDM" && --depth == 0) {
-        end = location.upper();
-        break;
-      }
-    }
-    if (!first) first = location.lower();
-    // The body excludes the newline ending its last line.
-    if (!token.ends_line()) last = location.upper();
-  }
-  // Nothing may follow .ENDM on its line.
-  if (input_remains(tokens, lexer))
-    if (const auto &newline = tokens.advance(); !newline.ends_line())
-      return std::unexpected(Error{Kind::MissingNewline, newline.location.span, name});
-
-  auto macro = std::make_shared<MacroDefinition>();
-  macro->name = name;
-  for (const auto &parameter : definition->parameters)
-    macro->parameters.emplace_back(
-        MacroDefinition::Parameter{.name = std::string(parameter), .default_value = std::nullopt});
-  if (first && last) {
-    macro->body = lexer.view({*first, *last});
-    definition->body = ctx.arena().copy_text(macro->body);
-  }
-  if (const auto header = definition->location.span.lower(); header.valid() && end)
-    definition->source = ctx.arena().copy_text(lexer.view({support::Location(header.row, 0), *end}));
-  if (!ctx.macros()->insert(macro))
-    return std::unexpected(Error{Kind::Redefinition, {start, last.value_or(start)}, name});
-  definition->macro = macro.get();
-  return {};
-}
 
 std::vector<pepp::tc::MachineIR *> pepp::tc::asmb::flatten_macros(Context &ctx, std::span<MachineIR *const> program,
                                                                   std::optional<MacroComments> comments) {
