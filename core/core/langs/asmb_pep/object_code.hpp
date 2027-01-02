@@ -51,7 +51,6 @@ struct SectionAnalysisResults {
 // Also extracts system-calls and memory-mapped IO declarations since this is the one time we iterate overthe whole IR
 // at once.
 SectionAnalysisResults split_to_sections(DiagnosticTable &diag, std::vector<MachineIR *> &prog,
-                                         const pepp::core::symbol::SymbolTable &symtab,
                                          asmb::SectionDescriptor initial_section = text_section);
 
 // Lay out sections using assign_addresses.

@@ -32,6 +32,7 @@
 #include "core/langs/asmb/elf_symbol.hpp"
 #include "core/langs/asmb/object_code.hpp"
 #include "core/langs/asmb/object_code_error.hpp"
+#include "core/langs/asmb/relocatable_value.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/ir_visitor.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
@@ -40,58 +41,16 @@
 #include "zpp_bits.h"
 
 namespace {
-using PepRelocation = pepp::bts::RelocationsPep;
-using pepp::tc::asmb::constant_plus_symbol_pattern;
-using pepp::tc::asmb::symbol_pattern;
-
-enum class IRFormat : u8 { OperandSpecifier, Byte, Word };
-
-struct FixupRule {
-  IRFormat format;
-  pepp::tc::asmb::OperandPattern operand;
-  PepRelocation fixup;
-};
-
-// Every (IR format, operand pattern) which needs to be relocated in Pep/10
-constexpr auto fixup_rules = std::to_array<FixupRule>({
-    {IRFormat::OperandSpecifier, symbol_pattern, PepRelocation::R_PEP10_ABS16},
-    {IRFormat::OperandSpecifier, constant_plus_symbol_pattern, PepRelocation::R_PEP10_ABS16},
-    // R_PEP10_ABS8 truncates an address to a byte.
-    {IRFormat::Byte, symbol_pattern, PepRelocation::R_PEP10_ABS8},
-    {IRFormat::Byte, constant_plus_symbol_pattern, PepRelocation::R_PEP10_ABS8},
-    {IRFormat::Word, symbol_pattern, PepRelocation::R_PEP10_ABS16},
-    {IRFormat::Word, constant_plus_symbol_pattern, PepRelocation::R_PEP10_ABS16},
-});
-static_assert(std::ranges::is_sorted(fixup_rules, {}, &FixupRule::format), "Rules must be pre-sorted");
-
 // Returns the line if it is an instruction with an operand specifier, otherwise nullptr.
 const pepp::tc::asmb_pep::InstructionLine *with_operand_specifier(const pepp::tc::MachineIR &line) {
   if (line.type() != pepp::tc::asmb_pep::InstructionLine::TYPE) return nullptr;
   const auto &pep_line = static_cast<const pepp::tc::asmb_pep::InstructionLine &>(line);
   return pep::is_unary(*pep_line.instruction.row) ? nullptr : &pep_line;
 }
-
-std::optional<IRFormat> format_of(const pepp::tc::MachineIR &line) {
-  using Which = pepp::tc::LiteralDirective::Which;
-  if (with_operand_specifier(line)) return IRFormat::OperandSpecifier;
-  else if (const auto *literal = dynamic_cast<const pepp::tc::LiteralDirective *>(&line)) {
-    if (literal->which == Which::Byte1) return IRFormat::Byte;
-    else if (literal->which == Which::Byte2 || literal->which == Which::Address2) return IRFormat::Word;
-  }
-  return std::nullopt;
-}
-
-// Returns the fixup rule for a line's operand, or nullptr if none matches.
-const FixupRule *find_fixup(const pepp::tc::MachineIR &line,
-                            const std::optional<pepp::tc::asmb::SimplifiedOperand> &operand) {
-  const auto format = format_of(line);
-  return format && operand ? pepp::tc::asmb::find_fixup_rule<FixupRule>(fixup_rules, *format, *operand) : nullptr;
-}
 } // namespace
 
 pepp::tc::asmb_pep::SectionAnalysisResults
 pepp::tc::asmb_pep::split_to_sections(DiagnosticTable &diag, std::vector<MachineIR *> &prog,
-                                      const pepp::core::symbol::SymbolTable &symtab,
                                       asmb::SectionDescriptor initial_section) {
   SectionAnalysisResults ret;
   auto &sections = ret.sections;
@@ -103,12 +62,6 @@ pepp::tc::asmb_pep::split_to_sections(DiagnosticTable &diag, std::vector<Machine
     return line->type() == static_cast<int>(MachineIR::Type::Empty) ||
            line->type() == static_cast<int>(MachineIR::Type::Comment) || line->type() == FileDirective::TYPE ||
            line->type() == LocDirective::TYPE;
-  };
-  // A symbol which can move must be used in a form which a fixup rule can relocate.
-  const auto check_operand = [&diag, &symtab](const MachineIR &line, const asmb::Operand &arg) {
-    if (value_needs_relocation(arg, symtab) && !find_fixup(line, simplify_operand(arg, symtab)))
-      diag.add_message(line.location, "operands referencing symbols must be of the form symbol [+ constant]",
-                       Severity::Error);
   };
   // Stack adjustments the debugger cannot follow statically.
   const auto check_sp_increment = [&diag](const InstructionLine &line) {
@@ -196,13 +149,9 @@ pepp::tc::asmb_pep::split_to_sections(DiagnosticTable &diag, std::vector<Machine
       break;
     }
     case InstructionLine::TYPE: {
-      if (const auto *instr = with_operand_specifier(*line)) {
-        check_operand(*line, instr->instruction.operand);
-        check_sp_increment(*instr);
-      }
+      if (const auto *instr = with_operand_specifier(*line)) check_sp_increment(*instr);
       break;
     }
-    case LiteralDirective::TYPE: check_operand(*line, static_cast<LiteralDirective *>(line)->argument); break;
     case InlineMacroDefinition::TYPE: [[fallthrough]];
     case MacroInstantiation::TYPE: throw std::logic_error("Cannot perform code generation on macros");
     case MachineFunction::TYPE: throw std::logic_error("Cannot perform code generation on function nodes");
@@ -247,8 +196,9 @@ struct ObjectVisitor : public IRVisitor {
   ObjectVisitor(DiagnosticTable &, const asmb::IRMemoryAddressTable<Address> &, const asmb::LinesByAddress &,
                 const asmb::SectionDescriptor &, bits::span<u8>, std::vector<asmb::Relocation> &,
                 const pepp::core::symbol::SymbolTable &);
-  // Record a relocation for the argument at offset into the section. False if it can't be relocated.
-  bool relocate(const MachineIR &line, const asmb::Operand &arg, u16 offset);
+  // Returns false after reporting an argument which cannot be encoded. Otherwise records its relocation, if any.
+  bool check_and_relocate(const MachineIR &line, const asmb::Operand &arg, asmb::ArgumentConstraint constraint,
+                          u16 offset);
   void visit(const EmptyLine *) override;
   void visit(const CommentLine *) override;
   void visit(const SymbolLine *) override;
@@ -275,14 +225,24 @@ pepp::tc::asmb_pep::ObjectVisitor::ObjectVisitor(DiagnosticTable &diag,
                                                  const pepp::core::symbol::SymbolTable &symtab)
     : diag(diag), ir_to_address(ir_to_address), out_bytes(out_bytes), relocations(relocs), symtab(symtab) {}
 
-bool pepp::tc::asmb_pep::ObjectVisitor::relocate(const MachineIR &line, const asmb::Operand &arg, u16 offset) {
-  const auto simplified = simplify_operand(arg, symtab);
-  const auto *rule = find_fixup(line, simplified);
-  // This should be a previously-reported error, but allow the object code to be generated without crashing.
-  if (!rule) return !value_needs_relocation(arg, symtab);
-  // Constants cannot move at link time.
-  else if (!simplified->symbols[0]->is_constant()) append_relocations(rule->fixup, *simplified, offset, relocations);
-  return true;
+bool pepp::tc::asmb_pep::ObjectVisitor::check_and_relocate(const MachineIR &line, const asmb::Operand &arg,
+                                                           asmb::ArgumentConstraint constraint, u16 offset) {
+  using E = asmb::ObjectCodeError;
+  using enum pepp::bts::RelocationsPep;
+  const auto value = asmb::evaluate_as_relocatable(arg, symtab);
+  if (value && value->is_absolute()) return asmb::validate_value(diag, line, value->constant, constraint);
+  else if (value && value->form() == asmb::OperandForm::Symbol && !value->function) {
+    // R_PEP10_ABS8 truncates an address to a byte, so every Pep argument may hold an address.
+    const auto *literal = dynamic_cast<const LiteralDirective *>(&line);
+    const auto type = literal && literal->which == LiteralDirective::Which::Byte1 ? R_PEP10_ABS8 : R_PEP10_ABS16;
+    relocations.push_back({.target = value->target(), .section_offset = offset, .type = bits::to_underlying(type)});
+    return true;
+  }
+  const auto not_symbol_offset = E::to_string(E::NullaryError::Argument_NotSymbolOffset);
+  const auto message =
+      value ? not_symbol_offset : asmb::evaluation_error_message(arg, value.error(), not_symbol_offset);
+  diag.add_message(line.location, message, Severity::Error);
+  return false;
 }
 
 void pepp::tc::asmb_pep::ObjectVisitor::visit(const EmptyLine *) {
@@ -304,8 +264,7 @@ void pepp::tc::asmb_pep::ObjectVisitor::visit(const InstructionLine *line) {
   if (!pep::is_unary(*instruction.row)) {
     const u16 offset = addr_info.address + 1; // Offset by 1 to reach operand specifier.
     const auto &operand = instruction.operand;
-    if (validate_argument(diag, *line, operand, symtab, *argument_constraint(*line), 16, true) &&
-        relocate(*line, operand, offset))
+    if (check_and_relocate(*line, operand, *argument_constraint(*line), offset))
       (void)serialize(operand, symtab, out_bytes.subspan(1).first(2), bits::Order::BigEndian);
     else std::ranges::fill(out_bytes.subspan(1).first(2), 0);
   }
@@ -321,10 +280,9 @@ void pepp::tc::asmb_pep::ObjectVisitor::visit(const AlignDirective *line) {
 void pepp::tc::asmb_pep::ObjectVisitor::visit(const LiteralDirective *line) {
   auto addr_info = ir_to_address.at(line);
   const auto &operand = line->argument;
-  // R_PEP10_ABS8 truncates an address to a byte, so every Pep argument may hold an address.
+  // Only .ASCII lacks a constraint, and a string needs no relocation.
   const auto constraint = argument_constraint(*line);
-  if ((!constraint || validate_argument(diag, *line, operand, symtab, *constraint, 16, true)) &&
-      relocate(*line, operand, addr_info.address))
+  if (!constraint || check_and_relocate(*line, operand, *constraint, addr_info.address))
     (void)serialize(operand, symtab, out_bytes.first(addr_info.size), bits::Order::BigEndian);
   else std::ranges::fill(out_bytes.first(addr_info.size), 0);
 

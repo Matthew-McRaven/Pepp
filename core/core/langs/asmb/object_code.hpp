@@ -18,7 +18,6 @@
 #pragma once
 
 #include <algorithm>
-#include <array>
 #include <limits>
 #include <list>
 #include <map>
@@ -39,7 +38,7 @@
 #include "core/formats/elf/packed_storage.hpp"
 #include "core/langs/asmb/ir_constraints.hpp"
 #include "core/langs/asmb/ir_program.hpp"
-#include "core/langs/expr/tree.hpp"
+#include "core/langs/expr/value.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::asmb {
@@ -231,63 +230,7 @@ struct Relocation {
   u32 type;            // Architecture specific, e.g., RelocationsPep.
 };
 
-// True if the operand depends on a symbol which can move (e.g., a label or undefined symbol) or it uses a relocation
-// function (%pcrel).
-bool value_needs_relocation(const Operand &operand, const pepp::core::symbol::SymbolTable &symtab);
-
-// Describe an operand which needs relocation, e.g., %hi(constant + symbol) is {Constant, Symbolic, Add, Call} with
-// function "%hi".
-struct OperandPattern {
-  std::span<const expr::Kind> kinds;
-  std::string_view function = {}; // If non-empty, the root of the tree must be a call to this function.
-};
-inline constexpr std::array symbol_kinds{expr::Kind::Symbolic};
-inline constexpr std::array constant_plus_symbol_kinds{expr::Kind::Constant, expr::Kind::Symbolic, expr::Kind::Add};
-// All architectures can relocate patterns `symbol` and `constant + symbol`.
-inline constexpr OperandPattern symbol_pattern{.kinds = symbol_kinds};
-inline constexpr OperandPattern constant_plus_symbol_pattern{.kinds = constant_plus_symbol_kinds};
-
-// An IR operand whose tree has been maximally reduced.
-struct SimplifiedOperand {
-  expr::Tree tree; // Empty for a lone symbol.
-  // The tree's first symbols in postfix order, or nullptr. The symbol table owns the entries.
-  std::array<const pepp::core::symbol::Entry *, 2> symbols{};
-  i64 addend = 0; // The tree's constant, sign-extended.
-
-  // Return true if the tree
-  // A lone symbol is treated as expr::Kind::Identifier.
-  bool matches(const OperandPattern &pattern) const;
-  // Must have matched a pattern which holds a symbol.
-  SymbolOffset target() const { return SymbolOffset{symbols[0], addend}; }
-};
-// Returns nullopt if the operand is neither a symbol nor an expression.
-std::optional<SimplifiedOperand> simplify_operand(const Operand &operand,
-                                                  const pepp::core::symbol::SymbolTable &symtab);
-// The operand as `symbol [+ constant]` where symbol may be a constant.
-std::optional<SymbolOffset> symbol_offset(const Operand &operand, const pepp::core::symbol::SymbolTable &symtab);
-
-// Append the relocation of type against operand's `[constant +] symbol` at offset.
-template <typename Type>
-  requires std::is_enum_v<Type>
-void append_relocations(Type type, const SimplifiedOperand &operand, u32 offset, std::vector<Relocation> &out) {
-  out.push_back(Relocation{.target = operand.target(), .section_offset = offset, .type = bits::to_underlying(type)});
-}
-
-// Each architecture keeps a table of fixup rules, sorted by IR format. Returns the first rule of format whose pattern
-// matches operand, or nullptr if none match.
-template <typename Rule, typename IRFormat>
-const Rule *find_fixup_rule(std::span<const Rule> rules, IRFormat format, const SimplifiedOperand &operand) {
-  for (const auto &rule : std::ranges::equal_range(rules, format, {}, &Rule::format))
-    if (operand.matches(rule.operand)) return &rule;
-  return nullptr;
-}
-
-// Report a diagnostic and return false if the operand cannot be encoded under the constraint. If narrowing_relocation
-// is set, a symbol too large for the field passes, since it needs a relocation.
-bool validate_argument(DiagnosticTable &diag, const MachineIR &line, const Operand &operand,
-                       const pepp::core::symbol::SymbolTable &symtab, ArgumentConstraint constraint, u8 address_bits,
-                       bool narrowing_relocation = false);
-// As above, for a value computed while generating object code (e.g., a branch's offset to its target).
+// Returns false after reporting a value which violates the constraint.
 bool validate_value(DiagnosticTable &diag, const MachineIR &line, expr::Value value, ArgumentConstraint constraint);
 
 // Must follow assign_addresses(), since .SIZE may subtract addresses.

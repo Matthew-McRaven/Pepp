@@ -63,7 +63,7 @@ TEST_CASE("Pepp macro ASM object code address assignment",
     REQUIRE(results.size() == 14);
     pepp::tc::DiagnosticTable diag;
     auto code = pepp::tc::asmb::flatten_macros(ctx, results);
-    auto result = pepp::tc::asmb_pep::split_to_sections(diag, code, ctx.symbol_table());
+    auto result = pepp::tc::asmb_pep::split_to_sections(diag, code);
     CHECK(diag.count() == 0);
     auto &sections = result.sections;
     auto addresses = pepp::tc::asmb_pep::assign_addresses(diag, sections);

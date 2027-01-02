@@ -54,7 +54,7 @@ DriverResult assemble_context(DriverResult result, const pep::Dialect &dialect, 
   const auto expanded = asmb_pep::flatten_macros(ctx, program, !formatting.listings.empty(),
                                                  formatting.listing_options.list_macro_definitions);
   auto flattened = asmb::flatten_functions(expanded);
-  auto split = asmb_pep::split_to_sections(result.diagnostics, flattened, ctx.symbol_table());
+  auto split = asmb_pep::split_to_sections(result.diagnostics, flattened);
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
 
   auto addresses = asmb_pep::assign_addresses(result.diagnostics, split.sections);

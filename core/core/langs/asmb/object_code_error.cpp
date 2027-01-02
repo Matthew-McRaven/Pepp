@@ -22,6 +22,8 @@ std::string pepp::tc::asmb::ObjectCodeError::to_string(NullaryError err) {
   case NullaryError::Argument_OddOffset: return "branch and jump offsets must be even";
   case NullaryError::Argument_UnpairedPcrelLo: return "%pcrel_lo must target an auipc using %pcrel_hi";
   case NullaryError::Argument_NotRelocatable: return "this use of a symbol cannot be relocated";
+  case NullaryError::Argument_NotSymbolOffset:
+    return "operands referencing symbols must be of the form symbol [+ constant]";
   }
   PEPP_UNREACHABLE();
 }

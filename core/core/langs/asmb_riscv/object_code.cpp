@@ -18,11 +18,14 @@
 #include "core/langs/asmb_riscv/object_code.hpp"
 #include <algorithm>
 #include <array>
+#include <expected>
 #include <fmt/format.h>
 #include <map>
 #include <set>
 #include <span>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <variant>
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
 #include "core/arch/riscv/isa/rv_base.hpp"
@@ -37,8 +40,10 @@
 #include "core/langs/asmb/elf_symbol.hpp"
 #include "core/langs/asmb/object_code.hpp"
 #include "core/langs/asmb/object_code_error.hpp"
+#include "core/langs/asmb/relocatable_value.hpp"
 #include "core/langs/asmb_riscv/ir_lines.hpp"
 #include "core/langs/asmb_riscv/text_format.hpp"
+#include "core/langs/expr/options.hpp"
 #include "core/macros.hpp"
 #include "core/math/bitmanip/copy.hpp"
 #include "ir_visitor.hpp"
@@ -234,8 +239,7 @@ std::optional<pepp::tc::asmb::SymbolOffset> branch_target(const pepp::tc::Machin
   if (line.type() != IntegerInstruction::TYPE) return std::nullopt;
   const auto &branch = static_cast<const IntegerInstruction &>(line);
   if (branch.mnemonic.type() != riscv::MnemonicDescriptor::Type::B) return std::nullopt;
-  const auto target = pepp::tc::asmb::symbol_offset(branch.imm, symtab);
-  return target && target->symbol->is_constant() ? std::nullopt : target;
+  return pepp::tc::asmb::symbol_offset(branch.imm, symtab);
 }
 
 // Mark as far each branch whose distance only the linker knows, since it may override a weak definition.
@@ -362,65 +366,42 @@ void pepp::tc::asmb_riscv::ObjectVisitor::visit(const SymbolLine *) {
 
 namespace {
 using RV = pepp::bts::RelocationsRISCV;
-using K = pepp::tc::expr::Kind;
-using pepp::tc::asmb::constant_plus_symbol_pattern;
-using pepp::tc::asmb::symbol_pattern;
-constexpr std::array call_of_symbol{K::Symbolic, K::Call};
-constexpr std::array call_of_constant_plus_symbol{K::Constant, K::Symbolic, K::Add, K::Call};
-constexpr std::array symbol_minus_counter{K::Symbolic, K::LocationCounter, K::Subtract};
-constexpr std::array constant_plus_symbol_minus_counter{K::Constant, K::Symbolic, K::Add, K::LocationCounter,
-                                                        K::Subtract};
-// The subtrahend is an Identifier, so that `symbol - .` matches only R_RISCV_32_PCREL.
-constexpr std::array symbol_minus_symbol{K::Symbolic, K::Identifier, K::Subtract};
-constexpr std::array constant_plus_symbol_minus_symbol{K::Constant, K::Symbolic, K::Add, K::Identifier, K::Subtract};
+using Form = pepp::tc::asmb::OperandForm;
+using pepp::tc::asmb::RelocatableValue;
 
 // The format of the IR an operand is encoded into. Fixup rules are keyed, and sorted, by format.
 enum class IRFormat : u8 { B, J, U, I, S, Word, Half, Byte };
 
-// A relocation of the form `[constant +] a - b` references two symbols and therefore generates two relocations.
-// Generate a ADD (field + constant + a) and a SUB (field - B)
+// The ADD (field + constant + a) and SUB (field - b) relocations for `a - b [+ constant]`.
 struct Difference {
   RV add;
   RV sub;
 };
 struct FixupRule {
   IRFormat format;
-  pepp::tc::asmb::OperandPattern operand;
+  Form form;
+  std::string_view function; // Empty for a rule without a relocation function.
   std::variant<RV, Difference> fixup;
 };
 
-// Every (IR format, operand shape) which a relocation can express.
+// Every (IR format, operand form, function) which a relocation can express.
 constexpr auto fixup_rules = std::to_array<FixupRule>({
-    {IRFormat::B, symbol_pattern, RV::R_RISCV_BRANCH},
-    {IRFormat::B, constant_plus_symbol_pattern, RV::R_RISCV_BRANCH},
-    {IRFormat::J, symbol_pattern, RV::R_RISCV_JAL},
-    {IRFormat::J, constant_plus_symbol_pattern, RV::R_RISCV_JAL},
-    {IRFormat::U, {call_of_symbol, "%hi"}, RV::R_RISCV_HI20},
-    {IRFormat::U, {call_of_constant_plus_symbol, "%hi"}, RV::R_RISCV_HI20},
-    {IRFormat::U, {call_of_symbol, "%pcrel_hi"}, RV::R_RISCV_PCREL_HI20},
-    {IRFormat::U, {call_of_constant_plus_symbol, "%pcrel_hi"}, RV::R_RISCV_PCREL_HI20},
+    {IRFormat::B, Form::Symbol, "", RV::R_RISCV_BRANCH},
+    {IRFormat::J, Form::Symbol, "", RV::R_RISCV_JAL},
+    {IRFormat::U, Form::Symbol, "%hi", RV::R_RISCV_HI20},
+    {IRFormat::U, Form::Symbol, "%pcrel_hi", RV::R_RISCV_PCREL_HI20},
     // Also relocates the jalr after the auipc.
-    {IRFormat::U, {call_of_symbol, "%call_plt"}, RV::R_RISCV_CALL_PLT},
-    {IRFormat::U, {call_of_constant_plus_symbol, "%call_plt"}, RV::R_RISCV_CALL_PLT},
-    {IRFormat::I, {call_of_symbol, "%lo"}, RV::R_RISCV_LO12_I},
-    {IRFormat::I, {call_of_constant_plus_symbol, "%lo"}, RV::R_RISCV_LO12_I},
-    {IRFormat::I, {call_of_symbol, "%pcrel_lo"}, RV::R_RISCV_PCREL_LO12_I},
-    {IRFormat::I, {call_of_constant_plus_symbol, "%pcrel_lo"}, RV::R_RISCV_PCREL_LO12_I},
-    {IRFormat::S, {call_of_symbol, "%lo"}, RV::R_RISCV_LO12_S},
-    {IRFormat::S, {call_of_constant_plus_symbol, "%lo"}, RV::R_RISCV_LO12_S},
-    {IRFormat::S, {call_of_symbol, "%pcrel_lo"}, RV::R_RISCV_PCREL_LO12_S},
-    {IRFormat::S, {call_of_constant_plus_symbol, "%pcrel_lo"}, RV::R_RISCV_PCREL_LO12_S},
+    {IRFormat::U, Form::Symbol, "%call_plt", RV::R_RISCV_CALL_PLT},
+    {IRFormat::I, Form::Symbol, "%lo", RV::R_RISCV_LO12_I},
+    {IRFormat::I, Form::Symbol, "%pcrel_lo", RV::R_RISCV_PCREL_LO12_I},
+    {IRFormat::S, Form::Symbol, "%lo", RV::R_RISCV_LO12_S},
+    {IRFormat::S, Form::Symbol, "%pcrel_lo", RV::R_RISCV_PCREL_LO12_S},
     // Only a word may hold an address, while any data may hold a difference.
-    {IRFormat::Word, symbol_pattern, RV::R_RISCV_32},
-    {IRFormat::Word, constant_plus_symbol_pattern, RV::R_RISCV_32},
-    {IRFormat::Word, {symbol_minus_counter}, RV::R_RISCV_32_PCREL},
-    {IRFormat::Word, {constant_plus_symbol_minus_counter}, RV::R_RISCV_32_PCREL},
-    {IRFormat::Word, {symbol_minus_symbol}, Difference{RV::R_RISCV_ADD32, RV::R_RISCV_SUB32}},
-    {IRFormat::Word, {constant_plus_symbol_minus_symbol}, Difference{RV::R_RISCV_ADD32, RV::R_RISCV_SUB32}},
-    {IRFormat::Half, {symbol_minus_symbol}, Difference{RV::R_RISCV_ADD16, RV::R_RISCV_SUB16}},
-    {IRFormat::Half, {constant_plus_symbol_minus_symbol}, Difference{RV::R_RISCV_ADD16, RV::R_RISCV_SUB16}},
-    {IRFormat::Byte, {symbol_minus_symbol}, Difference{RV::R_RISCV_ADD8, RV::R_RISCV_SUB8}},
-    {IRFormat::Byte, {constant_plus_symbol_minus_symbol}, Difference{RV::R_RISCV_ADD8, RV::R_RISCV_SUB8}},
+    {IRFormat::Word, Form::Symbol, "", RV::R_RISCV_32},
+    {IRFormat::Word, Form::SymbolMinusCounter, "", RV::R_RISCV_32_PCREL},
+    {IRFormat::Word, Form::SymbolMinusSymbol, "", Difference{RV::R_RISCV_ADD32, RV::R_RISCV_SUB32}},
+    {IRFormat::Half, Form::SymbolMinusSymbol, "", Difference{RV::R_RISCV_ADD16, RV::R_RISCV_SUB16}},
+    {IRFormat::Byte, Form::SymbolMinusSymbol, "", Difference{RV::R_RISCV_ADD8, RV::R_RISCV_SUB8}},
 });
 static_assert(std::ranges::is_sorted(fixup_rules, {}, &FixupRule::format), "Rules must be pre-sorted");
 
@@ -447,47 +428,62 @@ std::optional<IRFormat> format_of(const pepp::tc::MachineIR &line) {
   return std::nullopt;
 }
 
+// Returns nullptr if the IR format has no relocation for the value.
+const FixupRule *find_fixup_rule(IRFormat format, const RelocatableValue &value) {
+  const auto form = value.form();
+  const auto function = value.function ? value.function->name : std::string_view{};
+  for (const auto &rule : std::ranges::equal_range(fixup_rules, format, {}, &FixupRule::format))
+    if (rule.form == form && rule.function == function) return &rule;
+  return nullptr;
+}
+
 struct AppendFixup {
-  const pepp::tc::asmb::SimplifiedOperand &operand;
+  const RelocatableValue &value;
   u32 offset;
   std::vector<pepp::tc::asmb::Relocation> &out;
 
-  void operator()(RV type) const { pepp::tc::asmb::append_relocations(type, operand, offset, out); }
+  void operator()(RV type) const { append(value.target(), type); }
   void operator()(const Difference &difference) const {
     // Append ADD before SUB, because fixup_value selects a field's value by the first type appended.
-    pepp::tc::asmb::append_relocations(difference.add, operand, offset, out);
-    const auto sub = bits::to_underlying(difference.sub);
-    out.push_back(pepp::tc::asmb::Relocation{.target = {operand.symbols[1], 0}, .section_offset = offset, .type = sub});
+    append(value.target(), difference.add);
+    append({value.sub_symbol, 0}, difference.sub);
+  }
+  void append(pepp::tc::asmb::SymbolOffset target, RV type) const {
+    out.push_back({.target = target, .section_offset = offset, .type = bits::to_underlying(type)});
   }
 };
 
-// If operand violates constraint then nullopt else value.
-std::optional<u32> checked_value(pepp::tc::DiagnosticTable &diag, const pepp::tc::MachineIR &line,
-                                 const pepp::tc::asmb::Operand &value, const pepp::core::symbol::SymbolTable &symtab,
-                                 pepp::tc::asmb::ArgumentConstraint constraint) {
-  if (!pepp::tc::asmb::validate_argument(diag, line, value, symtab, constraint, 32)) return std::nullopt;
-  return pepp::tc::asmb::value_as<u32>(value, symtab);
+// Returns the diagnostic for an operand which is neither absolute nor matched by a fixup rule.
+std::string unmatched_operand_message(const pepp::tc::asmb::Operand &operand,
+                                      const std::expected<RelocatableValue, pepp::tc::expr::EvaluationError> &value,
+                                      pepp::tc::asmb::ArgumentConstraint constraint) {
+  using E = pepp::tc::asmb::ObjectCodeError;
+  const auto not_relocatable = E::to_string(E::NullaryError::Argument_NotRelocatable);
+  if (!value) return pepp::tc::asmb::evaluation_error_message(operand, value.error(), not_relocatable);
+  // Without a rule, a field is too narrow for a symbol's address.
+  else if (value->form() == Form::Symbol && !value->function)
+    return E::to_string(E::UnaryError::Argument_AddressDoesNotFit, to_string(constraint));
+  return not_relocatable;
 }
 } // namespace
 
 std::optional<u32> pepp::tc::asmb_riscv::ObjectVisitor::operand_field(const MachineIR &line, const asmb::Operand &value,
                                                                       asmb::ArgumentConstraint constraint,
                                                                       u32 address) {
-  const auto format = format_of(line);
-  const auto operand = format ? simplify_operand(value, symtab) : std::nullopt;
-  if (const auto *rule = operand ? find_fixup_rule<FixupRule>(fixup_rules, *format, *operand) : nullptr) {
-    // A constant symbol cannot be moved.
-    if (operand->symbols[0]->is_constant()) return checked_value(diag, line, value, symtab, constraint);
-    const auto first = relocations.size();
-    std::visit(AppendFixup{*operand, address, relocations}, rule->fixup);
-    return fixup_value(line, std::span(relocations).subspan(first), address);
+  const auto evaluated = asmb::evaluate_as_relocatable(value, symtab);
+  if (evaluated && evaluated->is_absolute()) {
+    if (!asmb::validate_value(diag, line, evaluated->constant, constraint)) return std::nullopt;
+    return static_cast<u32>(evaluated->constant.bits);
+  } else if (evaluated) {
+    const auto format = format_of(line);
+    if (const auto *rule = format ? find_fixup_rule(*format, *evaluated) : nullptr) {
+      const auto first = relocations.size();
+      std::visit(AppendFixup{*evaluated, address, relocations}, rule->fixup);
+      return fixup_value(line, std::span(relocations).subspan(first), address);
+    }
   }
-  // A `symbol [+ constant]` is left to validate_argument
-  if (!symbol_offset(value, symtab) && value_needs_relocation(value, symtab)) {
-    const auto message = asmb::ObjectCodeError::to_string(asmb::ObjectCodeError::NullaryError::Argument_NotRelocatable);
-    diag.add_message(line.location, message, Severity::Error);
-    return std::nullopt;
-  } else return checked_value(diag, line, value, symtab, constraint);
+  diag.add_message(line.location, unmatched_operand_message(value, evaluated, constraint), Severity::Error);
+  return std::nullopt;
 }
 
 std::optional<u32> pepp::tc::asmb_riscv::ObjectVisitor::fixup_value(const MachineIR &line,
@@ -530,12 +526,11 @@ std::optional<pepp::tc::asmb::SymbolOffset> pepp::tc::asmb_riscv::ObjectVisitor:
   else if (const auto *instr = dynamic_cast<const IntegerInstruction *>(found->second);
            !instr || instr->mnemonic.type() != riscv::MnemonicDescriptor::Type::U)
     return std::nullopt;
-  else if (const auto operand = simplify_operand(instr->imm, symtab); !operand) return std::nullopt;
-  else if (const auto *rule = find_fixup_rule<FixupRule>(fixup_rules, IRFormat::U, *operand); !rule)
-    return std::nullopt;
+  else if (const auto value = asmb::evaluate_as_relocatable(instr->imm, symtab); !value) return std::nullopt;
+  else if (const auto *rule = find_fixup_rule(IRFormat::U, *value); !rule) return std::nullopt;
   else if (const auto *type = std::get_if<RV>(&rule->fixup); !type || *type != RV::R_RISCV_PCREL_HI20)
     return std::nullopt;
-  else return operand->target();
+  else return value->target();
 }
 
 void pepp::tc::asmb_riscv::ObjectVisitor::emit_line(const IntegerInstruction *line) {

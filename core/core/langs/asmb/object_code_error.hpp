@@ -22,6 +22,7 @@ struct ObjectCodeError {
   enum class NullaryError {
     Argument_OddOffset,
     Argument_NotRelocatable,
+    Argument_NotSymbolOffset,
     Argument_UnpairedPcrelLo, // %pcrel_lo must target an instruction using %pcrel_hi.
   };
   enum class UnaryError {

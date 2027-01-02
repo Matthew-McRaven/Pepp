@@ -32,6 +32,7 @@
 #include "core/compile/symbol/symbol_table.hpp"
 #include "core/formats/elf/riscv_attributes.hpp"
 #include "core/langs/asmb/expression_operand.hpp"
+#include "core/langs/asmb/relocatable_value.hpp"
 #include "core/langs/asmb_riscv/expression_options.hpp"
 #include "core/langs/asmb_riscv/lexer.hpp"
 #include "core/langs/asmb_riscv/object_code.hpp"
@@ -433,9 +434,10 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_equate(core::symbol::En
   else if (minimum_size(arg, _ctx.symbol_table()) > 4) throw error(NullaryError::Argument_Exceeded4Bytes);
 
   decltype(entry.value) value;
-  // A symbol may be a forward reference, but any other argument must be constant.
-  if (const auto target = asmb::symbol_offset(arg, _ctx.symbol_table()); !target)
-    value = asmb::to_constant(constant_value(arg, NullaryError::Argument_SymbolicEquate), 4);
+  // Alias a lone symbol, even a constant one, or a label [+ constant]. Other arguments must be constant.
+  const auto *reference = std::get_if<asmb::SymbolReference>(&arg);
+  const auto target = reference ? std::optional(reference->target) : asmb::symbol_offset(arg, _ctx.symbol_table());
+  if (!target) value = asmb::to_constant(constant_value(arg, NullaryError::Argument_SymbolicEquate), 4);
   else if (&aliased_symbol(*target->symbol) == &entry) throw error(UnaryError::Equate_DefinitionLoop, entry.name);
   else value = Alias{target->symbol, target->addend};
   // A redefinition could close a loop of aliases, so leave it for split_to_sections() to reject.

@@ -159,7 +159,7 @@ Assembled assemble_lines(pepp::tc::asmb::Context &ctx, pepp::tc::DiagnosticTable
   using namespace pepp::tc;
   using namespace pepp::bts;
   Assembled ret{.code = std::move(code)};
-  ret.split = asmb_pep::split_to_sections(diag, ret.code, ctx.symbol_table());
+  ret.split = asmb_pep::split_to_sections(diag, ret.code);
   ret.addresses = asmb_pep::assign_addresses(diag, ret.split.sections);
   asmb::assign_symbol_sizes(diag, ret.code, ctx.symbol_table());
   ret.object_code = asmb_pep::to_object_code(diag, ret.addresses, ret.split.sections, ctx.symbol_table());
@@ -462,15 +462,18 @@ TEST_CASE("Pepp ASM object code elf", "[scope:core][scope:core.langs][level:asmb
       auto results = p.parse(diag);
       REQUIRE(diag.count() == 0);
       auto code = pepp::tc::asmb::flatten_macros(ctx, results);
-      (void)pepp::tc::asmb_pep::split_to_sections(diag, code, ctx.symbol_table());
+      auto split = pepp::tc::asmb_pep::split_to_sections(diag, code);
+      const auto addresses = pepp::tc::asmb_pep::assign_addresses(diag, split.sections);
+      (void)pepp::tc::asmb_pep::to_object_code(diag, addresses, split.sections, ctx.symbol_table());
       return diag.count();
     };
     CHECK(diagnostics("a:.BLOCK 1\nLDWA a,d\nLDWA a + 1,d\nLDWA 1 + a,d\nLDWA 1 + 2,d") == 0);
     CHECK(diagnostics("a:.BLOCK 1\nLDWA a - 1,d\nm:.EQUATE 1 + 2") == 0);
     CHECK(diagnostics("a:.BLOCK 1\nb:.BLOCK 1\nLDWA a + b,d") == 1);
     CHECK(diagnostics("a:.BLOCK 1\nb:.BLOCK 1\nLDWA a - b,d") == 1);
-    CHECK(diagnostics("a:.BLOCK 1\nLDWA 1 - a,d") == 1); // A - S is not a valid relocation type.
-    // Constants, including equates, are gathered first, so this reduces to constant + symbol.
+    CHECK(diagnostics("a:.BLOCK 1\nLDWA 1 - a,d") == 1);       // A - S is not a valid relocation type.
+    CHECK(diagnostics("a:.BLOCK 1\nLDWA a + 0x10000,d") == 1); // The constant is wider than an address.
+    // Literals and equates combine into one addend.
     CHECK(diagnostics("k:.EQUATE 4\na:.BLOCK 1\nLDWA 1 + a - k * 3,d") == 0);
     CHECK(diagnostics("a:.BLOCK 1\nLDWA (a + 1) * 2,d") == 1); // A scaled symbol cannot be relocated.
   }

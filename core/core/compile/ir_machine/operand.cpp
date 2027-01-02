@@ -169,10 +169,15 @@ pepp::tc::asmb::evaluate(const Operand &operand, const core::symbol::SymbolTable
   return std::visit(f, operand);
 }
 
+pepp::tc::expr::Value pepp::tc::asmb::with_default_sign(expr::Value value, expr::Type default_type) {
+  if (value.type.sign == Bits) value.type.sign = default_type.sign;
+  return value;
+}
+
 std::expected<pepp::tc::expr::Value, pepp::tc::expr::EvaluationError>
 pepp::tc::asmb::evaluate(const Expression &expression, const expr::ValueOf &value_of) {
   auto value = expr::evaluate_expression(*expression.tree, expression.default_type, value_of, expression.operators);
-  if (value && value->type.sign == Bits) value->type.sign = expression.default_type.sign;
+  if (value) return with_default_sign(*value, expression.default_type);
   return value;
 }
 
@@ -199,12 +204,5 @@ pepp::tc::expr::ValueOf pepp::tc::asmb::values_of(const core::symbol::SymbolTabl
   return [table = &symtab, default_type](const expr::Identifier &id) -> expr::EvaluatedSymbol {
     if (const auto *entry = table->get(id.name)) return {entry->state, symbol_value(*entry, default_type)};
     return {};
-  };
-}
-
-pepp::tc::expr::TypeOf pepp::tc::asmb::types_of(const core::symbol::SymbolTable &symtab, expr::Type default_type) {
-  return [table = &symtab, default_type](const expr::Identifier &id) -> expr::Type {
-    if (const auto *entry = table->get(id.name)) return symbol_value(*entry, default_type).type;
-    return {default_type.bits, Unsigned};
   };
 }

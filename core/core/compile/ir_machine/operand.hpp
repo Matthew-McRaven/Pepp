@@ -129,7 +129,9 @@ std::string to_string(const Operand &operand, bits::NumericEscapes numeric = bit
 // Returns the operand's value. An expression looks up its identifiers in the symbol table.
 std::expected<expr::Value, expr::EvaluationError> evaluate(const Operand &operand,
                                                            const core::symbol::SymbolTable &symtab);
-// A value of Signedness::Bits takes the default type's sign (e.g., ~15 is -16 in RISC-V).
+// Returns the value with the default type's sign if its sign is Signedness::Bits (e.g., ~15 is -16 in RISC-V).
+expr::Value with_default_sign(expr::Value value, expr::Type default_type);
+// Applies with_default_sign() to the result.
 std::expected<expr::Value, expr::EvaluationError> evaluate(const Expression &expression, const expr::ValueOf &value_of);
 
 // Returns a constant as Signed or Bits at its own width if that width is 1, 2, 4 or 8 bytes. Otherwise returns the
@@ -140,7 +142,5 @@ expr::Value symbol_value(const core::symbol::Entry &entry, expr::Type default_ty
 expr::ValueOf constants_of(const core::symbol::SymbolTable &symtab, expr::Type default_type);
 // Like constants_of, but reports every symbol's value, using 0 where a symbol has none.
 expr::ValueOf values_of(const core::symbol::SymbolTable &symtab, expr::Type default_type);
-// Returns the type of a symbol's value from values_of, or the unsigned default type for a name the table lacks.
-expr::TypeOf types_of(const core::symbol::SymbolTable &symtab, expr::Type default_type);
 
 } // namespace pepp::tc::asmb

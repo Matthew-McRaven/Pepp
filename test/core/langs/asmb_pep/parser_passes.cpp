@@ -133,7 +133,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     REQUIRE(results.size() == 3);
     auto code = pepp::tc::asmb::flatten_macros(ctx, results);
     pepp::tc::DiagnosticTable diag;
-    auto split = pepp::tc::asmb_pep::split_to_sections(diag, code, ctx.symbol_table());
+    auto split = pepp::tc::asmb_pep::split_to_sections(diag, code);
     (void)pepp::tc::asmb_pep::assign_addresses(diag, split.sections); // Gives x its address and k its value.
     const auto line = dynamic_cast<asmb_pep::InstructionLine *>(results[2]);
     REQUIRE(line);
@@ -271,7 +271,7 @@ TEST_CASE("Pepp ASM symbol-only lines", "[scope:core][scope:core.langs][level:as
   // Each label takes its target's location. Each section starts at 0, so A=[0..12) and B=[0..2).
   auto flat = pepp::tc::asmb::flatten_macros(ctx, lines);
   pepp::tc::DiagnosticTable diag;
-  auto split = asmb_pep::split_to_sections(diag, flat, ctx.symbol_table());
+  auto split = asmb_pep::split_to_sections(diag, flat);
   CHECK(diag.count() == 0);
   auto &sections = split.sections;
   auto addresses = asmb_pep::assign_addresses(diag, sections);
