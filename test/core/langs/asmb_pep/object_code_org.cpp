@@ -28,13 +28,18 @@ using asmb_test::value_of;
 TEST_CASE("Pepp ASM object code .ORG and .ALIGN pad to an offset",
           "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {
   // A section may have several .ORGs, and each section counts from 0. The second .ALIGN needs no padding.
-  auto result = assemble(".WORD 10\n.ORG 0x0008\na: .WORD 20\n.ORG 0x000C\n"
+  auto result = assemble(".WORD 10\nd:\n.ORG 0x0008\na: .WORD 20\n.ORG 0x000C\n"
                          ".SECTION \"b\", \"rw\"\n.ORG 0x0004\nb: .BYTE 1\n"
                          ".ALIGN 16\nc: .ALIGN 2\n.BYTE 2\n");
   REQUIRE(result.diagnostics.count() == 0);
   CHECK(value_of(result, "a") == 8);
   CHECK(value_of(result, "b") == 4);
   CHECK(value_of(result, "c") == 16);
+  // A .ORG pads after the labels above it.
+  const auto *d = location_of(*result.context->symbol_table().get("d"));
+  REQUIRE(d);
+  CHECK(d->address == 2);
+  CHECK(d->size == 0);
   // The padding is zeros, so offsets into the object code equal addresses.
   CHECK(bytes_of(result, ".text") == std::vector<u8>{0, 10, 0, 0, 0, 0, 0, 0, 0, 20, 0, 0});
   CHECK(bytes_of(result, "b") == std::vector<u8>{0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2});

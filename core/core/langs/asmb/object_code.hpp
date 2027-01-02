@@ -62,31 +62,45 @@ template <typename Address> bool check_total_size(DiagnosticTable &diag, const s
                    fmt::format("object code must fit within {} bytes.", limit), Severity::Fatal);
   return false;
 }
+
+// Assigns the address to a symbol-only line and its symbol, both with size 0.
+template <typename Address>
+void assign_label_address(IRMemoryAddressTable<Address> &addresses, const SymbolLine &line, u16 section,
+                          const SectionDescriptor &desc, typename Address::Type base_address) {
+  addresses.container.emplace_back(&line, Address(base_address, 0, desc.section_index));
+  line.symbol.entry->value = pepp::core::symbol::Location{.section = section, .address = base_address};
+}
+
+// Pads the section to a .ORG's target and returns the new location counter. Reports a backwards .ORG and skips it.
+template <typename Address>
+typename Address::Type pad_to_org(DiagnosticTable &diag, IRMemoryAddressTable<Address> &addresses,
+                                  const OrgDirective &line, SectionDescriptor &desc,
+                                  typename Address::Type base_address) {
+  const auto target = static_cast<typename Address::Type>(immediate_value(line.argument));
+  if (target < base_address) {
+    const auto message =
+        fmt::format("cannot move location counter backwards (from {:#x} to {:#x})", base_address, target);
+    diag.add_message(line.location, message, Severity::Error);
+    return base_address;
+  }
+  // Pad to the target, so that offsets into the section's object code equal its addresses.
+  const typename Address::Type padding = target - base_address;
+  if (padding > 0) addresses.container.emplace_back(&line, Address(base_address, padding, desc.section_index));
+  desc.byte_count += padding;
+  return target;
+}
+
+// Gives a line's location to its own label and to the labels of the symbol-only lines above it.
+inline void set_label_locations(const MachineIR &line, const pepp::core::symbol::Location &location,
+                                std::vector<pepp::core::symbol::Entry *> &preceding_labels) {
+  for (auto *symbol : preceding_labels) symbol->value = location;
+  preceding_labels.clear();
+  if (const auto *declaration = line.typed_attribute<SymbolDeclaration>()) declaration->entry->value = location;
+}
 } // namespace detail
 
 inline bool is_org(const MachineIR &line) {
   return line.type() == OrgDirective::TYPE && static_cast<const OrgDirective &>(line).which == OrgDirective::Which::ORG;
-}
-
-// For all symbol-only lines, find the next line which generates object code and assign it to the SymbolLine's target
-// pointer. If there is no "next line" before the next .ORG or the end of the section then the target will be nullptr
-// and we will need special handling in assign_addresses. If a label is placed at the end of a section that is re-opened
-// later, the symbol-only line should target lines in the re-opened section.
-inline void link_symbol_lines(std::vector<MachineIR *> &section) {
-  // Symbol-only lines since the last line which generated object code.
-  std::vector<SymbolLine *> waiting;
-  const auto resolve = [&](const MachineIR *target) {
-    for (auto *line : waiting) line->target = target;
-    waiting.clear();
-  };
-  for (const auto &line : section) {
-    using enum MachineIR::Type;
-    if (line->type() == static_cast<int>(Symbol)) waiting.push_back(static_cast<SymbolLine *>(line));
-    // Do not target across .ORGs
-    else if (is_org(*line)) resolve(nullptr);
-    else if (line->object_code_size(0).has_value()) resolve(line);
-  }
-  resolve(nullptr);
 }
 
 inline void suppress_object_code(MachineIR &line) {
@@ -116,8 +130,7 @@ inline void assign_location_counter(const MachineIR &line, u16 section, u32 addr
   const auto *counter = line.typed_attribute<LocationCounterDeclaration>();
   // An alias of the line's label already has the address.
   if (!counter || std::holds_alternative<pepp::core::symbol::Alias>(counter->entry->value)) return;
-  counter->entry->value =
-      pepp::core::symbol::Location{.section = section, .address = address, .size = 0, .is_code = false};
+  counter->entry->value = pepp::core::symbol::Location{.section = section, .address = address};
 }
 
 // Assign each line its offset into its section. If the size of a line changes, call this again.
@@ -129,45 +142,32 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag, std::vecto
   static const auto max_address = std::numeric_limits<addr_t>::max();
   static const u64 MODULUS = static_cast<u64>(max_address) + 1;
 
-  for (auto &[desc, ir] : prog) link_symbol_lines(ir);
-
-  // Pre-allocate vector according to the total size of the IR lines in all sections.
-  // This overrserves storage---not all IR lines generate object code---but is a stable upper bound and avoid
-  // reallocation in the address-assignment loop.
-  i64 size = 0;
-  for (const auto &[desc, ir] : prog) size += ir.size();
-  // ITEMS ARE NOT INSERTED IN SORTED ORDER. DO NOT USE AS A MAP UNTIL SORTING.
-  // Since all IR lines across all sections have unique (C++) addresses, we can blindly append and sort later.
-  // This gives O(1) insert rather than  n* O(nlgn) with the requirement for a manual sort before returning.
+  // Every line gets at most one entry, so the table never reallocates.
+  i64 line_count = 0;
+  for (const auto &[desc, ir] : prog) line_count += ir.size();
   IRMemoryAddressTable<Address> ret;
-  ret.container.reserve(size);
+  ret.container.reserve(line_count);
 
   for (u16 section = 0; section < prog.size(); ++section) {
     auto &[sec_desc, ir] = prog[section];
     addr_t base_address = 0;
     sec_desc.byte_count = 0;
-    for (auto &line : ir) {
-      auto maybe_size = line->object_code_size(base_address);
-      const addr_t symbol_base = base_address;
-      const auto size = maybe_size.value_or(0);
-
-      // Perform special handling for non-code-generating directives
+    // Labels which take the location of the next line with a size, unless a .ORG comes first.
+    std::vector<pepp::core::symbol::Entry *> preceding_labels;
+    for (const auto *line : ir) {
       using Type = MachineIR::Type;
       switch (line->type()) {
+      case (int)Type::Symbol: {
+        const auto &label = static_cast<const SymbolLine &>(*line);
+        detail::assign_label_address(ret, label, section, sec_desc, base_address);
+        preceding_labels.push_back(label.symbol.entry);
+        continue;
+      }
       case (int)Type::OrgDirective: {
         if (!is_org(*line)) break;
-        const addr_t target = static_cast<addr_t>(immediate_value(static_cast<OrgDirective *>(line)->argument));
-        if (target < base_address) {
-          const auto message =
-              fmt::format("cannot move location counter backwards (from {:#x} to {:#x})", base_address, target);
-          diag.add_message(line->location, message, Severity::Error);
-          continue;
-        }
-        // Pad to the target, so that offsets into the section's object code equal its addresses.
-        const addr_t padding = target - base_address;
-        if (padding > 0) ret.container.emplace_back(line, Address(base_address, padding, sec_desc.section_index));
-        sec_desc.byte_count += padding;
-        base_address = target;
+        preceding_labels.clear();
+        const auto &org = static_cast<const OrgDirective &>(*line);
+        base_address = detail::pad_to_org(diag, ret, org, sec_desc, base_address);
         continue;
       }
       // Give the "." in ".-f" the byte_count, since base_address wraps to 0 at the end of a full Pep section.
@@ -177,49 +177,19 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag, std::vecto
       default: break;
       }
 
-      if (!maybe_size.has_value()) continue;
-      ret.container.emplace_back(line, Address(base_address, size, sec_desc.section_index));
-      // Must explicitly handle address wrap-around, because math inside set address widens implicitly.
-      base_address = (base_address + size) % MODULUS;
-      sec_desc.byte_count += size;
-
-      assign_location_counter(*line, section, symbol_base);
-      if (auto line_symbol = line->template typed_attribute<SymbolDeclaration>(); line_symbol)
-        line_symbol->entry->value = Location{
-            .section = section, .address = symbol_base, .size = static_cast<u32>(size), .is_code = is_code(*line)};
+      const auto size = line->object_code_size(base_address);
+      if (!size) continue;
+      ret.container.emplace_back(line, Address(base_address, *size, sec_desc.section_index));
+      assign_location_counter(*line, section, base_address);
+      const Location location{
+          .section = section, .address = base_address, .size = static_cast<u32>(*size), .is_code = is_code(*line)};
+      detail::set_label_locations(*line, location, preceding_labels);
+      base_address = (base_address + *size) % MODULUS;
+      sec_desc.byte_count += *size;
     }
   }
 
-  // Establish flat_map invariant, which is that the container is sorted.
-  std::ranges::sort(ret.container, {}, &IRMemoryAddressPair<Address>::first);
-
-  // Resolve all values of symbol-only lines, and give each a size-0 entry that places it in its section.
-  std::vector<IRMemoryAddressPair<Address>> symbol_lines;
-  for (u16 section = 0; section < prog.size(); ++section) {
-    const auto &[desc, ir] = prog[section];
-    // Track the most recently seen address to handle the case where a symbol-only line is the last line in a section.
-    addr_t end = 0;
-    for (const auto &line : ir) {
-      if (line->type() == static_cast<int>(MachineIR::Type::Symbol)) {
-        auto *as_symbol = static_cast<SymbolLine *>(line);
-        const bool targeted = as_symbol->target && ret.count(as_symbol->target) != 0;
-        // A label at the end of its section has size 0.
-        Location location{.section = section, .address = end, .size = 0, .is_code = false};
-        if (targeted) {
-          const auto &t = ret.at(as_symbol->target);
-          location = {.section = section, .address = t.address, .size = t.size, .is_code = is_code(*as_symbol->target)};
-        }
-        symbol_lines.emplace_back(line, Address(location.address, 0, desc.section_index));
-        as_symbol->symbol.entry->value = location;
-      }
-      // Not a symbol line; update the end address
-      else if (ret.count(line) != 0) {
-        const auto &placed = ret.at(line);
-        end = placed.address + placed.size;
-      }
-    }
-  }
-  ret.container.insert(ret.container.end(), symbol_lines.begin(), symbol_lines.end());
+  // The table is keyed by the line pointer, so lookups work only after this sort.
   std::ranges::sort(ret.container, {}, &IRMemoryAddressPair<Address>::first);
   return ret;
 }
@@ -247,14 +217,10 @@ struct ProgramObjectCodeResult {
   std::vector<pepp::bts::BlockStorage::BlockStorageSlice> section_slices;
 };
 
-// The lines of one section which occupy memory, sorted by address. Zero-sized lines (e.g., labels) share an address
-// with the line after them, so they are omitted.
-using LinesByAddress = fc::vector_map<u32, const MachineIR *>;
-
 // Reports values too wide for their field and leaves zeros. Returns an empty result if the total size is too large.
-template <typename Address, typename Visitor, typename... Extra>
+template <typename Address, typename Visitor>
 ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const IRMemoryAddressTable<Address> &addresses,
-                                       std::vector<Section> &prog, const Extra &...extra) {
+                                       std::vector<Section> &prog, const pepp::core::symbol::SymbolTable &symtab) {
   ProgramObjectCodeResult ret;
   if (!detail::check_total_size<Address>(diag, prog)) return ret;
   std::vector<detail::SectionOffsets> offsets(prog.size(), detail::SectionOffsets{});
@@ -276,13 +242,7 @@ ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const IRMemoryAddr
     const auto &offset = offsets[it];
     auto &slice = ret.section_slices.emplace_back(ret.object_code, offset.object_code_offset, offset.object_code_size);
     if (sec.flags.z) continue;
-    LinesByAddress lines_by_address;
-    for (const auto &line : ir)
-      if (const auto found = addresses.find(line); found != addresses.end() && found->second.size > 0)
-        lines_by_address.container.emplace_back(found->second.address, line);
-    // Establish flat-map invariant
-    std::sort(lines_by_address.container.begin(), lines_by_address.container.end());
-    Visitor visitor(diag, addresses, lines_by_address, sec, slice.get(0, slice.size()), ret.relocations[it], extra...);
+    Visitor visitor(diag, addresses, prog[it], slice.get(0, slice.size()), ret.relocations[it], symtab);
     for (const auto &line : ir) visitor.accept(line);
   }
   return ret;

@@ -12,9 +12,6 @@ struct SymbolLine : public MachineIR {
   const AAttribute *attribute(int type) const override;
   int type() const override;
   SymbolDeclaration symbol;
-  // The labeled line, or null if no line with an address follows before the next .ORG or the end of the section.
-  // assign_addresses() sets it.
-  const MachineIR *target = nullptr;
 };
 
 static_assert(std::is_trivially_destructible_v<SymbolLine>);

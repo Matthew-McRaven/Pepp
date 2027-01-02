@@ -192,10 +192,9 @@ struct ObjectVisitor : public IRVisitor {
   bits::span<u8> out_bytes;
   std::vector<asmb::Relocation> &relocations;
   const pepp::core::symbol::SymbolTable &symtab;
-  // Lines by address and the section are unused, since every Pep relocation is absolute.
-  ObjectVisitor(DiagnosticTable &, const asmb::IRMemoryAddressTable<Address> &, const asmb::LinesByAddress &,
-                const asmb::SectionDescriptor &, bits::span<u8>, std::vector<asmb::Relocation> &,
-                const pepp::core::symbol::SymbolTable &);
+  // The section is unused, since every Pep relocation is absolute.
+  ObjectVisitor(DiagnosticTable &, const asmb::IRMemoryAddressTable<Address> &, const asmb::Section &, bits::span<u8>,
+                std::vector<asmb::Relocation> &, const pepp::core::symbol::SymbolTable &);
   // Returns false after reporting an argument which cannot be encoded. Otherwise records its relocation, if any.
   bool check_and_relocate(const MachineIR &line, const asmb::Operand &arg, asmb::ArgumentConstraint constraint,
                           u16 offset);
@@ -220,8 +219,8 @@ struct ObjectVisitor : public IRVisitor {
 
 pepp::tc::asmb_pep::ObjectVisitor::ObjectVisitor(DiagnosticTable &diag,
                                                  const asmb::IRMemoryAddressTable<Address> &ir_to_address,
-                                                 const asmb::LinesByAddress &, const asmb::SectionDescriptor &,
-                                                 bits::span<u8> out_bytes, std::vector<asmb::Relocation> &relocs,
+                                                 const asmb::Section &, bits::span<u8> out_bytes,
+                                                 std::vector<asmb::Relocation> &relocs,
                                                  const pepp::core::symbol::SymbolTable &symtab)
     : diag(diag), ir_to_address(ir_to_address), out_bytes(out_bytes), relocations(relocs), symtab(symtab) {}
 

@@ -290,19 +290,21 @@ pepp::tc::asmb_riscv::assign_addresses(DiagnosticTable &diag, std::vector<asmb::
 }
 
 namespace pepp::tc::asmb_riscv {
+// The lines of one section which occupy memory, sorted by address. Zero-sized lines (e.g., labels) share an address
+// with the line after them, so they are omitted.
+using LinesByAddress = fc::vector_map<u32, const MachineIR *>;
+
 struct ObjectVisitor : public IRVisitor {
   DiagnosticTable &diag;
   const asmb::IRMemoryAddressTable<Address> &ir_to_address;
-  // Mapping of addresses->this section's IR
-  const asmb::LinesByAddress &lines_by_address;
+  LinesByAddress lines_by_address;
   const asmb::SectionDescriptor &section;
   // On each call, out_bytes will be shortened by the size of the visited line;
   bits::span<u8> out_bytes;
   std::vector<asmb::Relocation> &relocations;
   const pepp::core::symbol::SymbolTable &symtab;
-  ObjectVisitor(DiagnosticTable &, const asmb::IRMemoryAddressTable<Address> &, const asmb::LinesByAddress &,
-                const asmb::SectionDescriptor &, bits::span<u8>, std::vector<asmb::Relocation> &,
-                const pepp::core::symbol::SymbolTable &);
+  ObjectVisitor(DiagnosticTable &, const asmb::IRMemoryAddressTable<Address> &, const asmb::Section &, bits::span<u8>,
+                std::vector<asmb::Relocation> &, const pepp::core::symbol::SymbolTable &);
   // Integer instructions can delegate to a shared implementation.
   void emit_line(const IntegerInstruction *line);
   // The value to encode for a line's operand at address, recording the relocation it needs (if any). nullopt if the
@@ -345,12 +347,16 @@ struct ObjectVisitor : public IRVisitor {
 
 pepp::tc::asmb_riscv::ObjectVisitor::ObjectVisitor(DiagnosticTable &diag,
                                                    const asmb::IRMemoryAddressTable<Address> &ir_to_address,
-                                                   const asmb::LinesByAddress &lines_by_address,
-                                                   const asmb::SectionDescriptor &section, bits::span<u8> out_bytes,
+                                                   const asmb::Section &input, bits::span<u8> out_bytes,
                                                    std::vector<asmb::Relocation> &relocs,
                                                    const pepp::core::symbol::SymbolTable &symtab)
-    : diag(diag), ir_to_address(ir_to_address), lines_by_address(lines_by_address), section(section),
-      out_bytes(out_bytes), relocations(relocs), symtab(symtab) {}
+    : diag(diag), ir_to_address(ir_to_address), section(input.descriptor), out_bytes(out_bytes), relocations(relocs),
+      symtab(symtab) {
+  // Appends keep the map sorted, since asmb::to_object_code() rejects a program too large for the address space.
+  for (const auto *line : input.lines)
+    if (const auto found = ir_to_address.find(line); found != ir_to_address.end() && found->second.size > 0)
+      lines_by_address.container.emplace_back(found->second.address, line);
+}
 
 void pepp::tc::asmb_riscv::ObjectVisitor::visit(const EmptyLine *) {
   // Does not generate object code

@@ -39,9 +39,9 @@ struct Location {
   // An offset into the section.
   u32 address;
   // The bytes occupied by the labeled line.
-  u32 size;
+  u32 size = 0;
   // True if the labeled line is an instruction.
-  bool is_code;
+  bool is_code = false;
 };
 
 // The size and alignment of a common symbol, in bytes.
