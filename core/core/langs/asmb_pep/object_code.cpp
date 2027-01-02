@@ -23,7 +23,6 @@
 #include "core/compile/ir_machine/line/comment.hpp"
 #include "core/compile/ir_machine/line/directive.hpp"
 #include "core/compile/ir_machine/line/empty.hpp"
-#include "core/compile/ir_machine/line/function.hpp"
 #include "core/compile/ir_machine/line/macro.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/symbol_table.hpp"
@@ -49,132 +48,67 @@ const pepp::tc::asmb_pep::InstructionLine *with_operand_specifier(const pepp::tc
 }
 } // namespace
 
+namespace pepp::tc::asmb_pep {
+namespace {
+// Appends a directive's system call or port to the results. Reports a port whose symbol is a local label.
+void append_scall_or_port(DiagnosticTable &diag, const AnnotateDirective &line, SectionAnalysisResults &results) {
+  using enum AnnotateDirective::Which;
+  if (line.which == END || line.which == EXPORT) return;
+  const auto name = to_string(line.argument);
+  const auto &symbol = *std::get<asmb::SymbolReference>(line.argument).target.symbol;
+  if (line.which == SCALL) results.system_calls.emplace_back(name);
+  // A port's ELF note needs a symbol, and .symtab omits local labels.
+  else if (!symbol.is_undefined() && asmb::is_local_label(symbol)) {
+    using E = asmb::ObjectCodeError;
+    diag.add_message(line.location, E::to_string(E::UnaryError::Port_LocalLabel, name), Severity::Error);
+  } else if (line.which == INPUT) results.mmios.emplace_back(asmb::IO{.name = name, .type = asmb::IO::Type::kInput});
+  else if (line.which == OUTPUT) results.mmios.emplace_back(asmb::IO{.name = name, .type = asmb::IO::Type::kOutput});
+}
+
+// Warns about a non-immediate ADDSP or SUBSP, since the debugger cannot follow it statically.
+void check_sp_increment(DiagnosticTable &diag, const InstructionLine &line) {
+  const auto behavior = line.instruction.row->behavior;
+  if ((behavior == pep::SharedOpBehavior::ADDSP || behavior == pep::SharedOpBehavior::SUBSP) &&
+      line.instruction.mode != pep::AddrMode::I)
+    diag.add_message(line.location, "stack trace not possible unless immediate addressing is specified",
+                     Severity::Warning);
+}
+
+// Returns true for a .BURN directive, but not for a .ORG.
+bool is_burn(const MachineIR &line) {
+  return line.type() == OrgDirective::TYPE &&
+         static_cast<const OrgDirective &>(line).which == OrgDirective::Which::BURN;
+}
+
+// Hides the object code of every line before the first .BURN.
+void suppress_object_code_before_burn(std::span<MachineIR *const> prog) {
+  const auto burn = std::ranges::find_if(prog, [](const MachineIR *line) { return is_burn(*line); });
+  if (burn == prog.end()) return;
+  for (auto it = prog.begin(); it != burn; ++it) asmb::suppress_object_code(**it);
+}
+} // namespace
+} // namespace pepp::tc::asmb_pep
+
 pepp::tc::asmb_pep::SectionAnalysisResults
-pepp::tc::asmb_pep::split_to_sections(DiagnosticTable &diag, std::vector<MachineIR *> &prog,
+pepp::tc::asmb_pep::split_to_sections(DiagnosticTable &diag, std::span<MachineIR *const> prog,
                                       asmb::SectionDescriptor initial_section) {
-  SectionAnalysisResults ret;
-  auto &sections = ret.sections;
-  // Only create sections as-needed.
-  asmb::Section *active = nullptr;
-  // Blank / comment lines should not force a section to exist but should still be emitted in source order.
-  std::vector<pepp::tc::MachineIR *> pending;
-  const auto contributes_nothing = [](const auto &line) {
-    return line->type() == static_cast<int>(MachineIR::Type::Empty) ||
-           line->type() == static_cast<int>(MachineIR::Type::Comment) || line->type() == FileDirective::TYPE ||
-           line->type() == LocDirective::TYPE;
-  };
-  // Stack adjustments the debugger cannot follow statically.
-  const auto check_sp_increment = [&diag](const InstructionLine &line) {
-    const auto behavior = line.instruction.row->behavior;
-    if ((behavior == pep::SharedOpBehavior::ADDSP || behavior == pep::SharedOpBehavior::SUBSP) &&
-        line.instruction.mode != pep::AddrMode::I)
-      diag.add_message(line.location, "stack trace not possible unless immediate addressing is specified",
-                       Severity::Warning);
-  };
+  SectionAnalysisResults ret{.sections = asmb::split_to_sections(diag, prog, initial_section)};
+
   int burn_count = 0;
-  // Opening a section takes pending lines as its prefix.
-  const auto open_section = [&](const asmb::SectionDescriptor &desc) {
-    sections.push_back({.descriptor = desc, .lines = std::move(pending)});
-    pending.clear();
-    active = &sections.back();
-  };
-
-  for (auto &line : prog) {
-    if (!active && contributes_nothing(line)) {
-      pending.emplace_back(line);
-      continue;
-    } else if (line->type() != SectionDirective::TYPE && !active)
-      open_section(initial_section); // Code-generating lines must belong to a section.
-
-    // TODO: Check all symbol usages are not undefined
-    using Type = MachineIR::Type;
-
-    // Compile-time visitor pattern where the only virtual call should be type().
+  for (const auto *line : prog) {
     switch (line->type()) {
-    case SectionDirective::TYPE: {
-      // If no existing section has the same name, create a new section with the provided flags.
-      // When the section already exists, ensure that the flags match before switching to that section,
-      auto *as_section = static_cast<pepp::tc::SectionDirective *>(line);
-      auto flags = as_section->flags;
-      auto name = std::string(as_section->name);
-      auto existing_sec =
-          std::find_if(sections.begin(), sections.end(), [&name](auto &i) { return i.descriptor.name == name; });
-      if (existing_sec == sections.end()) {
-        asmb::SectionDescriptor desc{.name = name, .flags = flags};
-        // Compute the index in the ELF file which this section will become.
-        desc.section_index = desc.section_base_index + ret.sections.size();
-        open_section(desc);
-      } else {
-        if (existing_sec->descriptor.flags != flags) {
-          const auto message =
-              asmb::ObjectCodeError::to_string(asmb::ObjectCodeError::UnaryError::Section_FlagsChanged, name);
-          diag.add_message(line->location, message, Severity::Fatal);
-        }
-        // Always continue processing the current section to maximimize the number of errors that can be reported in one
-        // pass.
-        active = &*existing_sec;
-      }
-      break;
-    }
-    case AlignDirective::TYPE: {
-      auto *as_align = static_cast<pepp::tc::AlignDirective *>(line);
-      active->descriptor.alignment = std::max(active->descriptor.alignment, static_cast<u32>(as_align->alignment()));
-      break;
-    }
-    case AnnotateDirective::TYPE: {
-      auto *as_annotate = static_cast<pepp::tc::asmb_pep::AnnotateDirective *>(line);
-      if (as_annotate->which == AnnotateDirective::Which::END || as_annotate->which == AnnotateDirective::Which::EXPORT)
-        break;
-      auto arg_str = to_string(as_annotate->argument);
-      const auto &symbol = *std::get<asmb::SymbolReference>(as_annotate->argument).target.symbol;
-      if (as_annotate->which == AnnotateDirective::Which::SCALL) ret.system_calls.emplace_back(arg_str);
-      // A port's ELF note needs a symbol, and .symtab omits local labels.
-      else if (!symbol.is_undefined() && asmb::is_local_label(symbol)) {
-        const auto message =
-            asmb::ObjectCodeError::to_string(asmb::ObjectCodeError::UnaryError::Port_LocalLabel, arg_str);
-        diag.add_message(line->location, message, Severity::Error);
-      } else if (as_annotate->which == AnnotateDirective::Which::INPUT)
-        ret.mmios.emplace_back(asmb::IO{.name = arg_str, .type = asmb::IO::Type::kInput});
-      else if (as_annotate->which == AnnotateDirective::Which::OUTPUT)
-        ret.mmios.emplace_back(asmb::IO{.name = arg_str, .type = asmb::IO::Type::kOutput});
-      break;
-    }
-    case OrgDirective::TYPE: {
-      auto *as_org = static_cast<pepp::tc::OrgDirective *>(line);
-      // A .ORG's padding is never listed.
-      if (as_org->which == OrgDirective::Which::ORG) asmb::suppress_object_code(*line);
-      else if (burn_count++ > 0) {
+    case AnnotateDirective::TYPE: append_scall_or_port(diag, static_cast<const AnnotateDirective &>(*line), ret); break;
+    case OrgDirective::TYPE:
+      if (is_burn(*line) && burn_count++ > 0)
         diag.add_message(line->location, "only one .BURN is allowed", Severity::Fatal);
-      }
       break;
-    }
-    case InstructionLine::TYPE: {
-      if (const auto *instr = with_operand_specifier(*line)) check_sp_increment(*instr);
+    case InstructionLine::TYPE:
+      if (const auto *instr = with_operand_specifier(*line)) check_sp_increment(diag, *instr);
       break;
-    }
-    case InlineMacroDefinition::TYPE: [[fallthrough]];
-    case MacroInstantiation::TYPE: throw std::logic_error("Cannot perform code generation on macros");
-    case MachineFunction::TYPE: throw std::logic_error("Cannot perform code generation on function nodes");
-
     default: break;
     }
-
-    if (auto symbol_attr = line->typed_attribute<SymbolDeclaration>(); symbol_attr) {
-      if (!symbol_attr->entry->is_singly_defined()) {
-        const auto symbol = std::string(symbol_attr->entry->name);
-        const auto message =
-            asmb::ObjectCodeError::to_string(asmb::ObjectCodeError::UnaryError::Symbol_MultiplyDefined, symbol);
-        diag.add_message(line->location, message, Severity::Fatal);
-      }
-    }
-
-    active->lines.emplace_back(line);
   }
-
-  // Whole file was comments, but still create a section to hold our pending lines for the sake of formatting.
-  if (!pending.empty()) open_section(initial_section);
-  suppress_zeroed_object_code(sections);
-  asmb::suppress_object_code_before_burn(prog);
+  suppress_object_code_before_burn(prog);
   return ret;
 }
 

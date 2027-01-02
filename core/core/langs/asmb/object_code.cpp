@@ -14,16 +14,119 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/asmb/object_code.hpp"
+#include <stdexcept>
+#include "core/compile/ir_machine/line/function.hpp"
+#include "core/compile/ir_machine/line/macro.hpp"
 #include "core/compile/symbol/symbol_table.hpp"
 #include "core/langs/asmb/object_code_error.hpp"
 #include "core/langs/asmb/relocatable_value.hpp"
 
 namespace {
-bool reject(pepp::tc::DiagnosticTable &diag, const pepp::tc::MachineIR &line, std::string message) {
-  diag.add_message(line.location, std::move(message), pepp::tc::Severity::Error);
+using namespace pepp::tc;
+
+bool reject(DiagnosticTable &diag, const MachineIR &line, std::string message) {
+  diag.add_message(line.location, std::move(message), Severity::Error);
   return false;
 }
+
+// Returns false for a line which does not force a section to exist (e.g., a comment).
+bool needs_section(const MachineIR &line) {
+  using Type = MachineIR::Type;
+  const auto type = line.type();
+  return type != static_cast<int>(Type::Empty) && type != static_cast<int>(Type::Comment) &&
+         type != FileDirective::TYPE && type != LocDirective::TYPE;
+}
+
+// Appends a section which takes the pending lines, and returns it.
+asmb::Section &append_section(std::vector<asmb::Section> &sections, const asmb::SectionDescriptor &desc,
+                              std::vector<MachineIR *> &pending) {
+  sections.push_back({.descriptor = desc, .lines = std::move(pending)});
+  pending.clear();
+  return sections.back();
+}
+
+// Returns the section for a .SECTION directive, appending it if new. Reports changed flags.
+asmb::Section &find_or_append_section(DiagnosticTable &diag, std::vector<asmb::Section> &sections,
+                                      std::vector<MachineIR *> &pending, const SectionDirective &directive,
+                                      bool (*is_special_section)(std::string_view name)) {
+  const auto name = std::string(directive.name);
+  const auto existing = std::ranges::find_if(sections, [&](const auto &s) { return s.descriptor.name == name; });
+  if (existing == sections.end()) {
+    asmb::SectionDescriptor desc{.name = name, .flags = directive.flags};
+    desc.section_index = desc.section_base_index + sections.size();
+    return append_section(sections, desc, pending);
+  } else if (existing->descriptor.flags != directive.flags) {
+    using E = asmb::ObjectCodeError;
+    // As in GNU as, only warn for a special section.
+    const auto severity = is_special_section(name) ? Severity::Warning : Severity::Fatal;
+    diag.add_message(directive.location, E::to_string(E::UnaryError::Section_FlagsChanged, name), severity);
+  }
+  return *existing;
+}
+
+// Reports the line's symbol if it is multiply defined.
+void report_multiply_defined(DiagnosticTable &diag, const MachineIR &line) {
+  using E = asmb::ObjectCodeError;
+  const auto *declaration = line.typed_attribute<SymbolDeclaration>();
+  if (!declaration || declaration->entry->is_singly_defined()) return;
+  const auto name = std::string(declaration->entry->name);
+  diag.add_message(line.location, E::to_string(E::UnaryError::Symbol_MultiplyDefined, name), Severity::Fatal);
+}
+
+// Hides the object code of every "Z" section from the listing.
+void suppress_zeroed_object_code(std::vector<asmb::Section> &sections) {
+  for (auto &[desc, ir] : sections)
+    if (desc.flags.z)
+      for (auto *line : ir) asmb::suppress_object_code(*line);
+}
 } // namespace
+
+std::vector<pepp::tc::asmb::Section>
+pepp::tc::asmb::split_to_sections(DiagnosticTable &diag, std::span<MachineIR *const> prog,
+                                  const SectionDescriptor &initial_section,
+                                  bool (*is_special_section)(std::string_view name)) {
+  std::vector<Section> ret;
+  Section *active = nullptr;
+  // Lines seen before any section exists. The first section starts with them.
+  std::vector<MachineIR *> pending;
+
+  for (auto *line : prog) {
+    if (!active && !needs_section(*line)) {
+      pending.emplace_back(line);
+      continue;
+    } else if (!active && line->type() != SectionDirective::TYPE)
+      active = &append_section(ret, initial_section, pending);
+
+    switch (line->type()) {
+    case SectionDirective::TYPE: {
+      const auto &directive = static_cast<const SectionDirective &>(*line);
+      active = &find_or_append_section(diag, ret, pending, directive, is_special_section);
+      break;
+    }
+    case AlignDirective::TYPE: {
+      const auto alignment = static_cast<u32>(static_cast<const AlignDirective &>(*line).alignment());
+      active->descriptor.alignment = std::max(active->descriptor.alignment, alignment);
+      break;
+    }
+    // Never list a .ORG's padding.
+    case OrgDirective::TYPE:
+      if (is_org(*line)) suppress_object_code(*line);
+      break;
+    case InlineMacroDefinition::TYPE: [[fallthrough]];
+    case MacroInstantiation::TYPE: throw std::logic_error("Cannot perform code generation on macros");
+    case MachineFunction::TYPE: throw std::logic_error("Cannot perform code generation on function nodes");
+    default: break;
+    }
+
+    report_multiply_defined(diag, *line);
+    active->lines.emplace_back(line);
+  }
+
+  // No line needed a section, so create one to keep the pending lines in the listing.
+  if (!pending.empty()) append_section(ret, initial_section, pending);
+  suppress_zeroed_object_code(ret);
+  return ret;
+}
 
 bool pepp::tc::asmb::validate_value(DiagnosticTable &diag, const MachineIR &line, expr::Value value,
                                     ArgumentConstraint constraint) {

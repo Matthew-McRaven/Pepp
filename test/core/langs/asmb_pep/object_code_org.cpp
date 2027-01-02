@@ -74,4 +74,7 @@ TEST_CASE("Pepp ASM object code size", "[scope:core][scope:core.langs][kind:unit
   const auto result = assemble(".BLOCK 0xFFFF\n.WORD 0");
   REQUIRE(result.diagnostics.count() == 1);
   CHECK(result.diagnostics.cbegin()->second.message == "object code must fit within 65536 bytes.");
+  // Pep has no special sections, so changed flags are fatal even for .data.
+  const auto changed = assemble(".SECTION \".data\", \"rw\"\n.SECTION \".data\", \"rwx\"\n");
+  CHECK(changed.diagnostics.count(pepp::tc::Severity::Fatal) == 1);
 }

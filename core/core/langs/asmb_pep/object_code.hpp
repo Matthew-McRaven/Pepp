@@ -17,6 +17,7 @@
 
 #pragma once
 #include <optional>
+#include <span>
 #include "core/compile/ir_machine/line/macro.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb/elf_output.hpp"
@@ -43,14 +44,8 @@ struct SectionAnalysisResults {
   std::vector<asmb::IO> mmios;
 };
 
-// Expects that tree-like IR has already been flattened in a previous step.
-// See pepp::tc::asmb::flatten_macros and flatten_functions.
-// The returned vector points to the same underlying IR as the (linear) input program.
-// This allows addresses to be propogated to input original. which is useful for generating the listing.
-//
-// Also extracts system-calls and memory-mapped IO declarations since this is the one time we iterate overthe whole IR
-// at once.
-SectionAnalysisResults split_to_sections(DiagnosticTable &diag, std::vector<MachineIR *> &prog,
+// Groups the lines by section, lists the system calls and ports, and hides the object code before the first .BURN.
+SectionAnalysisResults split_to_sections(DiagnosticTable &diag, std::span<MachineIR *const> prog,
                                          asmb::SectionDescriptor initial_section = text_section);
 
 // Lay out sections using assign_addresses.

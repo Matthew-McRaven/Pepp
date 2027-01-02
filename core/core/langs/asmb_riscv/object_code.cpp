@@ -31,7 +31,6 @@
 #include "core/arch/riscv/isa/rv_base.hpp"
 #include "core/arch/riscv/isa/rv_extensions.hpp"
 #include "core/compile/ir_machine/attr/symbol.hpp"
-#include "core/compile/ir_machine/line/function.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/formats/elf/enums.hpp"
 #include "core/formats/elf/riscv_attributes.hpp"
@@ -144,88 +143,10 @@ void check_alias_targets(pepp::tc::DiagnosticTable &diag, std::span<pepp::tc::Ma
 pepp::tc::asmb_riscv::SectionAnalysisResults
 pepp::tc::asmb_riscv::split_to_sections(DiagnosticTable &diag, std::span<MachineIR *const> prog,
                                         asmb::SectionDescriptor initial_section) {
-  SectionAnalysisResults ret;
-  auto &sections = ret.sections;
-  // Only create sections as-needed.
-  asmb::Section *active = nullptr;
-  // Blank / comment lines should not force a section to exist but should still be emitted in source order.
-  std::vector<pepp::tc::MachineIR *> pending;
-  const auto contributes_nothing = [](const auto &line) {
-    return line->type() == static_cast<int>(MachineIR::Type::Empty) ||
-           line->type() == static_cast<int>(MachineIR::Type::Comment) || line->type() == FileDirective::TYPE ||
-           line->type() == LocDirective::TYPE;
+  static constexpr auto is_special_section = [](std::string_view name) {
+    return special_section_flags(name).has_value();
   };
-  // Opening a section takes pending lines as its prefix.
-  const auto open_section = [&](const asmb::SectionDescriptor &desc) {
-    sections.push_back({.descriptor = desc, .lines = std::move(pending)});
-    pending.clear();
-    active = &sections.back();
-  };
-
-  for (auto *line : prog) {
-    if (!active && contributes_nothing(line)) {
-      pending.emplace_back(line);
-      continue;
-    } else if (line->type() != SectionDirective::TYPE && !active)
-      open_section(initial_section); // Code-generating lines must belong to a section.
-
-    // TODO: Check all symbol usages are not undefined
-    // TODO: .ORG for this section.
-    using Type = MachineIR::Type;
-
-    // Compile-time visitor pattern where the only virtual call should be type().
-    switch (line->type()) {
-    case SectionDirective::TYPE: {
-      // If no existing section has the same name, create a new section with the provided flags.
-      // When the section already exists, ensure that the flags match before switching to that section,
-      auto *as_section = static_cast<pepp::tc::SectionDirective *>(line);
-      auto flags = as_section->flags;
-      auto name = std::string(as_section->name);
-      auto existing_sec =
-          std::find_if(sections.begin(), sections.end(), [&name](auto &i) { return i.descriptor.name == name; });
-      if (existing_sec == sections.end()) {
-        asmb::SectionDescriptor desc{.name = name, .flags = flags};
-        // Compute the index in the ELF file which this section will become.
-        desc.section_index = desc.section_base_index + ret.sections.size();
-        open_section(desc);
-      } else {
-        if (existing_sec->descriptor.flags != flags) {
-          const auto message =
-              asmb::ObjectCodeError::to_string(asmb::ObjectCodeError::UnaryError::Section_FlagsChanged, name);
-          // As in GNU as, only warn for a special section.
-          diag.add_message(line->location, message, special_section_flags(name) ? Severity::Warning : Severity::Fatal);
-        }
-        // Always continue processing the current section to maximimize the number of errors that can be reported in one
-        // pass.
-        active = &*existing_sec;
-      }
-      break;
-    }
-    case AlignDirective::TYPE: {
-      auto *as_align = static_cast<pepp::tc::AlignDirective *>(line);
-      active->descriptor.alignment = std::max(active->descriptor.alignment, static_cast<u32>(as_align->alignment()));
-      break;
-    }
-    // A .ORG's padding is never listed.
-    case OrgDirective::TYPE: asmb::suppress_object_code(*line); break;
-    case MachineFunction::TYPE: throw std::logic_error("Cannot perform code generation on function nodes");
-    default: break;
-    }
-
-    if (auto symbol_attr = line->typed_attribute<SymbolDeclaration>(); symbol_attr) {
-      if (!symbol_attr->entry->is_singly_defined()) {
-        const auto symbol = std::string(symbol_attr->entry->name);
-        const auto message =
-            asmb::ObjectCodeError::to_string(asmb::ObjectCodeError::UnaryError::Symbol_MultiplyDefined, symbol);
-        diag.add_message(line->location, message, Severity::Fatal);
-      }
-    }
-
-    active->lines.emplace_back(line);
-  }
-  // Whole file was comments, but still create a section to hold our pending lines for the sake of formatting.
-  if (!pending.empty()) open_section(initial_section);
-  suppress_zeroed_object_code(ret.sections);
+  SectionAnalysisResults ret{.sections = asmb::split_to_sections(diag, prog, initial_section, is_special_section)};
   if (diag.count(Severity::Fatal) == 0) check_alias_targets(diag, prog);
   return ret;
 }

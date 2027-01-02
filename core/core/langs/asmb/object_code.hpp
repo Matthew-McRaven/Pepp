@@ -108,30 +108,17 @@ inline void suppress_object_code(MachineIR &line) {
   line.line_flags |= MachineIR::Flags::ObjectCodeSuppressed;
 }
 
-// Hide all "Z" sections object code from the listing.
-inline void suppress_zeroed_object_code(std::vector<Section> &prog) {
-  for (auto &[desc, ir] : prog)
-    if (desc.flags.z)
-      for (auto &line : ir) suppress_object_code(*line);
-}
-
-// Hide the object code of every line before the first .BURN, in program order.
-inline void suppress_object_code_before_burn(std::vector<MachineIR *> &prog) {
-  const auto is_burn = [](const auto &line) {
-    return line->type() == OrgDirective::TYPE &&
-           static_cast<const OrgDirective &>(*line).which == OrgDirective::Which::BURN;
-  };
-  const auto burn = std::ranges::find_if(prog, is_burn);
-  if (burn == prog.end()) return;
-  for (auto it = prog.begin(); it != burn; ++it) suppress_object_code(**it);
-}
-
 inline void assign_location_counter(const MachineIR &line, u16 section, u32 address) {
   const auto *counter = line.typed_attribute<LocationCounterDeclaration>();
   // An alias of the line's label already has the address.
   if (!counter || std::holds_alternative<pepp::core::symbol::Alias>(counter->entry->value)) return;
   counter->entry->value = pepp::core::symbol::Location{.section = section, .address = address};
 }
+
+// Groups the lines by section, keeping program order. Changed flags are fatal except for a special section.
+std::vector<Section> split_to_sections(
+    DiagnosticTable &diag, std::span<MachineIR *const> prog, const SectionDescriptor &initial_section,
+    bool (*is_special_section)(std::string_view name) = [](std::string_view) { return false; });
 
 // Assign each line its offset into its section. If the size of a line changes, call this again.
 template <typename Address>
