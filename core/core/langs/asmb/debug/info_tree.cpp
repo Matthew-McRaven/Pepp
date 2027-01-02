@@ -18,10 +18,12 @@
 #include "core/langs/asmb/debug/info_tree.hpp"
 #include <algorithm>
 #include <map>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <utility>
 #include <variant>
+#include "core/compile/ir_machine/attr/symbol.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/langs/asmb/object/elf_symbol.hpp"
 
@@ -88,7 +90,92 @@ void append_block_ranges(pepp::bts::DebugInfoTree &tree, const pepp::tc::asmb::d
     tree.append_attribute(block, DW_AT_high_pc, DW_FORM_data4, u64{range.upper() - range.lower() + 1});
   }
 }
+
+// A label declared @notype is code if its line is an instruction (Sections 3.3, 3.6 and 4.1).
+pepp::bts::Tags tag_of(const pepp::core::symbol::Entry &entry) {
+  using enum pepp::bts::Tags;
+  using enum pepp::bts::SymbolType;
+  if (entry.is_constant()) return DW_TAG_constant;
+  const auto type = pepp::tc::asmb::elf_type_of(entry);
+  const auto *location = location_of(entry);
+  const bool is_code = type == STT_FUNC || (type == STT_NOTYPE && location && location->is_code);
+  if (!is_code) return DW_TAG_variable;
+  return pepp::tc::asmb::elf_size_of(entry) != 0 ? DW_TAG_subprogram : DW_TAG_label;
+}
+
+// Returns the declarations of constants and placed symbols, ordered by physical line.
+std::vector<std::pair<const pepp::core::symbol::Entry *, pepp::tc::support::SourceLocation>>
+symbol_declarations(const std::vector<pepp::tc::asmb::Section> &prog) {
+  std::vector<std::pair<const pepp::core::symbol::Entry *, pepp::tc::support::SourceLocation>> ret;
+  for (const auto &[desc, lines] : prog) {
+    for (const auto &line : lines) {
+      const auto *declaration = line->typed_attribute<pepp::tc::SymbolDeclaration>();
+      if (!declaration || !declaration->entry) continue;
+      const auto &entry = *declaration->entry;
+      if (pepp::tc::asmb::is_local_label(entry) || (!entry.is_constant() && !location_of(entry))) continue;
+      ret.emplace_back(&entry, line->location);
+    }
+  }
+  std::ranges::stable_sort(ret, {}, [](const auto &symbol) { return symbol.second.physical_line(); });
+  return ret;
+}
+
+void append_definition(pepp::bts::DebugInfoTree &tree, const pepp::core::symbol::Entry &entry,
+                       pepp::tc::asmb::DeclarationCoordinates coordinates) {
+  using enum pepp::bts::AttributeNames;
+  using enum pepp::bts::AttributeForms;
+  using enum pepp::bts::Tags;
+  const auto tag = tag_of(entry);
+  const auto id = tree.append_child(tree.root(), tag);
+  tree.append_attribute(id, DW_AT_name, DW_FORM_string, std::string(entry.name));
+  tree.append_attribute(id, DW_AT_decl_file, DW_FORM_udata, u64{coordinates.file});
+  tree.append_attribute(id, DW_AT_decl_line, DW_FORM_udata, u64{coordinates.line});
+  const pepp::bts::SectionedAddress address{std::string(entry.name), numeric_value(entry),
+                                            pepp::tc::asmb::elf_section_of(entry)};
+  // Section 4.1 item 10. Section 7.5.5 recommends DW_FORM_udata over DW_FORM_data<n> for integers.
+  if (tag == DW_TAG_constant) tree.append_attribute(id, DW_AT_const_value, DW_FORM_udata, numeric_value(entry));
+  // Section 4.1 item 4.
+  else if (tag == DW_TAG_variable) tree.append_attribute(id, DW_AT_location, DW_FORM_exprloc, address);
+  // Sections 3.3.3 and 3.6.
+  else tree.append_attribute(id, DW_AT_low_pc, DW_FORM_addr, address);
+  // Sections 3.3.1 and 4.1 item 2.
+  const bool is_external = entry.binding != pepp::core::symbol::Binding::Local;
+  tree.append_attribute(id, DW_AT_external, DW_FORM_flag, u64{is_external});
+  // A DW_AT_high_pc of constant class is an offset from DW_AT_low_pc (Section 2.17.2).
+  if (tag == DW_TAG_subprogram)
+    tree.append_attribute(id, DW_AT_high_pc, DW_FORM_udata, pepp::tc::asmb::elf_size_of(entry));
+}
+
+std::vector<std::string_view> undefined_names(const pepp::core::symbol::SymbolTable &table) {
+  std::vector<pepp::core::symbol::Entry *> entries;
+  pepp::core::symbol::enumerate(table, entries);
+  std::vector<std::string_view> ret;
+  for (const auto &entry : entries)
+    if (entry->is_undefined()) ret.push_back(entry->name);
+  std::ranges::sort(ret);
+  return ret;
+}
 } // namespace
+
+pepp::bts::DebugInfoTree pepp::tc::asmb::detail::symbol_tree(const std::vector<Section> &prog,
+                                                             const pepp::core::symbol::SymbolTable &table,
+                                                             DebugFileTable &file_table) {
+  using enum pepp::bts::AttributeNames;
+  using enum pepp::bts::AttributeForms;
+  pepp::bts::DebugInfoTree ret;
+  // The first SymbolLine of a macro expansion redeclares the label on the invocation.
+  std::set<const pepp::core::symbol::Entry *> seen;
+  for (const auto &[entry, location] : symbol_declarations(prog))
+    if (seen.insert(entry).second) append_definition(ret, *entry, file_table.coordinates(location));
+  // Section 4.1 item 3. A global definition with DW_AT_external in this or another unit supplies the variable's value.
+  for (const auto name : undefined_names(table)) {
+    const auto id = ret.append_child(ret.root(), pepp::bts::Tags::DW_TAG_variable);
+    ret.append_attribute(id, DW_AT_name, DW_FORM_string, std::string(name));
+    ret.append_flag(id, DW_AT_external);
+    ret.append_flag(id, DW_AT_declaration);
+  }
+  return ret;
+}
 
 pepp::bts::DebugInfoTree pepp::tc::asmb::detail::resolve_values(pepp::bts::DebugInfoTree tree,
                                                                 const pepp::core::symbol::SymbolTable &table,

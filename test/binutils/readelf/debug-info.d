@@ -15,7 +15,7 @@ Contents of the \.debug_info section:
     <d>   DW_AT_stmt_list   : 0
 #...
     <[0-9a-f]+>   DW_AT_language    : 32769	\(MIPS assembler\)
- <1><[0-9a-f]+>: Abbrev Number: 4 \(DW_TAG_variable\)
+ <1><[0-9a-f]+>: Abbrev Number: 2 \(DW_TAG_variable\)
     <[0-9a-f]+>   DW_AT_name        : a
 #...
  <1><[0-9a-f]+>: Abbrev Number: 0

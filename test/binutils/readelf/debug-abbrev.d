@@ -11,5 +11,5 @@ Contents of the \.debug_abbrev section:
     DW_AT_language     DW_FORM_data2
     DW_AT value: 0     DW_FORM value: 0
 #...
-   3      DW_TAG_label    \[no children\]
+   3      DW_TAG_variable    \[no children\]
 #...

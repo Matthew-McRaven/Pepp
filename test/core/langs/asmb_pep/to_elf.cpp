@@ -729,6 +729,9 @@ x:.WORD loop
                                                    static_cast<size_t>(abbrev_section->get_size()));
     const CompileUnitReader<ElfEndian::be> units(info_bytes, abbrev_bytes);
     const auto listing_unit = std::next(units.begin()).offset();
+    const auto listing_header = parse_compile_unit_header<ElfEndian::be>(info_bytes, listing_unit);
+    REQUIRE(listing_header.has_value());
+    const u32 listing_abbrev_offset = listing_header->first.debug_abbrev_offset;
     using Addend = decltype(Rela::addend);
     auto info_relocations = relocations_of(elf, ".rela.debug_info", symbols);
     REQUIRE(info_relocations.size() == 10);
@@ -743,7 +746,7 @@ x:.WORD loop
                             {0, ".text", abs16, 3},
                             {0, ".text", abs16, 3},
                             {0, ".data", abs16, 2},
-                            {listing_unit + 8, debugAbbrevSection, abs32, 0},
+                            {listing_unit + 8, debugAbbrevSection, abs32, static_cast<Addend>(listing_abbrev_offset)},
                             {listing_unit + 13, debugLineSection, abs32, static_cast<Addend>(source_unit->next_unit)}});
     // The macro unit's debug_line_offset follows its version and flags.
     CHECK(relocations_of(elf, ".rela.debug_macro", symbols) == std::vector<Rela>{{3, debugLineSection, abs32, 0}});
