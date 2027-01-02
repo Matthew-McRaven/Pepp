@@ -50,18 +50,18 @@ private:
   }
   // Returns the file's number. Appends a .file directive for a new file.
   u32 file_number(support::SourceFileID file, std::vector<MachineIR *> &lines) {
-    const auto it = std::ranges::find(_files, file);
-    const auto number = static_cast<u32>(it - _files.begin()) + 1;
-    if (it != _files.end()) return number;
-    _files.push_back(file);
+    auto &files = _ctx.files_by_number();
+    const auto it = std::ranges::find(files, file, [](const auto &entry) { return entry.second; });
+    if (it != files.end()) return it->first;
+    // Only this pass adds .file directives to a compiled assembly, so the next number is free.
+    const auto number = static_cast<u32>(files.size()) + 1;
+    files.emplace(number, file);
     const String name{_ctx.arena().copy_text(_ctx.sources().name(file))};
     lines.push_back(_ctx.make_line<FileDirective>(number, name));
     return number;
   }
 
   Context &_ctx;
-  // A file's number is one more than its index.
-  std::vector<support::SourceFileID> _files;
   support::PresumedLocation _previous{};
 };
 } // namespace

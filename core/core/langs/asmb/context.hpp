@@ -21,9 +21,11 @@
 #include <optional>
 #include <span>
 #include <type_traits>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 #include "core/compile/ir_machine/line/base.hpp"
+#include "core/compile/macro/macro_replacement.hpp"
 #include "core/compile/macro/macro_table.hpp"
 #include "core/compile/source/line_directives.hpp"
 #include "core/compile/source/source_table.hpp"
@@ -54,9 +56,13 @@ public:
   const support::SourceFileTable &sources() const noexcept;
   support::LineDirectives &line_directives() noexcept;
   const support::LineDirectives &line_directives() const noexcept;
+  // Returns the source file assigned to each .file number.
+  std::unordered_map<u32, support::SourceFileID> &files_by_number() noexcept;
+  const std::unordered_map<u32, support::SourceFileID> &files_by_number() const noexcept;
   core::symbol::SymbolTable &symbol_table() noexcept;
   const core::symbol::SymbolTable &symbol_table() const noexcept;
   MacroTable &macros() noexcept;
+  MacroCounters &macro_counters() noexcept;
   // Returns the allocator for IR lines and attributes. The context frees its memory when destroyed.
   bts::ObjectArena &arena() noexcept;
   // Returns a line that lives until the context is destroyed. Callers must not delete it.
@@ -80,10 +86,12 @@ private:
   std::optional<support::SourceFileTable> _owned_sources;
   support::SourceFileTable &_sources;
   support::LineDirectives _line_directives;
+  std::unordered_map<u32, support::SourceFileID> _files_by_number;
   core::symbol::SymbolTable _symtab;
   // Declared before _arena, so the definitions outlive the lines that point to them. A purge frees a definition that a
   // line still points to.
   std::shared_ptr<MacroTable> _macros = std::make_shared<MacroTable>();
+  MacroCounters _macro_counters;
   bts::ObjectArena _arena;
   u32 _next_local_number = 0;
   std::vector<MachineIR *> _lines;

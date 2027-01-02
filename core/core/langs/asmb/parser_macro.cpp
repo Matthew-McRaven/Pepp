@@ -143,7 +143,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::expand(DiagnosticTable &diag, const
                                                     std::span<const std::string> args) {
   if (_inputs.size() > max_expansion_depth) throw error(NullaryError::Macro_ExcessiveRecursion);
   const auto instantiation_location = diagnostic_location();
-  auto replacements = _counters.counters_for(definition->name);
+  auto replacements = _ctx.macro_counters().counters_for(definition->name);
   for (std::size_t it = 0; it < definition->parameters.size(); it++) {
     const auto &parameter = definition->parameters[it];
     replacements["\\" + parameter.name] = it < args.size() ? args[it] : parameter.default_value.value_or("");

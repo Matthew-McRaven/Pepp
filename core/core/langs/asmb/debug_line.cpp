@@ -41,15 +41,11 @@ u32 pepp::tc::asmb::DebugFileTable::file_number(support::SourceFileID file) {
 std::unordered_map<const pepp::tc::MachineIR *, pepp::tc::support::PresumedLocation>
 pepp::tc::asmb::detail::loc_locations(const Context &context) {
   std::unordered_map<const MachineIR *, support::PresumedLocation> ret;
-  std::unordered_map<u32, support::SourceFileID> files;
   std::optional<support::PresumedLocation> current;
   for_each_line(context.lines(), [&](const MachineIR *line) {
-    if (line->type() == FileDirective::TYPE) {
-      const auto *file = static_cast<const FileDirective *>(line);
-      if (file->number) files[*file->number] = context.sources().find(file->name.bytes);
-    } else if (line->type() == LocDirective::TYPE) {
+    if (line->type() == LocDirective::TYPE) {
       const auto *loc = static_cast<const LocDirective *>(line);
-      current = support::PresumedLocation{files.at(loc->file), loc->line};
+      current = support::PresumedLocation{context.files_by_number().at(loc->file), loc->line};
     }
     if (current) ret.emplace(line, *current);
   });

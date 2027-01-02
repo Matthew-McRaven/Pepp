@@ -80,7 +80,9 @@ TEST_CASE("Assembler directives",
     CHECK((!dot->flags.r && !dot->flags.w && dot->flags.x));
   }
   SECTION(".FILE and .LOC") {
-    const auto *file = parse_line<FileDirective, Parser>(ctx, ".FILE 1 \"a\\\\b.c\"");
+    // Later lines assign number 1 to "a.c".
+    asmb::Context escape_ctx;
+    const auto *file = parse_line<FileDirective, Parser>(escape_ctx, ".FILE 1 \"a\\\\b.c\"");
     CHECK(file->number == 1);
     CHECK(file->operands() == "1 \"a\\\\b.c\"");
     CHECK(!parse_line<FileDirective, Parser>(ctx, ".FILE \"a.c\"")->number);
@@ -98,7 +100,6 @@ TEST_CASE("Assembler directives",
                                           {".LOC 1 22 5 is_stmt 1", to_string(NullaryError::Token_MissingNewline)},
                                           {".LOC 2 1", to_string(NullaryError::Loc_UnassignedFile)}}));
     CAPTURE(source);
-    // Each call uses a new parser, so assign file 1 again.
     CHECK(parse_errors<Parser>(ctx, std::string(".FILE 1 \"a.c\"\n") + source) ==
           std::vector<std::string>{"2: " + message});
   }

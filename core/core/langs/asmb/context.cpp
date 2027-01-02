@@ -34,9 +34,14 @@ support::SourceFileTable &Context::sources() noexcept { return _sources; }
 const support::SourceFileTable &Context::sources() const noexcept { return _sources; }
 support::LineDirectives &Context::line_directives() noexcept { return _line_directives; }
 const support::LineDirectives &Context::line_directives() const noexcept { return _line_directives; }
+std::unordered_map<u32, support::SourceFileID> &Context::files_by_number() noexcept { return _files_by_number; }
+const std::unordered_map<u32, support::SourceFileID> &Context::files_by_number() const noexcept {
+  return _files_by_number;
+}
 core::symbol::SymbolTable &Context::symbol_table() noexcept { return _symtab; }
 const core::symbol::SymbolTable &Context::symbol_table() const noexcept { return _symtab; }
 MacroTable &Context::macros() noexcept { return *_macros; }
+MacroCounters &Context::macro_counters() noexcept { return _macro_counters; }
 bts::ObjectArena &Context::arena() noexcept { return _arena; }
 
 MachineFunction *Context::make_function(std::size_t first) {
