@@ -174,11 +174,24 @@ TEST_CASE("Source lines of a C program", "[scope:core][scope:core.driver][kind:i
     DataLayout layout;
     DriverOptions assembler_options;
     std::string_view call, loc_directive, file_directive;
+    // Omits lines 4 and 12, which only declare an object.
+    std::vector<u32> lines;
   };
-  const std::array targets{Target{"pep10", pep10_data_layout(), Pep10DriverOptions{.debug_files = {.source = "main.s"}},
-                                  "CALL", ".LOC", ".FILE"},
-                           Target{"rv32", rv32_data_layout(), RISCVDriverOptions{.debug_files = {.source = "main.s"}},
-                                  "call", ".loc", ".file"}};
+  // Pep/10 loads the value as part of the return on line 7, while RV32 first loads it on line 8.
+  const std::array targets{Target{"pep10",
+                                  pep10_data_layout(),
+                                  Pep10DriverOptions{.debug_files = {.source = "main.s"}},
+                                  "CALL",
+                                  ".LOC",
+                                  ".FILE",
+                                  {3, 5, 6, 7, 10, 11, 13, 14}},
+                           Target{"rv32",
+                                  rv32_data_layout(),
+                                  RISCVDriverOptions{.debug_files = {.source = "main.s"}},
+                                  "call",
+                                  ".loc",
+                                  ".file",
+                                  {3, 5, 6, 8, 7, 10, 11, 13, 14}}};
   for (const auto &target : targets) {
     CAPTURE(target.name);
     CDriverOptions options{.debug_files = {.source = "main.c"}, .formatting = {.source = true}};
@@ -187,8 +200,7 @@ TEST_CASE("Source lines of a C program", "[scope:core][scope:core.driver][kind:i
     std::vector<u32> lines;
     for (const auto &[address, line] : rows)
       if (lines.empty() || lines.back() != line) lines.push_back(line);
-    // No row covers the declarations on lines 4 and 12, and the whole return statement gets line 7.
-    CHECK(lines == std::vector<u32>{3, 5, 6, 7, 10, 11, 13, 14});
+    CHECK(lines == target.lines);
     // The list skips a repeated line, so look up the first row of a prologue by address.
     CHECK(std::ranges::contains(rows, std::pair<u64, u32>{asmb_test::value_of(plain, "f"), 3}));
     CHECK(std::ranges::contains(rows, std::pair<u64, u32>{asmb_test::value_of(plain, "h"), 10}));
