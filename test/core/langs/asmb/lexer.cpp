@@ -59,6 +59,7 @@ TEST_CASE("Assembly lexer", "[scope:core][scope:core.langs][level:asmb3][level:a
   SECTION("Comment") {
     CHECK(reprs(" ;Comment here\n", p10) == std::vector<std::string>{"Comment(Comment here)", "Newline()", "Eof()"});
     CHECK(reprs(" #Comment here\n", rv) == std::vector<std::string>{"Comment(Comment here)", "Newline()", "Eof()"});
+    CHECK(reprs(" ;a\rb\r\n", p10) == std::vector<std::string>{"Comment(a\rb)", "Newline()", "Eof()"});
   }
   SECTION("Identifiers") {
     CHECK(reprs("a bCd b0 b9 a_word ", p10) == std::vector<std::string>{"Identifier(a)", "Identifier(bCd)",

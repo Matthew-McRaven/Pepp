@@ -213,7 +213,10 @@ std::optional<Token> Lexer::lex_line_marker() {
 
 Token Lexer::lex_comment() {
   const auto rest = _cursor.rest();
-  auto ret = take(lex::TokenCategory::Comment, std::min(rest.find('\n'), rest.size()));
+  auto length = std::min(rest.find('\n'), rest.size());
+  // Leave the \r of a CRLF line ending, which the lexer skips as a blank.
+  if (rest.substr(0, length).ends_with('\r')) --length;
+  auto ret = take(lex::TokenCategory::Comment, length);
   ret.text.remove_prefix(_opts.line_comment_leader.size());
   return ret;
 }

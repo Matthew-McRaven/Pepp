@@ -139,6 +139,7 @@ TEST_CASE("Assembler conditionals",
     }));
     CAPTURE(source);
     CHECK(kinds_of(parse<Parser>(ctx, source)) == kinds);
+    CHECK(!ctx.symbol_table().exists("undefined"));
   }
   SECTION("Errors") {
     const auto [source, line, error] = GENERATE(table<const char *, int, NullaryError>({
@@ -233,6 +234,12 @@ TEST_CASE("Assembler macro instantiations",
     const auto lines = parse<Parser>(ctx, "@ON\n@OFF");
     CHECK(kinds_of(asmb_pep::flatten_macros(ctx, lines, true)) == ";l;l");
     CHECK(kinds_of(asmb_pep::flatten_macros(ctx, lines, false)) == "ll");
+    const auto definition = parse<Parser>(ctx, ".macro @CR\r\n.byte 3\r\n.byte 4\r\n.endm\r\n");
+    std::vector<std::string_view> rows;
+    for (const auto *line : asmb_pep::flatten_macros(ctx, definition, true, true))
+      rows.push_back(static_cast<const CommentLine *>(line)->comment.value);
+    CHECK(rows == std::vector<std::string_view>{".macro @CR", ".byte 3", ".byte 4", ".endm"});
+    CHECK(ctx.macros().find("@CR")->body == ".byte 3\n.byte 4");
   }
   SECTION("Hide conditionals from listings on request") {
     define_macro(ctx, {"@M", {}, ".IF 1\n.BYTE 1\n.ENDIF", true, false});

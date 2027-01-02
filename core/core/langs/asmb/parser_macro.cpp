@@ -64,6 +64,15 @@ std::optional<MacroExtent> parse_macro_extent(Tokens &tokens, const Lexer &lexer
   return ret;
 }
 
+// Returns the text with each CRLF line ending turned into LF.
+std::string with_lf_endings(std::string_view text) {
+  std::string ret;
+  ret.reserve(text.size());
+  for (std::size_t it = 0; it < text.size(); it++)
+    if (!text.substr(it).starts_with("\r\n")) ret += text[it];
+  return ret;
+}
+
 // Returns false if a macro already has this name and parameter count.
 bool register_macro(pepp::tc::InlineMacroDefinition &definition, const MacroExtent &extent, const Lexer &lexer,
                     Context &ctx) {
@@ -73,11 +82,12 @@ bool register_macro(pepp::tc::InlineMacroDefinition &definition, const MacroExte
     macro->parameters.emplace_back(
         pepp::tc::MacroDefinition::Parameter{.name = std::string(parameter), .default_value = std::nullopt});
   if (extent.body) {
-    macro->body = lexer.view(*extent.body);
+    macro->body = with_lf_endings(lexer.view(*extent.body));
     definition.body = ctx.arena().copy_text(macro->body);
   }
   if (const auto header = definition.location.span.lower(); header.valid())
-    definition.source = ctx.arena().copy_text(lexer.view({support::Location(header.row, 0), extent.end}));
+    definition.source =
+        ctx.arena().copy_text(with_lf_endings(lexer.view({support::Location(header.row, 0), extent.end})));
   if (!ctx.macros().insert(macro)) return false;
   definition.macro = macro.get();
   return true;

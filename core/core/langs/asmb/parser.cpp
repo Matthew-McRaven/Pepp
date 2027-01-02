@@ -269,13 +269,23 @@ pepp::tc::asmb::Operand pepp::tc::asmb::Parser::lower(const expr::Parsed &expres
   return *operand;
 }
 
+pepp::tc::asmb::Operand pepp::tc::asmb::Parser::lower_unevaluated(const expr::Parsed &expression) {
+  if (expr::is_constant_expression(expression.tree)) return lower(expression);
+  const auto &options = _options.expressions;
+  return Expression{.tree = _ctx.arena().make<expr::Tree>(expression.tree),
+                    .default_type = options.default_type,
+                    .operators = options.operators,
+                    .size = address_size()};
+}
+
 pepp::tc::asmb::String pepp::tc::asmb::Parser::decode_string(std::string_view text) {
   return string_operand(_ctx.arena(), text, _options.lexer.numeric_escapes);
 }
 
-pepp::tc::asmb::Operand pepp::tc::asmb::Parser::parse_argument() {
+pepp::tc::asmb::Operand pepp::tc::asmb::Parser::parse_argument(bool evaluated) {
   // Must try expression first, otherwise we might lex part of the expression searching for a string constant.
-  if (const auto expression = parse_expression(); expression) return lower(*expression);
+  if (const auto expression = parse_expression(); expression)
+    return evaluated ? lower(*expression) : lower_unevaluated(*expression);
   else if (const auto string = match(active_tokens(), lex::TokenCategory::StringLiteral); string)
     return decode_string(string->text);
   return {};
@@ -415,7 +425,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_elseif() {
   // End the previous group before anything can throw, so that the parser skips the following lines after an error.
   const auto may_take = active_conditionals().on_elseif();
   if (!may_take) throw error(conditional_error(may_take.error()));
-  auto arg = parse_argument();
+  auto arg = parse_argument(*may_take);
   if (is_empty(arg)) throw error(NullaryError::Argument_Missing);
   else if (*may_take && condition_holds(arg)) active_conditionals().take_group();
   return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Which::ELSEIF, arg);

@@ -102,8 +102,8 @@ protected:
   ExpressionResult parse_expression();
   // Adds each identifier in the expression to the symbol table.
   Operand lower(const expr::Parsed &expression);
-  // Returns an empty operand if there is no argument.
-  Operand parse_argument();
+  // Returns an empty operand if there is no argument. When eavluated is false, symbols are not added to symtab.
+  Operand parse_argument(bool evaluated = true);
   // The parse_*_argument functions below throw a ParseError for a missing or mistyped argument.
   Operand parse_numeric_argument();
   Operand parse_hex_argument();
@@ -144,6 +144,8 @@ private:
   };
 
   Conditionals &active_conditionals() { return _inputs.top().conditionals; }
+  // Like lower(), but adds no identifier to the symbol table.
+  Operand lower_unevaluated(const expr::Parsed &expression);
   u8 address_size() const { return _options.expressions.default_type.bits / 8; }
   // The name of this line's location counter, created on first use.
   std::string location_counter();
