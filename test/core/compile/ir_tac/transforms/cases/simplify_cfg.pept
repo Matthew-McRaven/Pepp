@@ -1,0 +1,33 @@
+; RUN: tac --passes=simplcfg
+form ssa
+; The add merged into ^start keeps its location, and the new copy has none.
+define @f(%x: i32) -> i32 {
+^start:
+  %y = add %x, 1 : (i32, i32) -> i32
+  jump ^next(5)
+
+^next(%p: i32):
+  %z = add %y, %p {loc = ["f.c", 3, 5]} : (i32, i32) -> i32
+  ret %z
+}
+
+; The pass merges a chain of blocks with one incoming edge each, and a latch into its loop header.
+define @g(%c: i32) {
+^start:
+  jump ^a(%c)
+
+^a(%p: i32):
+  jump ^b
+
+^b:
+  brif %p, ^loop, ^done
+
+^loop:
+  jump ^latch
+
+^latch:
+  jump ^loop
+
+^done:
+  ret
+}

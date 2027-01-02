@@ -1,0 +1,72 @@
+/*
+ * Copyright (c) 2023-2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+#include "core/ds/alloc/object_arena.hpp"
+#include "core/ds/hashed_string_pool.hpp"
+#include "core/integers.h"
+namespace pepp::core::symbol {
+class Entry;
+
+// The symbols of one assembly, indexed by name. A language with nested scopes needs a ScopedMap (ds/scoped_map.hpp).
+class SymbolTable {
+public:
+  using map_t = std::unordered_map<bts::StringID, Entry *, bts::handle_hash<bts::StringID>>;
+
+  SymbolTable() = default;
+  ~SymbolTable() noexcept = default;
+
+  SymbolTable(const SymbolTable &) = delete;
+  SymbolTable &operator=(const SymbolTable &) = delete;
+  SymbolTable(SymbolTable &&) noexcept = delete;
+  SymbolTable &operator=(SymbolTable &&) noexcept = delete;
+
+  // Either returns an existing symbol entry or creates a new, undefined one.
+  Entry *reference(std::string_view name) noexcept;
+  // If name not already defined, creates a new, singly-defined symbol entry.
+  // Otherwise, modifies the existing symbol to be multiply-defined.
+  Entry *define(std::string_view name) noexcept;
+  // Create a symbol for one line's location counter (`.`)
+  Entry *location_counter() noexcept;
+  // Returns nullptr if the table lacks the name.
+  Entry *get(std::string_view name) const noexcept;
+  // Returns true if this table contains the matching symbol.
+  bool exists(std::string_view name) const noexcept;
+
+  // Return all symbols contained by the table.
+  auto entries() const noexcept -> map_t const &;
+
+private:
+  // The arena must precede the pool that borrows it.
+  bts::ObjectArena _arena;
+  bts::HashedStringPool _names{_arena};
+
+  map_t _entries;
+  u32 _location_counters = 0;
+};
+
+// True if the symbol is a line's location counter, which is internal to the assembler. Their names, <.N>, cannot be
+// written in source.
+bool is_location_counter(const Entry &entry) noexcept;
+
+// Fill a vector with all symbols within this table excluding location counters.
+void enumerate(SymbolTable const &table, std::vector<Entry *> &out);
+
+} // namespace pepp::core::symbol

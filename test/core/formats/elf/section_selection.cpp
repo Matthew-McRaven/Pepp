@@ -43,7 +43,7 @@ bool allocated(const Ref &ref) {
 }
 } // namespace
 
-TEST_CASE("PackedSectionSelection", "[scope:core][scope:core.formats][kind:unit][arch:*]") {
+TEST_CASE("PackedSectionSelection", "[scope:core][scope:core.formats][kind:unit][arch:*][!throws]") {
   PackedInputElfGroupLE32 group;
   const auto a = group.add(object()).value(), b = group.add(object()).value();
 

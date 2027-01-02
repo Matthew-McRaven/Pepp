@@ -1,0 +1,30 @@
+; RUN: tac --passes=place_blocks
+form out_of_ssa
+; ^back has a larger loop weight than ^done, so it follows ^head. The weights of ^then and ^else are
+; equal, as are those of ^default and ^one, so the first successor of each terminator comes first.
+define @f(%c: i32) -> i32 {
+^start:
+  brif %c, ^then, ^else
+
+^head:
+  %c = add %c, 1 : (i32, i32) -> i32
+  brif %c, ^done, ^back
+
+^done:
+  switch %c, ^default, [1: ^one]
+
+^else:
+  jump ^head
+
+^then:
+  jump ^head
+
+^one:
+  ret 1
+
+^default:
+  ret 0
+
+^back:
+  jump ^head
+}

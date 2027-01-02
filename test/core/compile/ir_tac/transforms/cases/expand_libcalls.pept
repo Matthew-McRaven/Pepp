@@ -1,0 +1,17 @@
+; RUN: tac --passes=expand_libcalls
+define @f(%a: i16, %b: i16) -> i16 {
+^start:
+  %mul = mul 3, %a : (i16, i16) -> i16
+  %div = div %a, %b : (i16, i16) -> i16
+  %udiv = udiv %a, %b : (i16, i16) -> i16
+  %rem = rem %a, %b : (i16, i16) -> i16
+  %urem = urem %a, %b : (i16, i16) -> i16
+  %wide = mul 5, 7 : (i32, i32) -> i32
+  %shl = shl %a, %b : (i16, i16) -> i16
+  %sar = sar %a, %b : (i16, i16) -> i16
+  %shr = shr %a, %b : (i16, i16) -> i16
+  %wideshl = shl %wide, %b : (i32, i16) -> i32
+  %keep = shl %a, 3 : (i16, i16) -> i16
+  %rem8 = rem %a, 8 : (i16, i16) -> i16
+  ret %mul
+}

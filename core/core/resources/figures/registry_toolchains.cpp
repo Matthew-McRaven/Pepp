@@ -52,7 +52,7 @@ pepp::tc::ExecutableResult *built(std::any &assembled) {
 
 // Formats a pepl, or a peph or pepb listing as in CS6E chapter 4.
 struct PepListingFormatter : public pepp::BuiltinRegistry::Formatter {
-  explicit PepListingFormatter(pepp::tc::ListingKind kind) : kind(kind) {}
+  explicit PepListingFormatter(pepp::tc::asmb::ListingKind kind) : kind(kind) {}
   std::string operator()(std::any assembled) override {
     auto *user = built(assembled);
     if (user == nullptr) return "";
@@ -62,7 +62,7 @@ struct PepListingFormatter : public pepp::BuiltinRegistry::Formatter {
     for (const auto &line : *listing) ret += (ret.empty() ? "" : "\n") + line;
     return ret;
   }
-  pepp::tc::ListingKind kind;
+  pepp::tc::asmb::ListingKind kind;
 };
 
 struct PepObjectCodeFormatter : public pepp::BuiltinRegistry::Formatter {
@@ -82,10 +82,9 @@ struct PepObjectCodeFormatter : public pepp::BuiltinRegistry::Formatter {
 };
 } // namespace
 
-std::shared_ptr<pepp::BuiltinRegistry>
-pepp::registry_with_toolchains(std::unique_ptr<BuiltinRegistry::FilesystemProvider> fs) {
+std::shared_ptr<pepp::BuiltinRegistry> pepp::registry_with_toolchains(std::unique_ptr<bts::FilesystemProvider> fs) {
   auto ret = std::make_shared<BuiltinRegistry>(std::move(fs));
-  using tc::ListingKind;
+  using tc::asmb::ListingKind;
   for (const auto arch : {Architecture::PEP9, Architecture::PEP10}) {
     ret->add_toolchain(arch, std::make_unique<PepToolchain>());
     ret->add_formatter(arch, "pepl", std::make_unique<PepListingFormatter>(ListingKind::Assembler));

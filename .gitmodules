@@ -31,3 +31,9 @@
 [submodule "3rd-party/rapidxml"]
 	path = 3rd-party/rapidxml
 	url = https://github.com/dwd/rapidxml/
+[submodule "3rd-party/zstd"]
+	path = 3rd-party/zstd
+	url = https://github.com/meta/zstd
+[submodule "test/3rd/pepp-test"]
+	path = test/3rd/pepp-test
+	url = https://github.com/Matthew-McRaven/Pepp-Test.git

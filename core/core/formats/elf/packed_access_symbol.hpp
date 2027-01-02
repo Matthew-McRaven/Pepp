@@ -16,12 +16,15 @@
  */
 
 #pragma once
+#include <algorithm>
 #include <cstddef>
 #include "core/formats/entry_range.hpp"
 #include "core/formats/elf/packed_access_strings.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_fixup.hpp"
 #include "core/formats/elf/packed_ops.hpp"
+#include "core/formats/elf/string_table_builder.hpp"
+#include "core/math/bitmanip/span.hpp"
 namespace pepp::bts {
 
 template <ElfBits B, ElfEndian E, bool Const>
@@ -46,9 +49,8 @@ public:
 
   // Add a symbol to the table. Assumes you already set st_name!
   u32 add_symbol(PackedElfSymbol<B, E> &&symbol);
-  // Helpers to assign name and section index.
-  u32 add_symbol(PackedElfSymbol<B, E> &&symbol, std::string_view name);
-  u32 add_symbol(PackedElfSymbol<B, E> &&symbol, std::string_view name, u16 section_index);
+  // Write the string table and turn each st_name into an offset. Each must be an index returned by the builder.
+  void finalize_names(StringTableBuilder &names);
   void replace_symbol(u32 index, PackedElfSymbol<B, E> &&symbol) noexcept;
   void replace_value(u32 index, Word<B, E> value) noexcept;
   void arrange_local_symbols(std::function<void(Word<B, E> first, Word<B, E> second)> func = nullptr);
@@ -270,10 +272,10 @@ PackedSymbolAccessor<B, E, Const>::get_symbol_name(const PackedElfSymbol<B, E> &
 
 template <ElfBits B, ElfEndian E, bool Const>
 u32 PackedSymbolAccessor<B, E, Const>::find_symbol(std::string_view name) const noexcept {
-  auto str_idx = strtab.find(name);
-  if (str_idx == 0 && !name.empty()) return 0;
+  // Compare text, since a table may hold several copies of a name (e.g., the ends of two longer names).
+  name = bits::until_nul(name);
   for (u32 it = 0; it < symbol_count(); ++it)
-    if (auto sym = get_symbol(it); sym.st_name == str_idx) return it;
+    if (std::ranges::equal(get_symbol_name(it), name)) return it;
   return 0;
 }
 
@@ -291,20 +293,12 @@ u32 PackedSymbolAccessor<B, E, Const>::add_symbol(PackedElfSymbol<B, E> &&symbol
 }
 
 template <ElfBits B, ElfEndian E, bool Const>
-u32 PackedSymbolAccessor<B, E, Const>::add_symbol(PackedElfSymbol<B, E> &&symbol, std::string_view name) {
-  auto idx = symbol.st_shndx;
-  add_symbol(std::move(symbol), name, idx);
-  return symbol_count() - 1;
-}
-
-template <ElfBits B, ElfEndian E, bool Const>
-u32 PackedSymbolAccessor<B, E, Const>::add_symbol(PackedElfSymbol<B, E> &&symbol, std::string_view name,
-                                                  u16 section_index) {
-  auto name_idx = strtab.add_string(name);
-  symbol.st_name = name_idx;
-  symbol.st_shndx = section_index;
-  copy_to_symtab(std::move(symbol));
-  return symbol_count() - 1;
+void PackedSymbolAccessor<B, E, Const>::finalize_names(StringTableBuilder &names) {
+  strtab.replace_table(names.finalize());
+  for (u32 it = 0; it < symbol_count(); ++it) {
+    auto &symbol = *get_symbol_ptr(it);
+    symbol.st_name = names.offset(symbol.st_name);
+  }
 }
 
 template <ElfBits B, ElfEndian E, bool Const>

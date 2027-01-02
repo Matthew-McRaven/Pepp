@@ -22,7 +22,6 @@
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/math/bitmanip/log2.hpp"
 #include "core/math/bitmanip/span.hpp"
-#include "core/math/bitmanip/strings.hpp"
 
 namespace {
 using namespace pepp::bts;

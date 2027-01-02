@@ -19,7 +19,7 @@
 #include <QStringListModel>
 #include <qabstractitemmodel.h>
 #include "aproject.hpp"
-#include "core/langs/ucode/pep_ir.hpp"
+#include "core/langs/ucode/ir.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
 #include "cpu/ma2/dataflow.hpp"
 #include "cpu/registermodel.hpp"
@@ -95,7 +95,7 @@ public:
   QString objectCodeText() const;
   void setObjectCodeText(const QString &objectCodeText);
   Q_INVOKABLE static QStringListModel *modes() {
-    static QStringListModel ret({"Welcome", "Help", "Editor", "Debugger"});
+    static QStringListModel ret({"Welcome", "Help", "Editor", "Debugger", "C Test"});
     QQmlEngine::setObjectOwnership(&ret, QQmlEngine::CppOwnership);
     return &ret;
   }
@@ -337,7 +337,7 @@ public:
   QString microcodeText() const;
   void setMicrocodeText(const QString &microcodeText);
   Q_INVOKABLE static QStringListModel *modes() {
-    static QStringListModel ret({"Welcome", "Help", "Editor", "Debugger"});
+    static QStringListModel ret({"Welcome", "Help", "Editor", "Debugger", "C Test"});
     QQmlEngine::setObjectOwnership(&ret, QQmlEngine::CppOwnership);
     return &ret;
   }
@@ -430,7 +430,7 @@ protected:
   std::vector<pep::uarch::ControlWord> _microcode = {};
   pep::uarch::ControlWord _activeLine = {};
   std::vector<pep::ucode::Test> _testsPre = {}, _testsPost = {};
-  pepp::Line2Address _line2addr;
+  pepp::bts::Line2Address _line2addr;
   // TODO: at some point this type info needs to be extracted from the assembler + loader.
   pepp::debug::types::TypeInfo _typeInfo;
   QMap<QString, std::function<QVariant()>> _paint_key;

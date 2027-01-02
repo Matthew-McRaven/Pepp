@@ -95,7 +95,7 @@ private:
   // Indexed by file ID. Index 0 is unused.
   std::vector<NonLocalRange> _non_locals = std::vector<NonLocalRange>(1);
   // Sparse since few symbols are common.
-  std::unordered_map<InputSymbolID, CommonSize, pepp::handle_hash<InputSymbolID>> _commons;
+  std::unordered_map<InputSymbolID, CommonSize, bts::handle_hash<InputSymbolID>> _commons;
 
   template <bts::ElfBits B, bts::ElfEndian E>
   friend std::optional<InputSymbols> gather_symbols(Diagnostics &diagnostics,

@@ -30,6 +30,7 @@
 #include "core/resources/figures/builtin_registry.hpp"
 #include "core/resources/figures/figure.hpp"
 #include "core/resources/figures/fragment.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 #include "core/sim/api/loadable.hpp"
 #include "core/sim/cores/cpu/pep/pep_isa.hpp"
 #include "core/sim/devicetree.hpp"
@@ -37,7 +38,6 @@
 #include "core/sim/memory/io/fifo.hpp"
 #include "core/sim/system.hpp"
 #include "core/sim/systemparser.hpp"
-#include "help/builtins/figure_wrappers.hpp"
 #include "sim3/subsystems/ram/broadcast/mmi.hpp"
 #include "sim3/subsystems/ram/broadcast/mmo.hpp"
 #include "sim3/systems/traced_pep_isa3_system.hpp"
@@ -56,7 +56,8 @@ ELFIO::elfio sim3_elf(const pepp::tc::LinkedOS &os, const pepp::Figure &os_figur
   REQUIRE(relink);
   auto *object = user.assemblies[0].elf();
   REQUIRE(object != nullptr);
-  const auto image = pepp::tc::sim3_image(os.executable->open(), pepp::tc::to_input_elf(*object), std::move(*relink));
+  const auto image =
+      pepp::tc::sim3_image(os.executable->open(), pepp::tc::asmb::to_input_elf(*object), std::move(*relink));
   INFO(image.error_or(""));
   REQUIRE(image);
   ELFIO::elfio elf;
@@ -136,7 +137,7 @@ std::string run_core(std::unique_ptr<System> system, const pepp::tc::ExecutableR
 } // namespace
 
 TEST_CASE("Pep/10 figures on both simulators", "[scope:asm][kind:e2e][arch:pep10]") {
-  pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
+  pepp::BuiltinRegistry books(pepp::TarFilesystemProvider::embedded());
   const auto book = books.find_book("Computer Systems, 6th Edition");
   REQUIRE(book != nullptr);
   // Catch re-enters the test case for each section, so the cache must be static. Keyed by the manifest's default OS
@@ -170,7 +171,7 @@ TEST_CASE("Pep/10 figures on both simulators", "[scope:asm][kind:e2e][arch:pep10
 }
 
 TEST_CASE("Pep/9 figures on both simulators", "[scope:asm][kind:e2e][arch:pep9]") {
-  pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
+  pepp::BuiltinRegistry books(pepp::TarFilesystemProvider::embedded());
   const auto book = books.find_book("Computer Systems, 5th Edition");
   REQUIRE(book != nullptr);
   const auto os_figure = book->find_figure("os", "pep9os");

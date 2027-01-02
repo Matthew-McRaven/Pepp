@@ -21,23 +21,23 @@
 #include <optional>
 #include <vector>
 #include "core/formats/ar/packed_archive.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/math/bitmanip/span.hpp"
 
 namespace {
 using namespace pepp::bts;
 
 void report(const ArchiveError &error) {
-  std::cout << fmt::format("error at 0x{:x}: {}\n", error.offset, ArchiveError::to_string(error.code));
+  std::cerr << fmt::format("error at 0x{:x}: {}\n", error.offset, ArchiveError::to_string(error.code));
 }
 } // namespace
 
-ArDumpTask::ArDumpTask(Options &opts, QObject *parent) : Task(parent), _opts(opts) {}
+ArDumpTask::ArDumpTask(Options &opts) : _opts(opts) {}
 
-void ArDumpTask::run() {
+int ArDumpTask::run() {
   const auto archive = PackedInputArchive::open(_opts.arfile);
   if (!archive) {
     report(archive.error());
-    return emit finished(1);
+    return 1;
   }
   std::cout << fmt::format("Archive '{}': {}, {} bytes\n", _opts.arfile, archive->thin() ? "thin" : "regular",
                            archive->size());
@@ -45,6 +45,8 @@ void ArDumpTask::run() {
   // Walk the members first, so symbols can name the member they point to.
   std::vector<PackedArMember> members;
   std::optional<ArchiveError> error;
+  // Keep printing after an error, but exit non-0.
+  bool ok = true;
   for (const auto &member : archive->members()) {
     if (!member) {
       error = member.error();
@@ -63,6 +65,7 @@ void ArDumpTask::run() {
     for (const auto &symbol : archive->symbols()) {
       if (!symbol) {
         report(symbol.error());
+        ok = false;
         break;
       }
       std::cout << fmt::format("  {:>8x} {:>8x}  {:<24} {}\n", symbol->entry_offset, symbol->header_offset,
@@ -96,7 +99,7 @@ void ArDumpTask::run() {
 
   if (error) {
     report(*error);
-    return emit finished(1);
+    ok = false;
   }
-  return emit finished(0);
+  return ok ? 0 : 1;
 }

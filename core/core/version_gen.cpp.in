@@ -1,0 +1,72 @@
+/*
+ * Copyright (c) 2023-2026 J. Stanley Warford, Matthew McRaven
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "core/version.hpp"
+#define GIT_SHA1 "@GIT_SHA1@"
+const char GIT_SHA1_tmp[] = GIT_SHA1;
+const char *about::g_GIT_SHA1() { return GIT_SHA1_tmp; }
+
+
+#define GIT_TAG "@GIT_TAG@"
+const char GIT_TAG_tmp[] = GIT_TAG;
+const char *about::g_GIT_TAG() { return GIT_TAG_tmp; }
+// Must suppress formatting, or `@` will be separated from name, preventing
+// CMake substitutions.
+// clang-format off
+#define VERSION_MAJOR @Pepp_VERSION_MAJOR@
+#define VERSION_MINOR @Pepp_VERSION_MINOR@
+#define VERSION_PATCH @Pepp_VERSION_PATCH@
+#define CLEAN @GIT_CLEAN@
+#define CXX_COMPILER_ID "@CMAKE_CXX_COMPILER_ID@"
+#define CXX_COMPILER_VERSION "@CMAKE_CXX_COMPILER_VERSION@"
+#define BUILD_SYSTEM_NAME "@CMAKE_HOST_SYSTEM_NAME@"
+#define BUILD_SYSTEM_VERSION "@CMAKE_HOST_SYSTEM_VERSION@"
+#define BUILD_SYSTEM_PROCESSOR "@CMAKE_HOST_SYSTEM_PROCESSOR@"
+#define BUILD_TIMESTAMP "@BUILD_TIMESTAMP@"
+#define BUILD_YEAR "@BUILD_YEAR@"
+#define GIT_HAS_TAG @GIT_HAS_TAG@
+
+// clang-format on
+
+int about::g_MAJOR_VERSION() { return VERSION_MAJOR; }
+int about::g_MINOR_VERSION() { return VERSION_MINOR; }
+int about::g_PATCH_VERSION() { return VERSION_PATCH; }
+bool about::g_GIT_LOCAL_CHANGES() { return CLEAN; }
+const char* about::g_CXX_COMPILER_ID() {
+    return CXX_COMPILER_ID;
+}
+
+const char* about::g_CXX_COMPILER_VERSION() {
+    return CXX_COMPILER_VERSION;
+}
+
+const char* about::g_BUILD_SYSTEM_NAME() {
+    return BUILD_SYSTEM_NAME;
+}
+const char* about::g_BUILD_SYSTEM_VERSION() {
+    return BUILD_SYSTEM_VERSION;
+}
+const char* about::g_BUILD_SYSTEM_PROCESSOR() {
+    return BUILD_SYSTEM_PROCESSOR;
+}
+const char* about::g_BUILD_TIMESTAMP() {
+    return BUILD_TIMESTAMP;
+}
+const char* about::g_BUILD_YEAR() {
+    return BUILD_YEAR;
+}
+bool about::g_GIT_HAS_TAG() { return GIT_HAS_TAG; }
+

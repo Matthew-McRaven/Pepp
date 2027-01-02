@@ -1,0 +1,13 @@
+#...
+@g = global <\{ i8 170, i8 168, i16 9 \}> \{align = 2\}
+@h = global <\{ i8 0, i8 8, \[2 x i8\] zeroinitializer \}> \{align = 2\}
+@\.const = internal constant <\{ i8 10, i8 168, \[2 x i8\] zeroinitializer \}> \{align = 2\}
+define @f\(%x: i16\) -> i16 \{
+#...
+  blit @\.const, %l \{size = 4, align = 2\} : .*
+  %0 = load %x\.addr : .*
+  %1 = load\.u8 %l : .*
+  %2 = and %1, 31 : .*
+#...
+  store\.i8 %5, %l : .*
+#...

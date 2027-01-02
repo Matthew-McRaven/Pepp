@@ -16,6 +16,7 @@
 #include <catch.hpp>
 #include <elfio/elfio.hpp>
 #include <functional>
+#include "../../support/add_symbols.hpp"
 #include "core/formats/elf/packed_access_array.hpp"
 #include "core/formats/elf/packed_access_dynamic.hpp"
 #include "core/formats/elf/packed_access_hash.hpp"
@@ -49,10 +50,7 @@ void do_version(pepp::bts::ElfMachineType t, std::string fname) {
   auto versym_idx = add_gnu_version(elf, dynsym_idx);
   {
     PackedSymbolWriter<B, E> st_writer(elf, dynsym_idx);
-    st_writer.add_symbol(create_global_symbol<B, E>(), "alpha", 0);
-    st_writer.add_symbol(create_global_symbol<B, E>(), "bravo", 0);
-    st_writer.add_symbol(create_global_symbol<B, E>(), "charlie", 0);
-    st_writer.add_symbol(create_global_symbol<B, E>(), "delta", 0);
+    add_symbols(st_writer, create_global_symbol<B, E>(), 0, {"alpha", "bravo", "charlie", "delta"});
     st_writer.arrange_local_symbols();
   }
   {
@@ -142,13 +140,13 @@ void do_version_rd(pepp::bts::ElfMachineType t, std::string fname) {
     verneed1.vn_cnt = 2;
     vs_writer.add_ver(std::move(verneed1));
     PackedElfVernaux<E> vernaux1;
-    vernaux1.vna_hash = pepp::elf_hash(std::span{"GLIBC_2.17", 10});
+    vernaux1.vna_hash = pepp::bts::elf_hash(std::span{"GLIBC_2.17", 10});
     vernaux1.vna_flags = 0;
     vernaux1.vna_other = 2;
     vernaux1.vna_name = v217;
     vs_writer.add_aux(0, std::move(vernaux1));
     PackedElfVernaux<E> vernaux2;
-    vernaux2.vna_hash = pepp::elf_hash(std::span{"GLIBC_2.34", 10});
+    vernaux2.vna_hash = pepp::bts::elf_hash(std::span{"GLIBC_2.34", 10});
     vernaux2.vna_flags = 0;
     vernaux2.vna_other = 3;
     vernaux2.vna_name = v234;
@@ -165,7 +163,7 @@ void do_version_rd(pepp::bts::ElfMachineType t, std::string fname) {
       vd.vd_flags = flags;
       vd.vd_ndx = ndx;
       vd.vd_cnt = cnt;
-      vd.vd_hash = pepp::elf_hash(std::span{name_sv.data(), name_sv.size()});
+      vd.vd_hash = pepp::bts::elf_hash(std::span{name_sv.data(), name_sv.size()});
       // vd_aux / vd_next should be filled by the writer (or you must patch them)
       vd_writer.add_ver(std::move(vd));
     };
@@ -208,7 +206,7 @@ void do_version_rd(pepp::bts::ElfMachineType t, std::string fname) {
 }
 } // namespace
 
-TEST_CASE("Emit .gnu.version* sections", "[scope:elf][kind:unit][arch:*]") {
+TEST_CASE("Emit .gnu.version* sections", "[scope:core][scope:core.formats][kind:unit][arch:*]") {
   using namespace pepp::bts;
   using Packed = PackedElfLE32;
   SECTION("Emit a working 32-bit, little-endian .gnu.version") {

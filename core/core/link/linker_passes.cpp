@@ -16,27 +16,33 @@
  */
 
 #include "core/link/linker_passes.hpp"
+#include <algorithm>
 #include <filesystem>
 #include <fmt/format.h>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <system_error>
+#include <utility>
+#include <variant>
 #include "core/link/pass_populate_group.hpp"
 #include "core/link/script_inputs.hpp"
-#include "link_config.hpp"
+#include "link_options.hpp"
 
 using namespace pepp;
 using namespace pepp::link;
 
-pepp::link::LinkContext pepp::link::do_link(LinkConfig &&config) {
+pepp::link::LinkContext pepp::link::do_link(LinkOptions &&options) {
   LinkContext ret;
+  const bool replaces_default_script = std::ranges::any_of(
+      options.inputs, [](const LinkInput &input) { return std::holds_alternative<LinkInput::Script>(input.source); });
   // Parse scripts prior to creating group so that OUTPUT_* directives can determine ELF type.
   // Replace scripts with the files of their INPUT/GROUP commands, preserving input order.
-  auto [inputs, script] = parse_scripts(ret.diagnostics, std::move(config.inputs));
+  auto [inputs, script] = parse_scripts(ret.diagnostics, std::move(options.inputs), options.library_path);
   ret.script = std::move(script);
   for (const auto &input : inputs) ret.input_names.push_back(input_file_name(input.source));
   if (ret.diagnostics.count(Severity::Fatal) > 0) return ret;
-  // TODO: config's options other than inputs and entry are ignored until their passes exist.
+  // TODO: apply section_start, emulation, exclude_libs and retain_symbols, which have no effect yet.
   /*
    * Construct PackedInputElfGroup
    */
@@ -46,12 +52,19 @@ pepp::link::LinkContext pepp::link::do_link(LinkConfig &&config) {
   // Without an ELF, every input is empty or bad. Choose an arbitrary input type to avoid a null group.
   if (detected) ret.group = std::move(*detected);
   else ret.group = std::make_unique<bts::PackedInputElfGroup<bts::ElfBits::b32, bts::ElfEndian::le>>();
-  if (!populate_group(ret.diagnostics, ret.group, std::move(inputs), ret.files)) return ret;
+  if (!populate_group(ret.diagnostics, ret.group, std::move(inputs), ret.liveness)) return ret;
   else if (!detected) {
     ret.diagnostics.add({Severity::Fatal, LinkCode::NoInputs});
     return ret;
   }
-  std::visit([&](auto &ptr) { link_group(ret, *ptr, config); }, ret.group);
+  // TODO: check in the ld manual whether the default script belongs after the scripts given as input files.
+  if (!replaces_default_script) {
+    auto defaults = default_script(std::visit([](const auto &group) { return machine_of(*group); }, ret.group));
+    auto &commands = ret.script.commands;
+    commands.insert(commands.begin(), std::make_move_iterator(defaults.commands.begin()),
+                    std::make_move_iterator(defaults.commands.end()));
+  }
+  std::visit([&](auto &ptr) { link_group(ret, *ptr, options); }, ret.group);
   return ret;
 }
 
@@ -60,10 +73,17 @@ void pepp::link::close_output(LinkContext &context, const std::optional<std::fil
   namespace fs = std::filesystem;
   static const auto out_perms = fs::perms::owner_exec | fs::perms::group_exec | fs::perms::others_exec;
   // The in-memory copy is the only copy of an anonymous output, so keep it even with errors.
-  if (!path || !temporary) return;
+  if (!path) return;
 
   const bool wrote_output = context.output != nullptr;
   const bool keep_output = context.ok() || (keep_on_error && context.diagnostics.count(Severity::Fatal) == 0);
+  const auto report_failed_write = [&] {
+    context.diagnostics.add({Severity::Fatal, LinkCode::CannotWriteOutput, ScriptMessage{path->string()}});
+  };
+  if (!temporary) {
+    if (wrote_output && keep_output && !copy_output(*context.output, *path)) report_failed_write();
+    return;
+  }
   // Must release the mapping before renaming+removing, since Windows fails for memory-mapped files.
   context.output.reset();
   std::error_code error;
@@ -74,6 +94,6 @@ void pepp::link::close_output(LinkContext &context, const std::optional<std::fil
     fs::permissions(*temporary, out_perms, fs::perm_options::add, error);
     fs::rename(*temporary, *path, error);
     if (!error) context.output = bts::MappedFile::open_readonly(path->string());
-    else context.diagnostics.add({Severity::Fatal, LinkCode::CannotWriteOutput, ScriptMessage{path->string()}});
+    else report_failed_write();
   } else fs::remove(*temporary, error);
 }

@@ -22,7 +22,7 @@
 #include "core/integers.h"
 #include "core/macros.hpp"
 
-namespace pepp {
+namespace pepp::bts {
 
 // While multiplicative hashes tend to yield poor results, using 2^64/phi as a multiplicand is suprisingly effective for
 // mapping for a large range to a smaller range. In particular, it will distribute consecutive keys very effective. A
@@ -52,7 +52,7 @@ struct SplitMix64Hash {
   static constexpr u64 hash(u64 x) noexcept { return splitmix64(x); }
 };
 
-// A fixed-size split block Bloom filter which rejects all true negatives at the expense of some false positives.
+// A fixed-size split block Bloom filter which accepts every inserted key and some others.
 // It's based heavily on Apache Parquet's specification.
 // Other useful resources when designing this filter were:
 // Apple, "Split block Bloom filters" (arXiv:2101.01719),  https://arxiv.org/pdf/2101.01719
@@ -137,4 +137,4 @@ private:
   }
   std::array<u64, NBLOCKS> _blocks = {};
 };
-} // namespace pepp
+} // namespace pepp::bts

@@ -13,29 +13,27 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include <catch.hpp>
 #include <optional>
 #include <utility>
 #include <vector>
-#include "core/compile/macro/macro_registry.hpp"
-#include "core/langs/asmb/codegen_error.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
-#include "core/driver/asmb_driver.hpp"
-#include "core/langs/asmb_pep/codegen.hpp"
+#include "asmb_parser.hpp"
+#include "assemble.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
+#include "core/compile/macro/macro_table.hpp"
+#include "core/langs/asmb/object/object_code_error.hpp"
+#include "core/langs/asmb_pep/object_code.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 
 namespace {
-using pepp::tc::ArgumentConstraint;
+using asmb_test::assemble;
+using pepp::tc::asmb::ArgumentConstraint;
 using enum pepp::tc::expr::Signedness;
-auto data = [](auto str) { return pepp::tc::support::SeekableData{str}; };
 } // namespace
 
 TEST_CASE("Argument constraints of Pep/10 lines", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  pepp::tc::DiagnosticTable diag;
-  auto p = pepp::tc::parser::PepParser(data(".BYTE 1\n.WORD 1\nLDWA 1,i\nASLA\n.ASCII \"a\""),
-                                       std::make_shared<pepp::tc::MacroRegistry>());
-  const auto lines = p.parse(diag);
-  REQUIRE(diag.count() == 0);
+  pepp::tc::asmb::Context ctx;
+  const auto lines =
+      asmb_test::parse<pepp::tc::asmb_pep::Parser>(ctx, ".BYTE 1\n.WORD 1\nLDWA 1,i\nASLA\n.ASCII \"a\"");
   REQUIRE(lines.size() == 5);
   const std::vector<std::optional<ArgumentConstraint>> expected{
       ArgumentConstraint{8, Bits},
@@ -45,40 +43,45 @@ TEST_CASE("Argument constraints of Pep/10 lines", "[scope:core][scope:core.langs
       std::nullopt};
   for (std::size_t it = 0; it < lines.size(); it++) {
     CAPTURE(it);
-    CHECK(pepp::tc::pepp_argument_constraint(*lines[it]) == expected[it]);
+    CHECK(pepp::tc::asmb_pep::argument_constraint(*lines[it]) == expected[it]);
   }
 }
 
-TEST_CASE("Pep/10 arguments are validated at codegen", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  using E = pepp::tc::CodegenError;
-  const auto assemble = [](const char *source) {
-    return pepp::tc::assemble_pep10(pepp::tc::Pep10DriverConfig{}, pepp::tc::FormattingConfig{}, source);
-  };
-  for (const char *source : {".BYTE 255", ".BYTE -128", ".WORD 0xFFFF", ".WORD -1", "LDWA 0xFFFF,i", "l: .BYTE l"}) {
+TEST_CASE("Pep/10 arguments are validated while generating object code",
+          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using E = pepp::tc::asmb::ObjectCodeError;
+  for (const char *source : {".BYTE 255", ".BYTE -128", ".WORD 0xFFFF", ".WORD -1", "LDWA 0xFFFF,i", "l: .BYTE l",
+                             "t: .EQUATE -1\nu: .EQUATE t\n.BYTE t\n.BYTE u"}) {
     CAPTURE(source);
     CHECK(assemble(source).ok());
   }
 
-  // Value of k is not known when .byte is parsed, which demonstrates why we check constraints during codegen.
+  // Value of k is not known when .byte is parsed, which demonstrates why we check constraints while generating object
+  // code.
   for (const auto &[source, bits] :
        std::vector<std::pair<const char *, const char *>>{{".BYTE 256", "8 bits"},
                                                           {".BYTE -129", "8 bits"},
+                                                          {".BYTE ~0", "8 bits"},
                                                           {".BYTE k\nk: .EQUATE 300", "8 bits"},
+                                                          // 65535 needs 17 signed bits, so u stays unsigned.
+                                                          {"u: .EQUATE 0x10000 + -1\n.BYTE u", "8 bits"},
                                                           {".WORD 70000", "16 bits"},
                                                           {"LDWA 0x10000,i", "16 bits"}}) {
     CAPTURE(source);
     const auto result = assemble(source);
     REQUIRE(result.diagnostics.count() == 1);
-    CHECK(result.diagnostics.cbegin()->second.message == E::to_string(E::UnaryError::Argument_ValueDoesNotFit, bits));
+    CHECK(result.diagnostics.cbegin()->second.message == to_string(E::Argument_ValueDoesNotFit, bits));
     CHECK(result.diagnostics.cbegin()->second.severity == pepp::tc::Severity::Error);
   }
+
+  CHECK(assemble(".INPUT port").ok()); // Another file can define the port.
+  const auto local_port = assemble(".INPUT .Lport\n.Lport: .BLOCK 1");
+  REQUIRE(local_port.diagnostics.count() == 1);
+  CHECK(local_port.diagnostics.cbegin()->second.message == to_string(E::Port_LocalLabel, ".Lport"));
 }
 
 TEST_CASE("Pep/10 warns on non-immediate ADD/SUBSP", "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {
   using pepp::tc::Severity;
-  const auto assemble = [](const char *source) {
-    return pepp::tc::assemble_pep10(pepp::tc::Pep10DriverConfig{}, pepp::tc::FormattingConfig{}, source);
-  };
   for (const char *source : {"ADDSP 2,d", "SUBSP 2,s"}) {
     CAPTURE(source);
     const auto result = assemble(source);
@@ -88,13 +91,13 @@ TEST_CASE("Pep/10 warns on non-immediate ADD/SUBSP", "[scope:core][scope:core.la
   }
 }
 
-TEST_CASE("Pep/10 codegen errors still produce a listing", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
-  using E = pepp::tc::CodegenError;
+TEST_CASE("Pep/10 object code errors still produce a listing", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
   const auto source = "LDWA 1,i\n.BYTE 256\nRET\n";
-  const pepp::tc::FormattingConfig formatting{.listings = {pepp::tc::ListingKind::Assembler}};
-  auto result = pepp::tc::assemble_pep10(pepp::tc::Pep10DriverConfig{}, formatting, source);
+  const pepp::tc::FormattingOptions formatting{.listings = {pepp::tc::asmb::ListingKind::Assembler}};
+  auto result = assemble(source, formatting);
   REQUIRE(result.diagnostics.count() == 1);
-  CHECK(result.diagnostics.cbegin()->second.message == E::to_string(E::UnaryError::Argument_ValueDoesNotFit, "8 bits"));
+  CHECK(result.diagnostics.cbegin()->second.message ==
+        to_string(pepp::tc::asmb::ObjectCodeError::Argument_ValueDoesNotFit, "8 bits"));
   CHECK(result.diagnostics.cbegin()->second.severity == pepp::tc::Severity::Error);
   CHECK_FALSE(result.ok());
   CHECK(result.elf() == nullptr);

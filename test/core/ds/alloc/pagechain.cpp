@@ -15,7 +15,8 @@
  */
 #include "core/ds/alloc/pagechain.hpp"
 #include <catch.hpp>
-TEST_CASE("Validations of Buffer chain classes", "[kind:unit][arch:*][!throws][tc2][scope:core][scope:core.ds]") {
+#include "core/ds/alloc/asan.hpp"
+TEST_CASE("Validations of Buffer chain classes", "[kind:unit][arch:*][tc2][scope:core][scope:core.ds]") {
   using namespace pepp::bts;
   SECTION("Allocate a chain") {
     const auto mgr = std::make_shared<BufferManager>();
@@ -46,6 +47,12 @@ TEST_CASE("Validations of Buffer chain classes", "[kind:unit][arch:*][!throws][t
     mgr->free_buffer(buf->id());
     CHECK(mgr->free_buffers() == 1);
     CHECK(mgr->allocated_buffers() == 0);
+#ifdef PEPP_ASAN
+    CHECK(__asan_address_is_poisoned(buf->data()));
+    CHECK(__asan_address_is_poisoned(buf->data() + Buffer::SIZE - 1));
+    REQUIRE(mgr->alloc_buffer() == buf);
+    CHECK(__asan_region_is_poisoned(buf->data(), Buffer::SIZE) == nullptr);
+#endif
   }
   SECTION("BufferChain builds a chain") {
     const auto mgr = std::make_shared<BufferManager>();
@@ -62,6 +69,9 @@ TEST_CASE("Validations of Buffer chain classes", "[kind:unit][arch:*][!throws][t
     CHECK(chain->buffer_count() == 2);
     CHECK(chain->buffer(1)->id() != Buffer::ID{0});
     CHECK(chain->successor(chain->buffer(0)->id()) == chain->buffer(1)->id());
+    CHECK(chain->successor(chain->buffer(1)->id()) == Buffer::ID{0});
+    CHECK(chain->predecessor(chain->buffer(1)->id()) == chain->buffer(0)->id());
+    CHECK(chain->predecessor(chain->buffer(0)->id()) == Buffer::ID{0});
     chain->clear();
     CHECK(mgr->allocated_buffers() == 0);
     CHECK(mgr->free_buffers() == 2);
@@ -103,8 +113,7 @@ TEST_CASE("Validations of Buffer chain classes", "[kind:unit][arch:*][!throws][t
     CHECK(second.loc.offset == first.loc.offset + 4);
   }
 }
-TEST_CASE("Buffer ids do not alias across reuse",
-          "[kind:unit][arch:*][!throws][tc2][scope:core][scope:core.ds]") {
+TEST_CASE("Buffer ids do not alias across reuse", "[kind:unit][arch:*][tc2][scope:core][scope:core.ds]") {
   using namespace pepp::bts;
   // Indices have to be reusable -- ids are 16 bits and a long session churns through far more than 65536 buffers --
   // but an id that outlives the buffer it named must not resolve to whoever occupies that slot afterwards. That

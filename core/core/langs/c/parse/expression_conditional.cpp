@@ -1,0 +1,61 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#include "core/langs/c/parse/conversion.hpp"
+#include "core/langs/c/parse/expression.hpp"
+#include "core/langs/c/types/arithmetic.hpp"
+
+namespace pepp::tc::c {
+
+namespace {
+
+// Returns the rvalue of a conditional operation with its second and third operands converted to their common type.
+Expression apply_conditional(const Token &question, const Expression &condition, const Expression &when_true,
+                             const Expression &when_false, CompileContext &ctx) {
+  const auto value = convert_to_rvalue(condition, ctx);
+  const auto decayed_true = decay(when_true, ctx);
+  const auto decayed_false = decay(when_false, ctx);
+  const auto true_operand = convert_null_pointer(decayed_true, decayed_false.type.type, ctx);
+  const auto false_operand = convert_null_pointer(decayed_false, decayed_true.type.type, ctx);
+  const auto type = conditional_result_type(value.type.type, bit_field_promoted_type(true_operand, ctx),
+                                            bit_field_promoted_type(false_operand, ctx), ctx.types(),
+                                            ctx.builtin_types());
+  if (!type) {
+    const auto code = type.error() == ConditionalError::Condition ? ParseErrorCode::InvalidCondition
+                                                                  : ParseErrorCode::InvalidConditionalOperands;
+    throw ParseError{code, question};
+  }
+  auto &arena = ctx.long_arena();
+  const ConditionalExpression node{arena.make<Expression>(value),
+                                   arena.make<Expression>(convert_implicitly(true_operand, *type, ctx)),
+                                   arena.make<Expression>(convert_implicitly(false_operand, *type, ctx))};
+  return Expression{{*type, {}}, ValueCategory::RValue, question, node};
+}
+
+} // namespace
+
+Expression parse_conditional_expression(ParserState &parser) {
+  const auto condition = parse_binary_expression(parser);
+  if (!next_is(parser.tokens, Punct::QMark)) return condition;
+  const Token &question = parser.tokens.advance();
+  const auto when_true = parse_expression(parser);
+  expect_punct(parser.tokens, Punct::Colon);
+  // Recurse, so that '?:' groups to the right (C23 6.5p3, 6.5.15p1).
+  const auto when_false = parse_conditional_expression(parser);
+  return apply_conditional(question, condition, when_true, when_false, parser.ctx);
+}
+
+} // namespace pepp::tc::c

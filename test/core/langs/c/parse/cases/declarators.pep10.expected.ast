@@ -1,0 +1,36 @@
+TranslationUnit
+|-Declaration <1:6> 'array_of_pointers' #1 'int *[3]' linkage=external duration=static tentative definition
+|-Declaration <1:30> 'pointer_to_array' #2 'int (*)[3]' linkage=external duration=static tentative definition
+|-Declaration <1:52> 'grid' #3 'int[2][3]' linkage=external duration=static tentative definition
+|-Declaration <1:65> 'pointer' #4 'int *' linkage=external duration=static tentative definition
+|-Declaration <1:74> 'object' #5 'int' linkage=external duration=static tentative definition
+|-Declaration <1:82> 'open' #6 'int[]' linkage=external duration=static tentative definition
+|-Declaration <2:17> 'pointer_to_volatile' #7 'void *volatile *' linkage=external duration=static tentative definition
+|-Declaration <5:20> 'row' #9 'int *const restrict[2]' linkage=external duration=static tentative definition
+|-Declaration <7:5> 'fn' #10 'int (void)' linkage=external declaration
+|-Declaration <7:16> 'empty_list' #11 'int *(void)' linkage=external declaration
+|-Declaration <7:32> 'operations' #12 'int (*[2])(void)' linkage=external duration=static tentative definition
+|-Declaration <9:3> 'from_typedef' #14 'F':'int (void)' linkage=external declaration
+|-Declaration <10:7> 'binary' #15 'int (*)(int, int)' linkage=external duration=static tentative definition
+|-Declaration <13:5> 'adjusted' #19 'int (int *, void (*)(void), const char *)' linkage=external declaration
+| |-Parameter <13:18> 'a' #16 'int *'
+| |-Parameter <13:29> 'g' #17 'void (*)(void)'
+| `-Parameter <13:59> 's' #18 'const char *'
+|-Declaration <14:5> 'qualified' #23 'int (int *, int *, int (*)[4])' linkage=external declaration
+| |-Parameter <14:19> 'a' #20 'int *'
+| |-Parameter <14:36> 'b' #21 'int *const'
+| `-Parameter <14:50> 'c' #22 'int (*const restrict)[4]'
+|-Declaration <18:5> 'variadic' #25 'int (int (*)(unsigned long), int (*)[3], int *, ...)' linkage=external declaration
+| |-Parameter <18:14> (unnamed) #0 'int (*)(unsigned long)'
+| |-Parameter <18:26> (unnamed) #0 'int (*)[3]'
+| `-Parameter <18:38> (unnamed) #0 'int *'
+|-tentative_definition: Declaration <1:6> 'array_of_pointers' #1 'int *[3]' linkage=external duration=static definition
+|-tentative_definition: Declaration <1:30> 'pointer_to_array' #2 'int (*)[3]' linkage=external duration=static definition
+|-tentative_definition: Declaration <1:52> 'grid' #3 'int[2][3]' linkage=external duration=static definition
+|-tentative_definition: Declaration <1:65> 'pointer' #4 'int *' linkage=external duration=static definition
+|-tentative_definition: Declaration <1:74> 'object' #5 'int' linkage=external duration=static definition
+|-tentative_definition: Declaration <1:82> 'open' #6 'int[1]' linkage=external duration=static definition
+|-tentative_definition: Declaration <2:17> 'pointer_to_volatile' #7 'void *volatile *' linkage=external duration=static definition
+|-tentative_definition: Declaration <5:20> 'row' #9 'int *const restrict[2]' linkage=external duration=static definition
+|-tentative_definition: Declaration <7:32> 'operations' #12 'int (*[2])(void)' linkage=external duration=static definition
+`-tentative_definition: Declaration <10:7> 'binary' #15 'int (*)(int, int)' linkage=external duration=static definition

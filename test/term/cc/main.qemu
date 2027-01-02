@@ -1,0 +1,10 @@
+#name: QEMU runs a C program with the start file, the C library and compiler-rt of cc
+#run: cc -march=rv32i -g -O0 -o main main_riscv.c
+#run: qemu-riscv32 -march=rv32i main argument
+#run: cc -march=rv32i -O1 -o main main_riscv.c
+#run: qemu-riscv32 -march=rv32i main argument
+#run: cc -march=rv32i -O2 -S -o main.s main_riscv.c
+#run: cc -march=rv32i -g -c -o main.o main.s
+#run: cc -march=rv32i -o main main.o
+#run: qemu-riscv32 -march=rv32i main argument
+#run: not qemu-riscv32 -march=rv32i main

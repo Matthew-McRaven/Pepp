@@ -42,8 +42,8 @@ public:
     std::vector<std::string> prog_args = {};
     std::string call_function = "";
   };
-  RVEmuTask(const Arguments args, std::string fname, QObject *parent);
-  void run() override;
+  RVEmuTask(const Arguments args, std::string fname);
+  int run() override;
 
 private:
   const Arguments args;

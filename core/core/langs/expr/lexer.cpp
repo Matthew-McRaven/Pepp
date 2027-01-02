@@ -14,39 +14,62 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/expr/lexer.hpp"
-#include <regex>
-#include "core/compile/lex/tokens.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/compile/lex/literal_length.hpp"
+#include "core/ds/unicode/utf.hpp"
+#include "core/ds/unicode/xid.hpp"
+#include "core/text/ascii.hpp"
+#include "core/text/numbers.hpp"
+#include "fmt/format.h"
 
-namespace {
-using Identifiers = pepp::tc::expr::Options::Identifiers;
-using Integers = pepp::tc::expr::Options::Integers;
+namespace pepp::tc::expr {
 
-// Each takes an optional % for function names such as %hi. Lexer should manually compare leading character against
-// percent_identifiers.
-const std::regex &identifier_pattern(Identifiers identifiers) {
-  static const std::regex alphabetic("%?[a-zA-Z_][a-zA-Z0-9_]*");
-  static const std::regex leading_dot(R"(%?\.?[a-zA-Z_][a-zA-Z0-9_]*|\.)");
-  static const std::regex dotted(R"(%?[a-zA-Z_.$][a-zA-Z0-9_.$]*)");
-  switch (identifiers) {
-  case Identifiers::Alphabetic: return alphabetic;
-  case Identifiers::LeadingDot: return leading_dot;
-  case Identifiers::Dotted: return dotted;
-  }
-  return alphabetic;
+bool is_name_part(char c, Options::Identifiers identifiers) noexcept {
+  using enum Options::Identifiers;
+  return bits::is_ascii_ident(c) || ((identifiers == Dotted || identifiers == Gas) && (c == '.' || c == '$'));
 }
 
-// Text starting with a digit that is lexed as one number.
-const std::regex &number_pattern(Integers integers) {
-  // Includes a bare 0x so that it is invalid rather than 0 followed by x.
-  static const std::regex c("0[xX][0-9a-fA-F]*|[0-9]+");
-  // Match all characters after the leading position to account for various suffixes / multipliers.
-  static const std::regex ld(R"([0-9][a-zA-Z0-9_.$]*)");
-  switch (integers) {
-  case Integers::C: return c;
-  case Integers::Ld: return ld;
+namespace {
+using Identifiers = Options::Identifiers;
+using Integers = Options::Integers;
+
+// Returns the byte length of the UTF-8 character starting the text if the identifier set is Gas and the predicate
+// accepts its code point, or 0.
+std::size_t extended_length(std::string_view text, Identifiers identifiers,
+                            bool (*is_allowed)(char32_t) noexcept) noexcept {
+  if (identifiers != Identifiers::Gas) return 0;
+  const auto decoded = bts::decode_utf8(text);
+  return decoded && is_allowed(decoded->code_point) ? decoded->length : 0;
+}
+
+// Returns the length of the identifier starting the text, or 0 if there is none. A leading % marks a function name
+// (e.g., %hi), and the caller decides whether % may start one.
+std::size_t identifier_length(std::string_view text, Identifiers identifiers) noexcept {
+  const std::size_t percent = text.starts_with('%') ? 1 : 0;
+  const auto name = text.substr(percent);
+  std::size_t len = 0;
+  if (identifiers == Identifiers::Gas && name.starts_with('.')) {
+    // A . not followed by a name is the location counter, which a % cannot precede.
+    if (name_start_length(name.substr(1), identifiers) == 0) return percent ? 0 : 1;
+    len = 1;
   }
-  return c;
+  const std::size_t head = name_start_length(name.substr(len), identifiers);
+  if (head == 0) return 0;
+  len += head;
+  while (const std::size_t part = name_part_length(name.substr(len), identifiers)) len += part;
+  return percent + len;
+}
+
+// Returns the length of the number at the start of rest. rest must start with a digit.
+std::size_t number_length(std::string_view rest, Integers integers) noexcept {
+  std::size_t len = 1;
+  switch (integers) {
+  case Integers::C: return bits::c_integer_length(rest);
+  case Integers::Ld:
+    // Take every word character to account for suffixes and multipliers.
+    while (len < rest.size() && (bits::is_ascii_ident(rest[len]) || rest[len] == '.' || rest[len] == '$')) ++len;
+    break;
+  }
+  return len;
 }
 
 std::optional<bits::ParsedInteger> parse_integer(std::string_view word, Integers integers) {
@@ -56,77 +79,118 @@ std::optional<bits::ParsedInteger> parse_integer(std::string_view word, Integers
   }
   return std::nullopt;
 }
+
+// Two-character operators first, so that << is not lexed as < <. A comma separates function arguments and otherwise
+// ends the expression. The lexer emits . only for the location counter, so it is not listed.
+constexpr Punct puncts[] = {
+    Punct::LAngle2, Punct::RAngle2, Punct::LAngleEq, Punct::RAngleEq, Punct::Eq2,   Punct::BangEq,
+    Punct::Amp2,    Punct::Pipe2,   Punct::LParen,   Punct::RParen,   Punct::Comma, Punct::BitNot,
+    Punct::Bang,    Punct::LAngle,  Punct::RAngle,   Punct::Plus,     Punct::Minus, Punct::Star,
+    Punct::Slash,   Punct::Percent, Punct::Amp,      Punct::Pipe,     Punct::Caret,
+};
 } // namespace
 
-pepp::tc::expr::ExpressionLexer::ExpressionLexer(std::shared_ptr<std::unordered_set<std::string>> identifier_pool,
-                                                 support::SeekableData &&data, Options options)
-    : ALexer(std::move(identifier_pool), std::move(data)), _options(options) {}
+std::size_t name_start_length(std::string_view text, Options::Identifiers identifiers) noexcept {
+  using enum Options::Identifiers;
+  if (text.empty()) return 0;
+  const char c = text.front();
+  if (static_cast<u8>(c) > 0x7F) return extended_length(text, identifiers, bts::is_xid_start);
+  const bool dot = c == '.' && identifiers == Dotted;
+  const bool dollar = c == '$' && (identifiers == Dotted || identifiers == Gas);
+  return bits::is_ascii_alpha(c) || c == '_' || dot || dollar ? 1 : 0;
+}
 
-bool pepp::tc::expr::ExpressionLexer::input_remains() const { return _cursor.input_remains(); }
+std::size_t name_part_length(std::string_view text, Options::Identifiers identifiers) noexcept {
+  if (text.empty()) return 0;
+  else if (static_cast<u8>(text.front()) > 0x7F) return extended_length(text, identifiers, bts::is_xid_continue);
+  else return is_name_part(text.front(), identifiers) ? 1 : 0;
+}
 
-std::shared_ptr<pepp::tc::lex::Token> pepp::tc::expr::ExpressionLexer::next_token() {
-  using namespace pepp::tc::lex;
-  using Integer = pepp::tc::lex::Integer;
-  using LocationInterval = support::LocationInterval;
-  const auto &identifier = identifier_pattern(_options.identifiers);
-  static const std::regex charConstant(R"('([^'\\]|\\[bfvnrt\\0'"]|\\[xX][0-9a-fA-F]{2})')");
-  // Two-character operators first, so that << is not lexed as < <.
-  // A comma inside a function definition is used as a separator and otherwise should end expressions.
-  static const std::regex op(R"(<<|>>|<=|>=|==|!=|&&|\|\||[-+*/%<>&^|~!(),])");
+std::string token_repr(const Token &tok) {
+  if (tok.category != lex::TokenCategory::IntegerConstant) return lex::token_repr(tok);
+  else if (tok.radix() == bits::Radix::Hexadecimal) return fmt::format("IntegerConstant(0x{:X})", tok.value);
+  else return fmt::format("IntegerConstant({})", tok.value);
+}
 
-  while (input_remains()) { // Consume leading whitespace.
+Lexer::Lexer(support::SeekableData &&data, Options options) : LexerWithArena(std::move(data)), _options(options) {}
+
+void Lexer::skip_blanks() {
+  while (input_remains()) {
     const auto next = _cursor.peek();
     if (next == ' ' || next == '\t' || next == '\r') _cursor.skip(1);
     else if (_options.newline_whitespace && next == '\n') _cursor.skip(1), _cursor.newline();
-    else if (!_options.block_comments || !skip_block_comment()) break;
+    else if (const auto rest = _cursor.rest();
+             _options.block_comments && rest.starts_with("/*") && rest.find("*/", 2) != rest.npos) {
+      scan_block_comment();
+      _cursor.skip(0);
+    } else break;
   }
+}
 
+Token *Lexer::next_token() { return token_arena().make<Token>(lex_token()); }
+
+Token Lexer::lex_token() {
+  using lex::TokenCategory;
+  skip_blanks();
   const auto start = _cursor.location();
-  std::shared_ptr<Token> current_token;
-  if (!input_remains()) current_token = std::make_shared<EoF>(LocationInterval{start, start});
-  else if (_cursor.peek() == '\n') {
+  const auto rest = _cursor.rest();
+
+  Token ret;
+  std::size_t len = 0;
+  if (rest.empty()) ret = make_token(TokenCategory::Eof, start, {});
+  else if (rest[0] == '\n') {
     _cursor.advance(1);
     _cursor.newline();
-    current_token = std::make_shared<Empty>(since(start));
-  } else if (_options.block_comments &&
-             _cursor.rest().starts_with("/*")) { // Unclosed comment; whitespace skips the rest.
-    _cursor.advance(_cursor.rest().size());
-    current_token = invalid(start);
-  } else if (match_advance(number_pattern(_options.integers))) {
-    current_token = integer(start, parse_integer(_cursor.select(), _options.integers));
-  } else if (_options.character_constants && match_advance(charConstant)) {
-    const auto text = _cursor.select();
+    ret = make_token(TokenCategory::Newline, start, _cursor.select());
+  } else if (_options.block_comments && rest.starts_with("/*")) {
+    // skip_blanks consumed any closed comment, so this one is unclosed.
+    _cursor.advance(rest.size());
+    ret = make_token(TokenCategory::Invalid, start, _cursor.select());
+  } else if (bits::is_ascii_digit(rest[0])) {
+    _cursor.advance(number_length(rest, _options.integers));
+    ret = lex_integer(start);
+  } else if (_options.character_constants && (len = lex::char_constant_length(rest))) {
+    _cursor.advance(len);
     // Omit open and close quotes.
-    current_token = std::make_shared<CharacterConstant>(since(start), std::string{text.substr(1, text.size() - 2)});
-  } else if ((_options.percent_identifiers || _cursor.peek() != '%') && match_advance(identifier)) {
+    ret = make_token(TokenCategory::CharacterConstant, start, _cursor.select().substr(1, len - 2));
+  } else if ((_options.percent_identifiers || rest[0] != '%') &&
+             (len = identifier_length(rest, _options.identifiers))) {
+    _cursor.advance(len);
     // ld also has numbers that start with a letter or $, such as ax and $1F.
-    const auto parsed = _options.integers == Integers::Ld ? bits::ld_integer(_cursor.select()) : std::nullopt;
-    current_token = parsed ? integer(start, parsed) : name(start);
-  } else if (match_advance(op)) {
-    current_token = std::make_shared<Literal>(since(start), std::string{_cursor.select()});
+    if (_options.integers == Integers::Ld) ret = lex_integer(start);
+    if (ret.category != TokenCategory::IntegerConstant) ret = lex_identifier(start);
+  } else if (const auto punct = lex::match_punct(rest, puncts)) {
+    _cursor.advance(to_string(*punct).size());
+    ret = make_punct(*punct, start);
   } else {
     _cursor.advance(1);
-    current_token = invalid(start);
+    ret = make_token(TokenCategory::Invalid, start, _cursor.select());
   }
   _cursor.skip(0);
-  return current_token;
+  return ret;
 }
 
-std::shared_ptr<pepp::tc::lex::Token> pepp::tc::expr::ExpressionLexer::invalid(support::Location start) const {
-  return std::make_shared<lex::Invalid>(since(start), std::string{_cursor.select()});
-}
-
-std::shared_ptr<pepp::tc::lex::Token>
-pepp::tc::expr::ExpressionLexer::integer(support::Location start,
-                                         const std::optional<bits::ParsedInteger> &parsed) const {
-  if (!parsed) return invalid(start);
-  const auto format = parsed->base == 16 ? lex::Integer::Format::Hex : lex::Integer::Format::UnsignedDec;
-  return std::make_shared<lex::Integer>(since(start), parsed->value, format);
-}
-
-std::shared_ptr<pepp::tc::lex::Token> pepp::tc::expr::ExpressionLexer::name(support::Location start) const {
-  const auto location = since(start);
+Token Lexer::lex_integer(support::Location start) const noexcept {
   const auto text = _cursor.select();
-  if (text != ".") return std::make_shared<lex::Identifier>(location, &*_pool->emplace(text).first);
-  return std::make_shared<lex::Literal>(location, ".");
+  const auto parsed = parse_integer(text, _options.integers);
+  if (!parsed) return make_token(lex::TokenCategory::Invalid, start, text);
+  Token tok = make_token(lex::TokenCategory::IntegerConstant, start, text);
+  tok.value = parsed->value;
+  tok.set_subcategory(parsed->radix);
+  return tok;
 }
+
+Token Lexer::lex_identifier(support::Location start) const noexcept {
+  const auto text = _cursor.select();
+  // The lexer only produces . where it is the location counter.
+  if (text == ".") return make_punct(Punct::Dot, start);
+  return make_token(lex::TokenCategory::Identifier, start, text);
+}
+
+Token Lexer::make_punct(Punct kind, support::Location start) const noexcept {
+  Token tok = make_token(lex::TokenCategory::Punctuator, start, _cursor.select());
+  tok.set_subcategory(kind);
+  return tok;
+}
+
+} // namespace pepp::tc::expr

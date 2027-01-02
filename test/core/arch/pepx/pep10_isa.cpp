@@ -59,18 +59,29 @@ TEST_CASE("New Pep/10 architeture definition matches old definitions") {
 }
   SECTION("Opcode planes") {
     using B = pep::SharedOpBehavior;
-    STATIC_REQUIRE(pep::pep10::opcode_plane[0xC5].opcode == B::LDW);
+    STATIC_REQUIRE(pep::pep10::opcode_plane[0xC5].behavior == B::LDW);
     for (int it = 0; it < 256; it++) {
       INFO("opcode " << it);
       const auto &now = pep::pep10::opcode_plane[it];
       const auto &old = isa::Pep10::opcode_plane[it];
-      CHECK(now.opcode == old.behavior);
-      if (now.opcode == B::INVALID || now.opcode == B::UNIMPL) continue;
+      CHECK(now.behavior == old.behavior);
+      if (now.behavior == B::INVALID || now.behavior == B::UNIMPL) continue;
       // The old plane marks SCALL unary while the new one fetches its operand specifier as immediate.
-      if (now.opcode == B::SCALL) CHECK(now.addr_mode == pep::AddrMode::I);
+      if (now.behavior == B::SCALL) CHECK(now.addr_mode == pep::AddrMode::I);
       else CHECK(now.addr_mode == old.addr);
       // The old plane spells "no register" as either -1 or Register::INVALID.
       if (now.target != pep::Register::INVALID) CHECK(static_cast<u8>(now.target) == old.target);
     }
   }
+  SECTION("Instruction specifiers") {
+    const auto *ldwa = pep::row_of(pep::pep10::instructions, "LDWA");
+    REQUIRE(ldwa != nullptr);
+    CHECK(pep::encode(*ldwa, pep::AddrMode::S) == 0xC3);
+    CHECK(pep::encode(*pep::row_of(pep::pep10::instructions, "ASLA"), pep::AddrMode::Unary) == 0x1A);
+    CHECK(pep::pep10::dialect().mnemonics.find("LDWA")->second.row == ldwa);
+  }
+}
+
+TEST_CASE("DWARF number of an invalid Pep register", "[scope:core][scope:core.arch][kind:unit][arch:*][!throws]") {
+  CHECK_THROWS_AS(pep::dwarf_register_number(pep::Register::INVALID), std::logic_error);
 }

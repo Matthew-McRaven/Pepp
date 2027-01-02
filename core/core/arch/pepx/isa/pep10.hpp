@@ -15,6 +15,8 @@
  */
 #pragma once
 #include <array>
+#include <stdexcept>
+#include <utility>
 #include "core/arch/pepx/isa/pep_description.hpp"
 #include "core/arch/pepx/isa/pep_instructions.hpp"
 #include "core/arch/pepx/isa/pep_opcodes.hpp"
@@ -22,7 +24,7 @@
 #include "core/integers.h"
 
 namespace pep::pep10 {
-constexpr auto instructions = [] {
+inline constexpr auto instructions = [] {
   using B = SharedOpBehavior;
   using L = LowBitSpecifiers;
   using R = Register;
@@ -84,12 +86,30 @@ constexpr auto instructions = [] {
   });
 }();
 
+// Indexed by behavior and then target register.
+inline constexpr auto instruction_rows = []() consteval {
+  std::array<std::array<const InstructionDefinition *, std::to_underlying(Register::INVALID) + 1>,
+             std::to_underlying(SharedOpBehavior::MAX_VALUE)>
+      ret{};
+  for (const InstructionDefinition &row : instructions) {
+    const InstructionDefinition *&entry = ret[std::to_underlying(row.behavior)][std::to_underlying(row.target)];
+    if (entry) throw std::logic_error("Two rows have the same behavior and target");
+    entry = &row;
+  }
+  return ret;
+}();
+
+// Returns the row with this behavior and target, or nullptr if there is none. Pass INVALID for a row with no target.
+constexpr const InstructionDefinition *row_of(SharedOpBehavior behavior, Register target) {
+  return instruction_rows[std::to_underlying(behavior)][std::to_underlying(target)];
+}
+
 // Prebuilt at compile time; make_opcode_plane also runs on rows built at runtime.
 constexpr OpcodePlane opcode_plane = []() consteval {
   auto plane = make_opcode_plane(instructions);
   // Reserved for future instructions
   for (int it = 0x08; it < 0x18; it++)
-    plane[it] = Operation{.opcode = SharedOpBehavior::UNIMPL, .addr_mode = AddrMode::Unary};
+    plane[it] = Operation{.behavior = SharedOpBehavior::UNIMPL, .addr_mode = AddrMode::Unary};
   return plane;
 }();
 

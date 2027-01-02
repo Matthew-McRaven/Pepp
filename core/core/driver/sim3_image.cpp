@@ -65,11 +65,11 @@ Image relink(AnyInputElf os, AnyInputElf user, pepp::tc::ldscript::Script script
              const PackedInputElfFile<B, E> &os_elf) {
   const auto os_low = lowest_load(os_elf);
   if (!os_low) return std::unexpected("The OS has no loadable segments");
-  pepp::link::LinkConfig config;
-  config.inputs.push_back({pepp::link::LinkInput::Script{std::move(script)}});
-  config.inputs.push_back({pepp::link::LinkInput::Opened{"user.o", OpenedInput{std::move(user)}}});
-  config.inputs.push_back({pepp::link::LinkInput::Opened{"os.elf", OpenedInput{std::move(os)}}});
-  const auto context = pepp::link::do_link(std::move(config));
+  pepp::link::LinkOptions options;
+  options.inputs.push_back({pepp::link::LinkInput::Script{std::move(script)}});
+  options.inputs.push_back({pepp::link::LinkInput::Opened{"user.o", OpenedInput{std::move(user)}}});
+  options.inputs.push_back({pepp::link::LinkInput::Opened{"os.elf", OpenedInput{std::move(os)}}});
+  const auto context = pepp::link::do_link(std::move(options));
   if (!context.ok() || !context.output) {
     std::string errors;
     for (const auto &diagnostic : context.diagnostics)

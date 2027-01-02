@@ -3,7 +3,7 @@
 #include <QtQmlIntegration>
 #include <vector>
 #include "core/ds/linenumbers.hpp"
-// Extend existing pepp::Line2Address with the difference between listing and source lines.
+// Extend existing pepp::bts::Line2Address with the difference between listing and source lines.
 struct Lines2Addresses {
   Lines2Addresses() {};
   Lines2Addresses(std::vector<std::pair<int, u32>> source, std::vector<std::pair<int, u32>> list);
@@ -16,7 +16,7 @@ struct Lines2Addresses {
 
 private:
   friend class ScopedLines2Addresses;
-  pepp::Line2Address _source, _listing;
+  pepp::bts::Line2Address _source, _listing;
 };
 
 class ScopedLines2Addresses : public QObject {

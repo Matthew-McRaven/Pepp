@@ -13,11 +13,11 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/asmb/ir_constraints.hpp"
+#include "core/langs/asmb/object/ir_constraints.hpp"
 #include <catch.hpp>
 
 namespace {
-using pepp::tc::ArgumentConstraint;
+using pepp::tc::asmb::ArgumentConstraint;
 using pepp::tc::expr::Value;
 using enum pepp::tc::expr::Signedness;
 Value unsigned_value(u64 x) { return {x, {32, Bits}}; }
@@ -25,7 +25,7 @@ Value signed_value(i64 x) { return {static_cast<u64>(x) & 0xFFFF'FFFF, {32, Sign
 } // namespace
 
 TEST_CASE("Argument constraints", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  using pepp::tc::satisfies;
+  using pepp::tc::asmb::satisfies;
   SECTION("A Bits constraint accepts either signed or unsigned") {
     const ArgumentConstraint byte{8, Bits};
     CHECK(satisfies(signed_value(-128), byte));
@@ -51,6 +51,6 @@ TEST_CASE("Argument constraints", "[scope:core][scope:core.langs][kind:unit][arc
     CHECK(satisfies(signed_value(-4096), branch));
     CHECK_FALSE(satisfies(unsigned_value(4096), branch));
     CHECK_FALSE(satisfies(unsigned_value(3), branch));
-    CHECK_FALSE(pepp::tc::aligned(signed_value(-3), branch));
+    CHECK_FALSE(pepp::tc::asmb::aligned(signed_value(-3), branch));
   }
 }

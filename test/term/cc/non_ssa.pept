@@ -1,0 +1,7 @@
+; Must be in non-SSA form, since %x has two definitions.
+define @main() -> i16 {
+^start:
+  %x = copy 3 : (i16) -> i16
+  %x = add %x, 4 : (i16, i16) -> i16
+  ret %x
+}

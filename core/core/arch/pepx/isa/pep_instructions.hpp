@@ -56,6 +56,15 @@ constexpr AddrMode low_bit_mode(LowBitSpecifiers low_bits, u8 offset) {
   }
 }
 
+// Returns the default addressing mode, or AddrMode::INVALID if the source must give one.
+constexpr AddrMode default_addr(LowBitSpecifiers low_bits) {
+  switch (low_bits) {
+  case LowBitSpecifiers::None: return AddrMode::Unary;
+  case LowBitSpecifiers::A: return AddrMode::I;
+  default: return AddrMode::INVALID;
+  }
+}
+
 // Every defined mnemonic in the same order as rows.
 inline std::vector<std::string_view> mnemonics(std::span<const InstructionDefinition> rows) {
   std::vector<std::string_view> ret;
@@ -90,6 +99,33 @@ constexpr const InstructionDefinition *row_of(std::span<const InstructionDefinit
   return nullptr;
 }
 
+// Returns the row whose mnemonic equals the text (matching case), or nullptr if there is none.
+constexpr const InstructionDefinition *row_of(std::span<const InstructionDefinition> rows, std::string_view mnemonic) {
+  for (const auto &row : rows)
+    if (row.mnemonic == mnemonic) return &row;
+  return nullptr;
+}
+
+// Returns true if the row has no operand specifier.
+constexpr bool is_unary(const InstructionDefinition &row) {
+  return low_bit_mode(row.low_bits, 0) == AddrMode::Unary;
+}
+
+constexpr u8 size_in_bytes(const InstructionDefinition &row) { return is_unary(row) ? 1 : 3; }
+
+// Returns the instruction specifier with the mode packed into the low bits, if the row has any. Throws for NNN, which
+// holds no mode.
+constexpr u8 encode(const InstructionDefinition &row, AddrMode mode) {
+  switch (row.low_bits) {
+  case LowBitSpecifiers::None: return row.base;
+  case LowBitSpecifiers::A: return row.base | (mode == AddrMode::X ? 1 : 0);
+  case LowBitSpecifiers::AAA: [[fallthrough]];
+  case LowBitSpecifiers::RAAA: return row.base | (static_cast<u8>(mode) - static_cast<u8>(AddrMode::I));
+  case LowBitSpecifiers::NNN: break;
+  }
+  throw std::logic_error("Low bits do not hold an addressing mode");
+}
+
 // Convert a number of InstructionDefinitions into 8-bit lookup table.
 constexpr OpcodePlane make_opcode_plane(std::span<const InstructionDefinition> rows) {
   OpcodePlane plane{};
@@ -97,13 +133,13 @@ constexpr OpcodePlane make_opcode_plane(std::span<const InstructionDefinition> r
     if (row.base + opcode_count(row.low_bits) > plane.size()) throw std::out_of_range("Opcode exceeds 0xFF");
     for (u8 offset = 0; offset < opcode_count(row.low_bits); offset++) {
       auto &op = plane[row.base + offset];
-      if (op.opcode != SharedOpBehavior::INVALID) throw std::logic_error("Overlapping opcodes");
-      // Non-unary traps fetch the operand specifier as an immediate into OS. This advancs the PC by 2 automatically.
+      if (op.behavior != SharedOpBehavior::INVALID) throw std::logic_error("Overlapping opcodes");
+      // Nonunary traps fetch the operand specifier as an immediate into OS. This advances the PC by 2 automatically.
       auto mode = low_bit_mode(row.low_bits, offset);
       // Stores disallow immediate addressing. Keep the ,i variant INVALID.
       if (is_store(row.behavior) && mode == AddrMode::I) continue;
       if (is_trap(row.behavior)) mode = row.behavior == SharedOpBehavior::UNARY_TRAP ? AddrMode::Unary : AddrMode::I;
-      op = Operation{.opcode = row.behavior, .addr_mode = mode, .target = row.target};
+      op = Operation{.behavior = row.behavior, .addr_mode = mode, .target = row.target};
     }
   }
   return plane;

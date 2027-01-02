@@ -1,0 +1,46 @@
+; RUN: tac --passes=simpljmp
+form out_of_ssa
+; ^a and ^b are a chain of empty blocks, and ^x and ^y a cycle. ^work has an instruction and ^done ends in ret, so
+; neither is empty.
+define @f(%c: i32) -> i32 {
+^start:
+  brif %c, ^a, ^x
+
+^a:
+  jump ^b
+
+^b:
+  jump ^work
+
+^work:
+  %c = add %c, 1 : (i32, i32) -> i32
+  jump ^done
+
+^done:
+  ret %c
+
+^x:
+  jump ^y
+
+^y:
+  jump ^x
+}
+
+; The successors of the brif all lead to one block, as do those of the switch.
+define @g(%c: i32) -> i32 {
+^start:
+  brif %c, ^a, ^body
+
+^a:
+  jump ^body
+
+^body:
+  %c = add %c, 1 : (i32, i32) -> i32
+  switch %c, ^b, [1: ^end]
+
+^b:
+  jump ^end
+
+^end:
+  ret %c
+}

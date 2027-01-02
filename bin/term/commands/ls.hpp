@@ -20,8 +20,8 @@
 
 class ListTask : public Task {
 public:
-  ListTask(int ed, QObject *parent = nullptr);
-  void run() override;
+  ListTask(int ed);
+  int run() override;
   bool showFigs = true, showProbs = false, showMacros = false, showTestCount = false;
 
 private:
@@ -41,8 +41,8 @@ void registerList(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
       list->add_flag("--show-test-count,!--no-test-count", showTestCount, "List test count")->default_val(false);
   list->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;
-    task = [&](QObject *parent) {
-      auto ret = new ListTask(flags.edValue, parent);
+    task = [&]() {
+      auto ret = std::make_unique<ListTask>(flags.edValue);
       ret->showFigs = showFigs;
       ret->showProbs = showProbs;
       ret->showMacros = showMacros;

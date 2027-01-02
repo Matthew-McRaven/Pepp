@@ -1,0 +1,100 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+#include <optional>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include "core/compile/lex/lexer_base.hpp"
+#include "core/compile/lex/punct.hpp"
+#include "core/compile/lex/token_header.hpp"
+
+namespace pepp::tc::tac {
+
+using lex::Punct;
+
+// Except Keyword, each token kind follows a production of the text form (e.g., value-id).
+enum class Category : u8 {
+  Keyword = static_cast<u8>(lex::TokenCategory::FirstUser),
+  ValueId,
+  CaretId,
+  SymbolRefId,
+  DollarId,
+  TypeAlias,
+  Float,
+};
+
+// A word with a fixed meaning in the grammar (e.g., define). Data types and operation names are not keywords.
+enum class Keyword : u16 {
+  Target,
+  Form,
+  Define,
+  Declare,
+  Attributes,
+  Internal,
+  Common,
+  AvailableExternally,
+  Global,
+  Constant,
+  Zeroinitializer,
+  X,
+  C,
+  Undef,
+};
+
+// The text omits any sigil and surrounding quotes. An IntegerConstant stores its value in two's complement.
+struct Token : lex::TokenHeader {
+  constexpr bool is_keyword(Keyword k) const noexcept {
+    return is_category(Category::Keyword) && subcategory<Keyword>() == k;
+  }
+  constexpr Punct punct() const noexcept { return subcategory<Punct>(); }
+  // Returns the text with its escapes decoded. The token must be a name or a string.
+  std::string string_value() const;
+};
+
+static_assert(std::is_trivially_destructible_v<Token>);
+
+std::string_view to_string(Keyword k) noexcept;
+std::optional<Keyword> find_keyword(std::string_view name) noexcept;
+// Formats a token as Category(text).
+std::string token_repr(const Token &tok);
+
+// Returns true for an ASCII letter, digit, '_', '.' or '$'.
+bool is_ident_char(char c) noexcept;
+
+// Skips ';' comments and all whitespace, including newlines.
+class Lexer : public lex::LexerWithArena<Token> {
+public:
+  using lex::LexerWithArena<Token>::LexerWithArena;
+  // Returns the next token, valid until release_tokens().
+  Token *next_token();
+
+private:
+  void skip_blanks();
+  // Lexes the token at the cursor. next_token() stores it.
+  Token lex_token();
+  Token lex_punct(Punct kind, std::size_t length);
+  // Read an identifier or a keyword.
+  Token lex_word(std::size_t length);
+  Token lex_int(std::size_t length);
+  // Read a string, or a quoted name after a sigil of the given length.
+  Token lex_string(std::size_t sigil_length);
+  // Read a sigil and the name after it, or return nullopt if no name follows.
+  std::optional<Token> lex_name(Category category, bool (*predicate)(char) noexcept);
+};
+
+} // namespace pepp::tc::tac

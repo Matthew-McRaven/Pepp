@@ -1,0 +1,2 @@
+; The result type !pair has no definition.
+declare @take() -> !pair

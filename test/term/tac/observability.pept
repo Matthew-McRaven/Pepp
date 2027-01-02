@@ -1,0 +1,15 @@
+target pep10
+form ssa
+
+define @main() -> i16 {
+^start:
+  jump ^end
+
+^end:
+  ret 0
+}
+
+define @helper() -> i16 {
+^start:
+  ret 2
+}

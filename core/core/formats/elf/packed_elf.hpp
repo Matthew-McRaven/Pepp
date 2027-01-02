@@ -54,9 +54,9 @@ public:
   std::vector<std::shared_ptr<AStorage>> section_data;
 };
 
-// Helper classes to delegate between a lazy MappedFile and eagerly-loaded contiguous buffer.
-struct AElfSource {
-  virtual ~AElfSource() = 0;
+// The bytes of a file, mapped lazily or held in a contiguous buffer.
+struct AMemorySource {
+  virtual ~AMemorySource() = 0;
   // Bytes in the image.
   virtual u64 size() const noexcept = 0;
   // Storage covering [offset, offset + length) of the image that is clamped to size().
@@ -64,7 +64,7 @@ struct AElfSource {
 };
 
 // Reads through a memory-mapped file, mapping each region on first access.
-struct MappedFileSource final : public AElfSource {
+struct MappedFileSource final : public AMemorySource {
   explicit MappedFileSource(std::shared_ptr<MappedFile> file);
   // The file at path or nullptr if it can't be read.
   static std::shared_ptr<MappedFileSource> open(const std::filesystem::path &path);
@@ -77,7 +77,7 @@ private:
 };
 
 // Re-use the serialized bytes of an ELF file that is already in memory.
-struct BufferSource final : public AElfSource {
+struct BufferSource final : public AMemorySource {
   explicit BufferSource(std::vector<char> &&bytes);
   u64 size() const noexcept override;
   std::shared_ptr<AStorage> slice(u64 offset, u64 length) const override;
@@ -87,14 +87,14 @@ private:
 };
 
 // A subspan [offset, offset + length) of another source, such as the member of an archive.
-struct SliceSource final : public AElfSource {
+struct SliceSource final : public AMemorySource {
   // Throws if the span does not fit within the parent.
-  SliceSource(std::shared_ptr<const AElfSource> parent, u64 offset, u64 length);
+  SliceSource(std::shared_ptr<const AMemorySource> parent, u64 offset, u64 length);
   u64 size() const noexcept override;
   std::shared_ptr<AStorage> slice(u64 offset, u64 length) const override;
 
 private:
-  std::shared_ptr<const AElfSource> _parent;
+  std::shared_ptr<const AMemorySource> _parent;
   u64 _offset = 0, _length = 0;
 };
 
@@ -106,7 +106,7 @@ template <ElfBits B, ElfEndian E> class PackedInputElfFile : public PackedElf<B,
 
 public:
   // Overload which allows construction from either a memory-mapped file or contiguous buffer.
-  PackedInputElfFile(std::shared_ptr<const AElfSource> source);
+  PackedInputElfFile(std::shared_ptr<const AMemorySource> source);
   // On construction, will read in ehdr, shdrs, and phdrs, throwing if the file's class or byte order is not B / E.
   // Section data will be loaded lazily.
   PackedInputElfFile(std::shared_ptr<MappedFile> file);
@@ -117,7 +117,7 @@ public:
   std::shared_ptr<const AStorage> segment_data(u16 index) const;
 
 private:
-  std::shared_ptr<const AElfSource> _source;
+  std::shared_ptr<const AMemorySource> _source;
   mutable std::vector<std::shared_ptr<AStorage>> _segment_data;
 };
 
@@ -139,7 +139,7 @@ public:
 };
 
 template <ElfBits B, ElfEndian E>
-PackedInputElfFile<B, E>::PackedInputElfFile(std::shared_ptr<const AElfSource> source) : _source(std::move(source)) {
+PackedInputElfFile<B, E>::PackedInputElfFile(std::shared_ptr<const AMemorySource> source) : _source(std::move(source)) {
   if (!_source) throw std::invalid_argument("PackedInputElfFile: source must be non-null");
   // Read in all header data and eagerly copy it to our packed structures
   auto header_slice = _source->slice(0, sizeof(typename PackedElf<B, E>::Ehdr));

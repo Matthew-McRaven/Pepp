@@ -1,7 +1,7 @@
 #include "microobjectmodel.hpp"
 
 Microcode::Microcode(const pep::uarch::Description &datapath, std::vector<pep::uarch::ControlWord> mc,
-                     pepp::Line2Address l2a, QObject *parent)
+                     pepp::bts::Line2Address l2a, QObject *parent)
     : QObject(parent), datapath(datapath), microcode(std::move(mc)), line2addr(l2a) {}
 
 pepp::MicroObjectModel::MicroObjectModel(QObject *parent) : QAbstractTableModel(parent) {}

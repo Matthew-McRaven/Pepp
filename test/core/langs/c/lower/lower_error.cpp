@@ -1,0 +1,53 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "core/langs/c/lower/lower_error.hpp"
+#include <string>
+#include <string_view>
+#include <utility>
+#include "fmt/format.h"
+#include "lower.hpp"
+
+using namespace c_lower_test;
+
+TEST_CASE("C lowering reports unimplemented constructs",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
+  using enum LowerErrorCode;
+  constexpr std::pair<LowerErrorCode, std::string_view> sources[] = {
+      {NoPrototype, "int g(); void f(void) { g(1); }"},
+      {FunctionTypeWithoutValueClass, "void f(double x) {}"},
+      {Condition, "void f(void) { if (1.0) {} }"},
+      {Expression, "void f(void) { 1.0; }"},
+      {ObjectWithoutValueClass, "void f(void) { double x; }"},
+      {AggregateCopySize, "struct s { char a[1 << 24]; }; void f(struct s *p) { *p = *p; }"},
+      {FloatingInitializer, "double x = 1;"},
+      {NotConstantInitializer, "void f(void) { int x[1] = {1 / 0}; }"},
+      {InitializerWithoutValueClass, "void f(int n) { struct { double a; } x = {n}; }"},
+      {UndeclaredEntity, "void f(void) { extern int x; static int *p = &x; }"},
+  };
+  for (const auto &[code, source] : sources) {
+    INFO(source);
+    // Only RV32 can hold a 2^24-byte record.
+    CompileContext ctx(code == AggregateCopySize ? rv32_data_layout() : pep10_data_layout());
+    // Only before C23 does () declare a function without a prototype.
+    if (code == NoPrototype) ctx.options().std = LangStandard::C17;
+    tac::Module module;
+    lower_to_tac(ctx, parse_source(ctx, std::string(source)), module);
+    check_messages(ctx, fmt::format("sorry, unimplemented: lowering {}", to_string(code)));
+    CHECK(module.functions.empty());
+  }
+}

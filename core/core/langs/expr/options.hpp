@@ -22,6 +22,7 @@
 #include <variant>
 #include "core/compile/symbol/types.hpp"
 #include "core/integers.h"
+#include "core/langs/expr/operators.hpp"
 #include "core/langs/expr/value.hpp"
 
 namespace pepp::tc::expr {
@@ -39,8 +40,8 @@ using Argument = std::variant<Value, EvaluatedSymbol, std::optional<Value>>;
 // Functions such as RISC-V's %hi(sym). The category decides when they are evaluated.
 struct Function {
   enum class Parameter : u8 {
-    Value,  // A sub-tree which must be evaluate()'ed befor evaluating the function
-    Symbol, // An identifier argument with special handling and must not be eagerly evaluated()'ed.
+    Value,  // A sub-tree that must be evaluated before the function.
+    Symbol, // An identifier, passed as its EvaluatedSymbol even if it has no value.
     ValueIfConstant, // The sub-tree's value if it is constant, else nullopt rather than an error.
   };
   enum class Category : u8 {
@@ -65,8 +66,9 @@ struct Options {
   // Which characters identifiers may use. Where one may start with ., a lone . is the location counter.
   enum class Identifiers : u8 {
     Alphabetic, // Start with alphabetic or _, then alphanumeric or _. Dot is disallowed
-    LeadingDot, // Alphabetic, allowing a leading dot. Allows for location counter . and local labels .L
-    Dotted,     // Alphabetic with , and $ allowed at any position, such as  __global_pointer$.
+    Dotted,     // Alphabetic with . and $ allowed at any position, such as __global_pointer$.
+    Gas,        // Alphabetic with ., $ and C's extended characters (e.g., .L1, GCC's main.0). A leading . needs a
+                // letter, _ or $ next.
   } identifiers = Identifiers::Alphabetic;
   // Lex %name as an identifier, which must then name a function (e.g., RISC-V's %hi). Otherwise, % is modulo.
   bool percent_identifiers = false;
@@ -75,6 +77,7 @@ struct Options {
     C,  // Decimal and 0x hexadecimal. Floats/bin/octal unsupported.
     Ld, // e.g. 0x1F, $1F, 1Fh, 101b, 17o, 010 (octal). Multiplier suffixes like 4K are supported.
   } integers = Integers::C;
+  Operators operators = Operators::C;
   // Newlines are whitespace rather than ending the expression.
   bool newline_whitespace = false;
   // /* */ comments are whitespace.

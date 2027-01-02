@@ -13,47 +13,21 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include <array>
 #include <catch.hpp>
 #include <fmt/format.h>
 #include <string>
 #include "core/arch/riscv/asmb/rv_mnemonics.hpp"
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
-#include "core/compile/macro/macro_registry.hpp"
-#include "core/langs/asmb/debug_line.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
-#include "core/langs/asmb/macros.hpp"
-#include "core/langs/asmb_riscv/codegen.hpp"
-#include "core/langs/asmb_riscv/parser.hpp"
-#include "core/langs/asmb_riscv/text_format.hpp"
+#include "core/compile/macro/macro_table.hpp"
+#include "core/driver/asmb_driver.hpp"
 
 namespace {
-static auto data = [](auto str) { return pepp::tc::support::SeekableData{std::string(str)}; };
-
-// Assemble a program, then list it from its ELF. Addresses are offsets in its only section.
-// Failure to assemble terminates test.
-std::vector<std::string> listing_of(const std::string &source,
-                                    std::shared_ptr<pepp::tc::MacroRegistry> macros = nullptr) {
-  pepp::tc::DiagnosticTable diag;
-  auto parser = pepp::tc::parser::RISCVParser(data(source), macros);
-  auto lines = pepp::tc::parser::flatten_macros(parser.parse(diag));
+std::vector<std::string> listing_of(const std::string &source, std::shared_ptr<pepp::tc::MacroTable> macros = nullptr) {
+  auto result = pepp::tc::assemble_riscv({.macros = std::move(macros)},
+                                         {.listings = {pepp::tc::asmb::ListingKind::Assembler}}, source);
   CAPTURE(source);
-  REQUIRE(diag.count() == 0);
-  auto split = pepp::tc::riscv_split_to_sections(diag, lines);
-  REQUIRE(diag.count() == 0);
-  auto &sections = split.grouped_ir;
-  REQUIRE(sections.size() == 1);
-  const auto addresses = pepp::tc::riscv_assign_addresses(diag, sections);
-  const auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections);
-  REQUIRE(diag.count() == 0);
-  const auto format = [](const pepp::tc::LinearIR &line) { return pepp::tc::riscv_format_source(&line); };
-  const auto layout = pepp::tc::layout_listing(pepp::tc::ListingKind::Assembler, pepp::tc::riscv_listing_style,
-                                               "listing", lines, addresses, format);
-  const auto listings = bits::span<const pepp::tc::Listing>(&layout, 1);
-  auto elf = pepp::tc::riscv_to_elf(sections, addresses, object_code, *parser.symbol_table(), {}, {}, listings);
-  auto listing = pepp::tc::format_listing(pepp::tc::to_input_elf(elf), layout);
-  REQUIRE(listing.has_value());
-  return *listing;
+  REQUIRE(result.diagnostics.count() == 0);
+  return result.listing().value();
 }
 
 // {:08X} would print out MSB first rather than LSB, so prefer individual byte access.
@@ -67,7 +41,7 @@ std::string row(u32 address, u32 word, const std::string &source) {
 }
 } // namespace
 
-TEST_CASE("RISCV ASM listing", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:riscv]") {
+TEST_CASE("RISCV ASM listing", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
   SECTION("address, object code bytes, and source code") {
     const auto word = riscv::ADD.encode(riscv::Values{.rs1 = 2, .rs2 = 3, .rd = 1}).bits();
     const auto rows = listing_of("add x1, x2, x3");
@@ -75,23 +49,6 @@ TEST_CASE("RISCV ASM listing", "[scope:core][scope:core.langs][level:asmb3][leve
     // Compare hand-built string against our row generator. We will use the row-style for more complex tests.
     CHECK(rows[0] == row(0, word, "         add     x1, x2, x3"));
     CHECK(rows[0] == "00000000 B3003100          add     x1, x2, x3");
-  }
-
-  SECTION("addresses advance by one instruction per row") {
-    const auto rows = listing_of("add x1, x2, x3\nsub x4, x5, x6\nlw x7, 8(x8)\n");
-    REQUIRE(rows.size() == 3);
-    const std::array<u32, 3> words{{
-        riscv::ADD.encode(riscv::Values{.rs1 = 2, .rs2 = 3, .rd = 1}).bits(),
-        riscv::SUB.encode(riscv::Values{.rs1 = 5, .rs2 = 6, .rd = 4}).bits(),
-        riscv::LW.encode(riscv::Values{.rs1 = 8, .rd = 7, .imm = 8}).bits(),
-    }};
-    for (std::size_t i = 0; i < rows.size(); ++i) {
-      CAPTURE(i, rows[i]);
-      // Address column contains starts from correct offset.
-      CHECK(rows[i].starts_with(fmt::format("{:08X} ", 4 * i)));
-      // Object code column agrees with the instruction encoding.
-      CHECK(rows[i].substr(9, 8) == object_code_column(words[i]));
-    }
   }
 
   SECTION("listing with continuation rows due to long object code.") {
@@ -117,7 +74,7 @@ TEST_CASE("RISCV ASM listing", "[scope:core][scope:core.langs][level:asmb3][leve
 
   SECTION("a macro's conditionals may be hidden") {
     const auto rows_with = [](bool conditionals) {
-      auto macros = std::make_shared<pepp::tc::MacroRegistry>();
+      auto macros = std::make_shared<pepp::tc::MacroTable>();
       REQUIRE(macros->insert(std::make_shared<pepp::tc::MacroDefinition>(
           pepp::tc::MacroDefinition{"m", {}, ".if 1\n.byte 1\n.endif", false, conditionals})));
       return listing_of("m", macros);

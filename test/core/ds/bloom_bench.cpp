@@ -13,7 +13,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-// Measure false-positive rates for SplitBlockBloomFilter.
+// Measure false-positive rates for SplitBlockBloom.
 #include <array>
 #include <catch.hpp>
 #include <set>
@@ -24,7 +24,7 @@
 #include "core/ds/bloom.hpp"
 #include "fmt/format.h"
 
-using namespace pepp;
+using namespace pepp::bts;
 
 namespace {
 // Try keys from 0..kSpace in the test function,

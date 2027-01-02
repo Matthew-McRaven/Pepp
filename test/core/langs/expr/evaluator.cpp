@@ -15,44 +15,30 @@
  */
 #include "core/langs/expr/evaluator.hpp"
 #include <catch.hpp>
-#include <array>
 #include <limits>
-#include <span>
+#include <optional>
 #include <vector>
 #include "core/langs/expr/parser.hpp"
+#include "expr_parser.hpp"
 
 namespace {
 using namespace pepp::tc::expr;
 using enum Signedness;
 using pepp::core::symbol::DefinitionState;
 
-// One constexpr and one non-constexpr function which preserve their argument's type, and a ConstEval function.
-std::expected<Value, NullaryError> twice(std::span<const Argument> x, Type) {
-  const auto value = std::get<Value>(x[0]);
-  return Value{value.bits * 2, value.type};
-}
-std::expected<Value, NullaryError> defined(std::span<const Argument> x, Type default_type) {
-  const bool is_defined = std::get<EvaluatedSymbol>(x[0]).state != DefinitionState::Undefined;
-  return Value{is_defined, {default_type.bits, Signed}};
-}
-Type same(std::span<const Type> types, Type) { return types[0]; }
-using Category = Function::Category;
-constexpr std::array one_value{Function::Parameter::Value};
-constexpr std::array one_symbol{Function::Parameter::Symbol};
-const std::array<Function, 3> functions{{
-    {"%twice", Category::ConstExpr, one_value, twice, same},
-    {"%where", Category::NonConstExpr, one_value, nullptr, same},
-    {"%defined", Category::ConstEval, one_symbol, defined, nullptr},
-}};
-
-Tree tree_of(const char *source) {
-  auto result = parse(source);
-  REQUIRE(std::holds_alternative<Parsed>(result));
-  return std::get<Parsed>(std::move(result)).tree;
-}
+using expr_test::functions;
+using expr_test::parsed;
+using expr_test::tree_of;
 
 std::expected<Value, EvaluationError> evaluate(const char *source, Type default_type) {
   return evaluate_expression(tree_of(source), default_type);
+}
+
+// Replaces each error with nullopt, since EvaluationError has no operator==.
+std::vector<std::optional<Value>> values_or_nullopt(const std::vector<std::expected<Value, EvaluationError>> &values) {
+  std::vector<std::optional<Value>> ret;
+  for (const auto &value : values) ret.push_back(value ? std::optional<Value>(*value) : std::nullopt);
+  return ret;
 }
 } // namespace
 
@@ -85,9 +71,11 @@ TEST_CASE("Expression evaluation", "[scope:core][scope:core.langs][kind:unit][ar
         // Negation forces signedness
         {"-1", pep, {0xFFFF, {16, Signed}}},
         {"-4 / 2", pep, {0xFFFE, {16, Signed}}},
+        {"-7 % 2", pep, {0xFFFF, {16, Signed}}},
         {"-16 >> 2", pep, {0xFFFC, {16, Signed}}},
         // Non-signed bits follow default
         {"0xFFFF / 2", pep, {0x7FFF, {16, Unsigned}}},
+        {"0xFFFF % 10", pep, {5, {16, Unsigned}}},
         {"0xFFFF / 2", pep_signed, {0, {16, Signed}}},
         {"0xFFFF >> 4", pep, {0x0FFF, {16, Unsigned}}},
         {"0xFFFF >> 4", pep_signed, {0xFFFF, {16, Signed}}},
@@ -137,15 +125,13 @@ TEST_CASE("Expression evaluation", "[scope:core][scope:core.langs][kind:unit][ar
     }
 
     // Check that errors are localized to the failing text of the expression.
-    const auto parse_result = parse("2 + 1 / 0");
-    REQUIRE(std::holds_alternative<Parsed>(parse_result));
-    const auto &parsed = std::get<Parsed>(parse_result);
-    const auto result = evaluate_expression(parsed.tree, pep);
+    const auto expression = parsed(parse("2 + 1 / 0"));
+    const auto result = evaluate_expression(expression.tree, pep);
     REQUIRE(!result.has_value());
-    const auto division = std::get<Binary>(parsed.tree[parsed.tree.root()]).rhs;
+    const auto division = std::get<Binary>(expression.tree[expression.tree.root()]).rhs;
     CHECK(result.error().node == division);
-    CHECK(parsed.locations[division].lower() == pepp::tc::support::Location(0, 4));
-    CHECK(parsed.locations[division].upper() == pepp::tc::support::Location(0, 9));
+    CHECK(expression.locations[division].lower() == pepp::tc::support::Location(0, 4));
+    CHECK(expression.locations[division].upper() == pepp::tc::support::Location(0, 9));
 
     const auto empty = evaluate_expression(Tree{}, pep);
     REQUIRE(!empty.has_value());
@@ -159,15 +145,15 @@ TEST_CASE("Expression evaluation", "[scope:core][scope:core.langs][kind:unit][ar
       return {};
     };
     const auto call = [&](const char *source) {
-      auto result = parse(source, pepp::tc::support::Location(0, 0), nullptr,
-                          Options{.percent_identifiers = true, .functions = functions}, {}, defined_so_far);
-      REQUIRE(std::holds_alternative<Parsed>(result));
-      return std::get<Parsed>(std::move(result)).tree;
+      const Options options{.percent_identifiers = true, .functions = functions};
+      return parsed(parse(source, pepp::tc::support::Location(0, 0), options, {}, defined_so_far)).tree;
     };
     // A constexpr call participates in constant folding
     CHECK(evaluate_expression(call("%twice(3) + 1"), pep).value() == Value{7, {16, Bits}});
     CHECK(to_postfix(fold_constants(call("%twice(3) + sym"), pep)) == "6 sym +");
     CHECK(is_constant_expression(call("%twice(3)")));
+    // Folding evaluates a Symbol parameter even if the identifier has no value.
+    CHECK(to_postfix(fold_constants(call("%constexpr_defined(k)"), pep, defined_so_far)) == "1");
     // A  non-constexpr cannot be evaluated at this time.
     CHECK(evaluate_expression(call("%where(3)"), pep).error().matches(UnaryError::Function_NotConstExpr, "%where"));
     CHECK(to_postfix(fold_constants(call("%where(3)"), pep)) == "3 %where");
@@ -205,7 +191,7 @@ TEST_CASE("Expression evaluation", "[scope:core][scope:core.langs][kind:unit][ar
     };
     CHECK(evaluate_expression(here, pep, address).value() == Value{0x11, {16, Unsigned}});
     CHECK(evaluate_expression(here, pep).error().matches(NullaryError::LocationCounter_NoValue));
-    CHECK(!constant_values(here, pep, address)[counter].has_value());
+    CHECK(to_postfix(fold_constants(here, pep, address)) == "17");
   }
   SECTION("Constant folding") {
     // k stands in for the symbol declared on an .EQUATE and sym for non-constant program location.
@@ -222,15 +208,14 @@ TEST_CASE("Expression evaluation", "[scope:core][scope:core.langs][kind:unit][ar
         {"-4 / 2", "-2"},
         {"0xFFFF + 1", "0"},
         {"sym + (1 + 2)", "sym 3 +"},
-        // TODO: will work once we improve our constnat folding algorith with reassociation.
         {"sym + 1 + 2", "sym 1 + 2 +"},
         {"1 + sym", "1 sym +"},
         {"k * 2 + sym", "10 sym +"},
-        // Logical operators do not short-circuit while folding unless both are constants.
-        {"0 && sym", "0 sym &&"},
-        {"1 || sym", "1 sym ||"},
+        // && and || fold when the left operand alone determines the result.
+        {"0 && sym", "0"},
+        {"1 || sym", "1"},
         {"0 && 1", "0"},
-        {"0 && 1 / 0", "0 1 0 / &&"},
+        {"0 && 1 / 0", "0"},
         {"1 / 0 + sym", "1 0 / sym +"}, // Fails at runtime rather than when constant folding.
     };
     for (const auto &c : cases) {
@@ -243,22 +228,33 @@ TEST_CASE("Expression evaluation", "[scope:core][scope:core.langs][kind:unit][ar
     CHECK(std::get<FoldedConstant>(folded[folded.root()]).value == Value{0x7FFF, {16, Unsigned}});
     CHECK(evaluate_expression(folded, pep).value() == Value{0x7FFF, {16, Unsigned}});
   }
-  SECTION("Node-level constant evaluation and typind") {
+  SECTION("Node-level constant evaluation and typing") {
     const ValueOf constant_of = [&](const Identifier &id) -> EvaluatedSymbol {
       if (id.name == "k") return {DefinitionState::Single, Value{5, {16, Bits}}};
       return {};
     };
     const TypeOf type_of = [](const Identifier &) { return Type{16, Unsigned}; };
     using Values = std::vector<std::optional<Value>>;
-    CHECK(constant_values(tree_of("sym + 2 * k"), pep, constant_of) ==
+    CHECK(values_or_nullopt(node_values(tree_of("sym + 2 * k"), pep, constant_of)) ==
           Values{std::nullopt, Value{2, {16, Bits}}, Value{5, {16, Bits}}, Value{10, {16, Bits}}, std::nullopt});
-    // No short-circuiting, so the division fails and so does everything above it.
-    CHECK(constant_values(tree_of("0 && 1 / 0"), pep) ==
-          Values{Value{0, {16, Bits}}, Value{1, {16, Bits}}, Value{0, {16, Bits}}, std::nullopt, std::nullopt});
+    // && discards the division's error.
+    CHECK(
+        values_or_nullopt(node_values(tree_of("0 && 1 / 0"), pep)) ==
+        Values{Value{0, {16, Bits}}, Value{1, {16, Bits}}, Value{0, {16, Bits}}, std::nullopt, Value{0, {16, Signed}}});
 
     using Types = std::vector<Type>;
     CHECK(node_types(tree_of("sym + 0x10000"), pep, type_of) == Types{{16, Unsigned}, {32, Bits}, {32, Unsigned}});
     CHECK(node_types(tree_of("-k"), pep, type_of, constant_of) == Types{{16, Bits}, {16, Signed}});
+  }
+  SECTION("A true comparison is -1 under GNU as operators") {
+    for (const auto &[source, expected] : std::vector<std::pair<const char *, u64>>{
+             {"1 == 1", 0xFFFF'FFFF}, {"1 != 1", 0}, {"(1 == 1) + 1", 0}, {"1 == 1 && 1", 1}}) {
+      CAPTURE(source);
+      const auto value = evaluate_expression(tree_of(source), rv, {}, Operators::Gas).value();
+      CHECK(value == Value{expected, {32, Signed}});
+      // Evaluate under C's operators, so that only folding can produce a -1.
+      CHECK(evaluate_expression(fold_constants(tree_of(source), rv, {}, Operators::Gas), rv).value() == value);
+    }
   }
   SECTION("Reassociation") {
     // k stands in for the symbol declared on an .EQUATE, and every other symbol for a 16-bit program location.
@@ -278,7 +274,7 @@ TEST_CASE("Expression evaluation", "[scope:core][scope:core.langs][kind:unit][ar
         {"5 - sym + 1", "5 1 + sym -", "6 sym -"},
         {"a - b + 1", "1 a + b -", "1 a + b -"}, // Other terms keep their order.
         {"k + sym + 1", "k 1 + sym +", "6 sym +"},
-        {"sym * 2 + 1", "1 2 sym * +", "1 2 sym * +"}, // Each chain is reassociated within its own group.
+        {"sym * 2 + 1", "1 2 sym * +", "1 2 sym * +"}, // Chains of different operators are reassociated separately.
         {"(1 + sym + 2) * 3", "3 1 2 + sym + *", "3 3 sym + *"},
         {"2 * sym * 3", "2 3 * sym *", "6 sym *"},
         {"sym & 0xFF & 0xF", "0xFF 0xF & sym &", "15 sym &"},
@@ -286,10 +282,12 @@ TEST_CASE("Expression evaluation", "[scope:core][scope:core.langs][kind:unit][ar
         {"1 + 2", "1 2 +", "3"},
         // 0x10000 widens the chain, so sym + 1 must wrap before it is added.
         {"sym + 1 + 0x10000", "1 sym + 0x10000 +", "1 sym + 0x10000 +"},
+        {"(0x10) + sym", "0x10 sym +", "0x10 sym +"}, // A parenthesized literal keeps its spelling.
+        {"a - (b - 1)", "1 a + b -", "1 a + b -"},    // Reassociation crosses parentheses.
     };
     for (const auto &c : cases) {
       CAPTURE(c.source);
-      const auto reassociated = reassociate_constants(strip_parens(tree_of(c.source)), pep, type_of, constant_of);
+      const auto reassociated = reassociate_constants(tree_of(c.source), pep, type_of, constant_of);
       CHECK(to_postfix(reassociated) == c.reassociated);
       CHECK(to_postfix(fold_constants(reassociated, pep, constant_of)) == c.folded);
       CHECK(to_postfix(simplify(tree_of(c.source), pep, type_of, constant_of)) == c.folded);

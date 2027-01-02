@@ -1,0 +1,271 @@
+TranslationUnit
+|-Declaration <2:5> 'one' #1 'int' linkage=external duration=static tentative definition
+|-Declaration <2:10> 'mat' #2 'int[3]' linkage=external duration=static tentative definition
+|-Declaration <2:19> 'x' #3 'int *[3]' linkage=external duration=static tentative definition
+|-Declaration <3:5> 'fn' #4 'int (void)' linkage=external declaration
+|-Declaration <4:7> 'decayed' #5 'int **' linkage=external duration=static definition
+| `-Conversion <4:17> 'int **' <decay>
+|   `-IdentifierReference <4:17> 'int *[3]' lvalue 'x' #3
+|-Declaration <5:6> 'narrowed' #6 'long' linkage=external duration=static definition
+| `-Conversion <5:17> 'long' <implicit>
+|   `-Conversion <5:17> 'unsigned char' <explicit>
+|     `-IntegerConstant <5:32> 'int' 300
+|-Declaration <6:6> 'from_constant' #7 'int *' linkage=external duration=static definition
+| `-Conversion <6:22> 'int *' <explicit>
+|   `-IntegerConstant <6:29> 'int' 1
+|-Declaration <6:33> 'from_void' #8 'int *' linkage=external duration=static definition
+| `-Conversion <6:45> 'int *' <implicit>
+|   `-Conversion <6:45> 'void *' <explicit>
+|     `-AddressOfExpression <6:53> 'int *'
+|       `-IdentifierReference <6:54> 'int' lvalue 'one' #1
+|-Declaration <6:60> 'in_parentheses' #9 'int *' linkage=external duration=static definition
+| `-ParenthesizedExpression <6:77> 'int *'
+|   `-AddressOfExpression <6:78> 'int *'
+|     `-IdentifierReference <6:79> 'int' lvalue 'one' #1
+|-Declaration <7:13> 'to_void' #10 'const void *' linkage=external duration=static definition
+| `-Conversion <7:23> 'const void *' <implicit>
+|   `-AddressOfExpression <7:23> 'int *'
+|     `-IdentifierReference <7:24> 'int' lvalue 'one' #1
+|-Declaration <10:6> 'casts' #12 'void (short)' linkage=external definition
+| |-Parameter <10:18> 'sh' #11 'short'
+| `-CompoundStatement
+|   |-ExpressionStatement <11:3>
+|   | `-CommaExpression <11:4> 'int **'
+|   |   |-IntegerConstant <11:3> 'int' 1
+|   |   `-Conversion <11:6> 'int **' <decay>
+|   |     `-IdentifierReference <11:6> 'int *[3]' lvalue 'x' #3
+|   |-ExpressionStatement <12:3>
+|   | `-CommaExpression <12:4> 'int (*)(void)'
+|   |   |-IntegerConstant <12:3> 'int' 1
+|   |   `-Conversion <12:6> 'int (*)(void)' <decay>
+|   |     `-IdentifierReference <12:6> 'int (void)' function designator 'fn' #4
+|   |-ExpressionStatement <13:3>
+|   | `-BinaryExpression <13:19> 'long' '+'
+|   |   |-Conversion <13:3> 'long' <explicit>
+|   |   | `-Conversion <13:15> 'int' <implicit>
+|   |   |   `-IdentifierReference <13:15> 'int' lvalue 'one' #1
+|   |   `-Conversion <13:21> 'long' <implicit>
+|   |     `-IntegerConstant <13:21> 'int' 1
+|   |-ExpressionStatement <14:3>
+|   | `-Conversion <14:3> 'int' <explicit>
+|   |   `-Conversion <14:8> 'short' <explicit>
+|   |     `-UnaryExpression <14:15> 'int' '-'
+|   |       `-Conversion <14:16> 'int' <implicit>
+|   |         `-IdentifierReference <14:16> 'short' lvalue 'sh' #11
+|   |-ExpressionStatement <15:3>
+|   | `-ConditionalExpression <15:7> 'void'
+|   |   |-Conversion <15:3> 'int' <implicit>
+|   |   | `-IdentifierReference <15:3> 'int' lvalue 'one' #1
+|   |   |-Conversion <15:9> 'void' <explicit>
+|   |   | `-IntegerConstant <15:15> 'int' 0
+|   |   `-Conversion <15:19> 'void' <explicit>
+|   |     `-IntegerConstant <15:25> 'int' 1
+|   |-ExpressionStatement <16:3>
+|   | `-Conversion <16:3> 'long' <explicit>
+|   |   `-Conversion <16:9> 'int *' <decay>
+|   |     `-IdentifierReference <16:9> 'int[3]' lvalue 'mat' #2
+|   `-ExpressionStatement <17:3>
+|     `-Conversion <17:3> 'char *' <explicit>
+|       `-Conversion <17:11> 'int' <implicit>
+|         `-IdentifierReference <17:11> 'int' lvalue 'one' #1
+|-Declaration <21:6> 'pointers' #15 'void (int *, void *volatile *)' linkage=external definition
+| |-Parameter <21:20> 'pa' #13 'int *'
+| |-Parameter <21:40> 'v' #14 'void *volatile *'
+| `-CompoundStatement
+|   |-ExpressionStatement <22:3>
+|   | `-AddressOfExpression <22:3> 'int *'
+|   |   `-IdentifierReference <22:4> 'int' lvalue 'one' #1
+|   |-ExpressionStatement <23:3>
+|   | `-AddressOfExpression <23:3> 'int **'
+|   |   `-IdentifierReference <23:4> 'int *' lvalue 'pa' #13
+|   |-ExpressionStatement <24:3>
+|   | `-AddressOfExpression <24:3> 'int (*)(void)'
+|   |   `-IdentifierReference <24:4> 'int (void)' function designator 'fn' #4
+|   |-ExpressionStatement <25:3>
+|   | `-IndirectionExpression <25:3> 'int (void)' function designator
+|   |   `-Conversion <25:4> 'int (*)(void)' <decay>
+|   |     `-IdentifierReference <25:4> 'int (void)' function designator 'fn' #4
+|   |-ExpressionStatement <26:3>
+|   | `-AddressOfExpression <26:3> 'int (*)[3]'
+|   |   `-IndirectionExpression <26:4> 'int[3]' lvalue
+|   |     `-AddressOfExpression <26:5> 'int (*)[3]'
+|   |       `-IdentifierReference <26:6> 'int[3]' lvalue 'mat' #2
+|   |-ExpressionStatement <27:3>
+|   | `-IndirectionExpression <27:3> 'int' lvalue
+|   |   `-Conversion <27:4> 'int *' <implicit>
+|   |     `-IdentifierReference <27:4> 'int *' lvalue 'pa' #13
+|   |-ExpressionStatement <28:3>
+|   | `-BinaryExpression <28:7> 'int' '+'
+|   |   |-Conversion <28:3> 'int' <implicit>
+|   |   | `-IndirectionExpression <28:3> 'int' lvalue
+|   |   |   `-Conversion <28:4> 'int *' <implicit>
+|   |   |     `-IndirectionExpression <28:4> 'int *' lvalue
+|   |   |       `-Conversion <28:5> 'int **' <decay>
+|   |   |         `-IdentifierReference <28:5> 'int *[3]' lvalue 'x' #3
+|   |   `-IntegerConstant <28:9> 'int' 1
+|   |-ExpressionStatement <29:3>
+|   | `-IndirectionExpression <29:3> 'void'
+|   |   `-Conversion <29:4> 'void *' <implicit>
+|   |     `-IndirectionExpression <29:4> 'void *volatile' lvalue
+|   |       `-Conversion <29:5> 'void *volatile *' <implicit>
+|   |         `-IdentifierReference <29:5> 'void *volatile *' lvalue 'v' #14
+|   `-ExpressionStatement <30:3>
+|     `-AddressOfExpression <30:3> 'void *'
+|       `-IndirectionExpression <30:4> 'void'
+|         `-Conversion <30:5> 'void *' <implicit>
+|           `-IndirectionExpression <30:5> 'void *volatile' lvalue
+|             `-Conversion <30:6> 'void *volatile *' <implicit>
+|               `-IdentifierReference <30:6> 'void *volatile *' lvalue 'v' #14
+|-Declaration <34:6> 'arithmetic' #18 'void (int *, short)' linkage=external definition
+| |-Parameter <34:22> 'pa' #16 'int *'
+| |-Parameter <34:32> 'sh' #17 'short'
+| `-CompoundStatement
+|   |-ExpressionStatement <35:3>
+|   | `-BinaryExpression <35:7> 'int *' '+'
+|   |   |-Conversion <35:3> 'int *' <decay>
+|   |   | `-IdentifierReference <35:3> 'int[3]' lvalue 'mat' #2
+|   |   `-IntegerConstant <35:9> 'int' 1
+|   |-ExpressionStatement <36:3>
+|   | `-IndirectionExpression <36:3> 'int *' lvalue
+|   |   `-ParenthesizedExpression <36:4> 'int **'
+|   |     `-BinaryExpression <36:7> 'int **' '+'
+|   |       |-Conversion <36:5> 'int **' <decay>
+|   |       | `-IdentifierReference <36:5> 'int *[3]' lvalue 'x' #3
+|   |       `-IntegerConstant <36:9> 'int' 1
+|   |-ExpressionStatement <37:3>
+|   | `-AssignmentExpression <37:6> 'int *' '-=' ComputeLHSTy='int *' ComputeResultTy='int *'
+|   |   |-IdentifierReference <37:3> 'int *' lvalue 'pa' #16
+|   |   `-Conversion <37:9> 'int' <implicit>
+|   |     `-IdentifierReference <37:9> 'short' lvalue 'sh' #17
+|   |-ExpressionStatement <38:3>
+|   | `-BinaryExpression <38:7> 'int' '-'
+|   |   |-Conversion <38:3> 'int *' <decay>
+|   |   | `-IdentifierReference <38:3> 'int[3]' lvalue 'mat' #2
+|   |   `-Conversion <38:9> 'int *' <decay>
+|   |     `-IdentifierReference <38:9> 'int[3]' lvalue 'mat' #2
+|   |-ExpressionStatement <39:3>
+|   | `-IndirectionExpression <39:6> 'int' lvalue
+|   |   `-BinaryExpression <39:6> 'int *' '+'
+|   |     |-Conversion <39:3> 'int *' <decay>
+|   |     | `-IdentifierReference <39:3> 'int[3]' lvalue 'mat' #2
+|   |     `-IntegerConstant <39:7> 'int' 1
+|   |-ExpressionStatement <40:3>
+|   | `-IndirectionExpression <40:5> 'int' lvalue
+|   |   `-BinaryExpression <40:5> 'int *' '+'
+|   |     |-IntegerConstant <40:3> 'int' 1
+|   |     `-Conversion <40:6> 'int *' <decay>
+|   |       `-IdentifierReference <40:6> 'int[3]' lvalue 'mat' #2
+|   |-ExpressionStatement <41:3>
+|   | `-IndirectionExpression <41:7> 'int' lvalue
+|   |   `-BinaryExpression <41:7> 'int *' '+'
+|   |     |-Conversion <41:4> 'int *' <implicit>
+|   |     | `-IndirectionExpression <41:4> 'int *' lvalue
+|   |     |   `-BinaryExpression <41:4> 'int **' '+'
+|   |     |     |-Conversion <41:3> 'int **' <decay>
+|   |     |     | `-IdentifierReference <41:3> 'int *[3]' lvalue 'x' #3
+|   |     |     `-IntegerConstant <41:5> 'int' 1
+|   |     `-IntegerConstant <41:8> 'int' 2
+|   `-ExpressionStatement <42:3>
+|     `-AddressOfExpression <42:3> 'int *'
+|       `-IndirectionExpression <42:7> 'int' lvalue
+|         `-BinaryExpression <42:7> 'int *' '+'
+|           |-Conversion <42:4> 'int *' <decay>
+|           | `-IdentifierReference <42:4> 'int[3]' lvalue 'mat' #2
+|           `-IntegerConstant <42:8> 'int' 1
+|-Declaration <46:6> 'calls' #25 'void (int (*)(long, int *), int (*)(int, ...), int (**)(void), short, float, int *)' linkage=external definition
+| |-Parameter <46:16> 'take' #19 'int (*)(long, int *)'
+| |-Parameter <46:39> 'vary' #20 'int (*)(int, ...)'
+| |-Parameter <46:61> 'table' #21 'int (**)(void)'
+| |-Parameter <46:83> 'sh' #22 'short'
+| |-Parameter <46:93> 'fl' #23 'float'
+| |-Parameter <46:102> 'ip' #24 'int *'
+| `-CompoundStatement
+|   |-DeclarationStatement <47:3>
+|   | `-Declaration <47:7> 'same' #26 'int (long, int *)' linkage=external declaration
+|   |   |-Parameter <47:12> (unnamed) #0 'long'
+|   |   `-Parameter <47:18> (unnamed) #0 'int *'
+|   |-ExpressionStatement <48:3>
+|   | `-CallExpression <48:5> 'int'
+|   |   `-Conversion <48:3> 'int (*)(void)' <decay>
+|   |     `-IdentifierReference <48:3> 'int (void)' function designator 'fn' #4
+|   |-ExpressionStatement <49:3>
+|   | `-CallExpression <49:7> 'int'
+|   |   |-Conversion <49:3> 'int (*)(long, int *)' <decay>
+|   |   | `-IdentifierReference <49:3> 'int (long, int *)' function designator 'same' #26
+|   |   |-Conversion <49:8> 'long' <implicit>
+|   |   | `-IdentifierReference <49:8> 'short' lvalue 'sh' #22
+|   |   `-Conversion <49:12> 'int *' <implicit>
+|   |     `-IntegerConstant <49:12> 'int' 0
+|   |-ExpressionStatement <50:3>
+|   | `-CallExpression <50:10> 'int'
+|   |   |-Conversion <50:3> 'int (*)(long, int *)' <decay>
+|   |   | `-ParenthesizedExpression <50:3> 'int (long, int *)' function designator
+|   |   |   `-IndirectionExpression <50:4> 'int (long, int *)' function designator
+|   |   |     `-Conversion <50:5> 'int (*)(long, int *)' <implicit>
+|   |   |       `-IdentifierReference <50:5> 'int (*)(long, int *)' lvalue 'take' #19
+|   |   |-Conversion <50:11> 'long' <implicit>
+|   |   | `-IntegerConstant <50:11> 'int' 1
+|   |   `-Conversion <50:14> 'int *' <implicit>
+|   |     `-IdentifierReference <50:14> 'int *' lvalue 'ip' #24
+|   |-ExpressionStatement <51:3>
+|   | `-CallExpression <51:7> 'int'
+|   |   |-Conversion <51:3> 'int (*)(long, int *)' <implicit>
+|   |   | `-IdentifierReference <51:3> 'int (*)(long, int *)' lvalue 'take' #19
+|   |   |-IntegerConstant <51:8> 'long' 1
+|   |   `-Conversion <51:12> 'int *' <implicit>
+|   |     `-IdentifierReference <51:12> 'int *' lvalue 'ip' #24
+|   |-ExpressionStatement <52:3>
+|   | `-CallExpression <52:7> 'int'
+|   |   |-Conversion <52:3> 'int (*)(int, ...)' <implicit>
+|   |   | `-IdentifierReference <52:3> 'int (*)(int, ...)' lvalue 'vary' #20
+|   |   |-IntegerConstant <52:8> 'int' 1
+|   |   |-Conversion <52:11> 'int' <implicit>
+|   |   | `-IdentifierReference <52:11> 'short' lvalue 'sh' #22
+|   |   |-Conversion <52:15> 'double' <implicit>
+|   |   | `-IdentifierReference <52:15> 'float' lvalue 'fl' #23
+|   |   `-Conversion <52:19> 'int *' <implicit>
+|   |     `-IdentifierReference <52:19> 'int *' lvalue 'ip' #24
+|   `-ExpressionStatement <53:3>
+|     `-CallExpression <53:11> 'int'
+|       `-Conversion <53:8> 'int (*)(void)' <implicit>
+|         `-IndirectionExpression <53:8> 'int (*)(void)' lvalue
+|           `-BinaryExpression <53:8> 'int (**)(void)' '+'
+|             |-Conversion <53:3> 'int (**)(void)' <implicit>
+|             | `-IdentifierReference <53:3> 'int (**)(void)' lvalue 'table' #21
+|             `-IntegerConstant <53:9> 'int' 1
+|-Declaration <57:6> 'comparisons' #29 'void (int *, int (*)(void))' linkage=external definition
+| |-Parameter <57:23> 'pa' #27 'int *'
+| |-Parameter <57:33> 'pd' #28 'int (*)(void)'
+| `-CompoundStatement
+|   |-ExpressionStatement <58:3>
+|   | `-BinaryExpression <58:6> 'int' '=='
+|   |   |-Conversion <58:3> 'int *' <implicit>
+|   |   | `-IdentifierReference <58:3> 'int *' lvalue 'pa' #27
+|   |   `-Conversion <58:9> 'int *' <implicit>
+|   |     `-IntegerConstant <58:9> 'int' 0
+|   |-ExpressionStatement <59:3>
+|   | `-BinaryExpression <59:5> 'int' '=='
+|   |   |-Conversion <59:3> 'int *' <implicit>
+|   |   | `-IntegerConstant <59:3> 'int' 0
+|   |   `-Conversion <59:8> 'int *' <implicit>
+|   |     `-IdentifierReference <59:8> 'int *' lvalue 'pa' #27
+|   |-ExpressionStatement <60:3>
+|   | `-BinaryExpression <60:6> 'int' '=='
+|   |   |-Conversion <60:3> 'int (*)(void)' <implicit>
+|   |   | `-IdentifierReference <60:3> 'int (*)(void)' lvalue 'pd' #28
+|   |   `-Conversion <60:9> 'int (*)(void)' <implicit>
+|   |     `-Conversion <60:9> 'void *' <explicit>
+|   |       `-IntegerConstant <60:17> 'int' 0
+|   |-ExpressionStatement <61:3>
+|   | `-UnaryExpression <61:3> 'int' '!'
+|   |   `-Conversion <61:4> 'int *' <implicit>
+|   |     `-IdentifierReference <61:4> 'int *' lvalue 'pa' #27
+|   `-ExpressionStatement <62:3>
+|     `-ConditionalExpression <62:7> 'int'
+|       |-Conversion <62:3> 'int *' <decay>
+|       | `-IdentifierReference <62:3> 'int[3]' lvalue 'mat' #2
+|       |-IntegerConstant <62:9> 'int' 1
+|       `-IntegerConstant <62:13> 'int' 2
+|-tentative_definition: Declaration <2:5> 'one' #1 'int' linkage=external duration=static definition
+|-tentative_definition: Declaration <2:10> 'mat' #2 'int[3]' linkage=external duration=static definition
+`-tentative_definition: Declaration <2:19> 'x' #3 'int *[3]' linkage=external duration=static definition

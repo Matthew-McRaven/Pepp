@@ -12,7 +12,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Run a sequence of pepp-term commands and check the output of the last one.
+"""Run a sequence of pepp-term commands and check their output.
 
 The test reads the environment variable PEPP_TERM to find pepp-term.
 Commands run in a temporary copy of the test file's directory.
@@ -22,15 +22,17 @@ A test definition is composed of two parts: options and expected outputs.
 
 Valid options lines are as follows:
     #name: TEST-NAME          Reported instead of the test file's path.
-    #run: [not] ARGS          Run `pepp-term ARGS`. Must exit with 0, or with non-zero after "not".
+    #run: [not] ARGS          Run `pepp-term ARGS`. Must exit with 0, or with 1 to 98 after "not".
                               Required, may repeat. Commands run in order, and the first to exit
                               unexpectedly fails the test.
     #cmp: PRODUCED EXPECTED   After the commands, PRODUCED must equal EXPECTED byte for byte.
                               May repeat.
+    #stream: STREAM           Match the expected outputs against only stdout or only stderr.
+    #fsize: BYTES             Fail each write past BYTES of a file. Needs a POSIX system.
     # <any non-: here>        Comments.
 - ARGS are split like a shell would, but there are no pipes, redirections, or substitutions.
 
-The expected outputs are matched against the stdout followed by the stderr of the last command.
+The expected outputs are matched against each command in order, its stdout before its stderr.
 The first line not starting with #, including a blank line, begins the expected outputs.
 Each line is a regular expression which must match an entire line of output.
 For this reason, regex metacharacters (e.g., +*.) need escaping.
@@ -43,7 +45,8 @@ Runner options:
                                     May repeat (e.g., `--redirect ar riscv64-elf-ar` checks a test
                                     against GNU ar).
     --record                        Copy each PRODUCED file over its EXPECTED file instead of
-                                    comparing them. Only record from a reference tool via --redirect.
+                                    comparing them. Record from a reference tool via --redirect, or
+                                    from pepp-term when no other tool reads the output (e.g., IL).
     -v, --verbose                   Print each command, then copy its stdout and stderr to the runner's.
                                     The environment variable PEPP_TEST_VERBOSE=1 also enables this mode.
 
@@ -54,19 +57,23 @@ import argparse
 import collections
 import dataclasses
 import difflib
+import functools
 import itertools
 import os
 import pathlib
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 
-SINGLE = {"name"}
+SINGLE = {"name", "stream", "fsize"}
 REPEATABLE = {"run", "cmp"}
+STREAMS = ("stdout", "stderr")
 OPTION_LINE = re.compile(r"#\s*(\w+):\s*(.*)")
+SANITIZER_EXIT = 99  # Sanitizers exit with 1 by default, as pepp-term does for an error.
 
 
 class TestError(Exception):
@@ -91,6 +98,8 @@ class Test:
     name: str
     commands: list[Command]
     comparisons: list[tuple[str, str]]
+    streams: tuple[str, ...]
+    fsize: int | None
 
     @classmethod
     def parse(cls, path):
@@ -98,9 +107,12 @@ class Test:
         if "run" not in options: raise TestError("needs a run option")
         comparisons = [tuple(shlex.split(line)) for line in options.get("cmp", [])]
         if any(len(pair) != 2 for pair in comparisons): raise TestError("cmp needs two files")
+        streams = (options["stream"],) if "stream" in options else STREAMS
+        if not set(streams) <= set(STREAMS): raise TestError(f"unknown stream {options['stream']}")
         return cls(path=path, name=options.get("name", str(path)),
                    commands=[Command.parse(line) for line in options["run"]],
-                   comparisons=comparisons)
+                   comparisons=comparisons, streams=streams,
+                   fsize=int(options["fsize"]) if "fsize" in options else None)
 
 
 def read_options(path):
@@ -129,20 +141,43 @@ def regexp_diff(actual, expected):
     return list(difflib.unified_diff(expected, actual, "expected", "actual", lineterm=""))
 
 
+def sanitizer_environment():
+    """Returns a copy of the environment in which sanitizer reports exit with SANITIZER_EXIT."""
+    environment = os.environ.copy()
+    for key in ("ASAN_OPTIONS", "UBSAN_OPTIONS"):
+        environment[key] = ":".join(filter(None, [environment.get(key), f"exitcode={SANITIZER_EXIT}"]))
+    return environment
+
+
+def limit_file_size(size):
+    """Limits the size of each file written by this process."""
+    import resource
+    signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (size, size))
+
+
 def execute(test, scratch, argv, verbose=False):
-    """Runs the commands of test in scratch, returning the last result. argv maps ARGS to a command."""
+    """Runs the commands of test in scratch, returning their output lines. argv maps ARGS to a command."""
+    output = []
+    environment, before_run = sanitizer_environment(), None
+    if test.fsize is not None:
+        before_run = functools.partial(limit_file_size, test.fsize)
+        # A coverage build reports a failed write of its profile, so discard the profile.
+        environment["LLVM_PROFILE_FILE"] = os.devnull
     for command in test.commands:
-        result = subprocess.run(argv(command.arguments), cwd=scratch,
-                                capture_output=True, text=True, timeout=60)
+        result = subprocess.run(argv(command.arguments), cwd=scratch, env=environment,
+                                capture_output=True, text=True, timeout=60, preexec_fn=before_run)
         if verbose:
             print(f"$ {shlex.join(argv(command.arguments))}  (exit {result.returncode})", flush=True)
             sys.stdout.write(result.stdout)
             sys.stderr.write(result.stderr)
             sys.stdout.flush(), sys.stderr.flush()
-        if (result.returncode != 0) != command.fails:
+        accepted = range(1, SANITIZER_EXIT) if command.fails else (0,)
+        if result.returncode not in accepted:
             raise TestError(f"{shlex.join(command.arguments)} exited with {result.returncode}\n"
                             f"{result.stdout}{result.stderr}")
-    return result
+        output += "".join(getattr(result, stream) for stream in test.streams).splitlines()
+    return output
 
 
 def compare(scratch, produced, expected):
@@ -160,15 +195,14 @@ def run(test, argv, record=False, verbose=False):
     """Returns the failures of test, empty if it passes. If record, copies each produced file over its expected file."""
     with tempfile.TemporaryDirectory() as scratch:
         shutil.copytree(test.path.parent, scratch, dirs_exist_ok=True)
-        result = execute(test, scratch, argv, verbose)
+        output = execute(test, scratch, argv, verbose)
         if record:
             for produced, expected in test.comparisons:
                 shutil.copyfile(pathlib.Path(scratch, produced), test.path.parent / expected)
             failures = []
         else:
             failures = [failure for pair in test.comparisons if (failure := compare(scratch, *pair))]
-    output = result.stdout + result.stderr
-    return failures + regexp_diff(output.splitlines(), test.path.read_text().splitlines())
+    return failures + regexp_diff(output, test.path.read_text().splitlines())
 
 
 def main():

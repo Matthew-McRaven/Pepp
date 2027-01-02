@@ -125,17 +125,6 @@ TEST_CASE("Loader: initial register programming", "[scope:core][scope:core.sim][
     mem->read(0x0200, {actual.data(), actual.size()}, app);
     CHECK(std::vector<u8>(actual.begin(), actual.end()) == code);
   }
-  SECTION("Invalid memory access stops the loader") {
-    Loader from_memory(sys.get());
-    REQUIRE(from_memory.copy_word(pc, mem->id(), 0x1'0000, bits::Order::BigEndian));
-    CHECK_FALSE(from_memory.run());
-    CHECK(from_memory.stop_cause() == tvm::StopCause::AccessRefused);
-
-    Loader segment(sys.get());
-    segment.add_group(elf_at(0xFFFE, {0x12, 0x34, 0x56}), cpu->id());
-    CHECK_FALSE(segment.run());
-    CHECK(segment.stop_cause() == tvm::StopCause::AccessRefused);
-  }
   SECTION("Pep/10 initializes SP/PC from memory vectors") {
     Loader loader(sys.get());
     auto *loadable = cpu->capability<Loadable>();
@@ -151,6 +140,22 @@ TEST_CASE("Loader: initial register programming", "[scope:core][scope:core.sim][
     CHECK(scan->read<u16>(pc) == 0x0100);
     CHECK(scan->read<u16>(sp) == 0xFAB0);
   }
+}
+
+TEST_CASE("Loader: invalid memory access stops the loader",
+          "[scope:core][scope:core.sim][kind:int][arch:pep10][!throws]") {
+  auto [sys, mem, cpu] = make_cpu();
+  const auto pc = *sys->register_scan()->find("/cpu:PC");
+
+  Loader from_memory(sys.get());
+  REQUIRE(from_memory.copy_word(pc, mem->id(), 0x1'0000, bits::Order::BigEndian));
+  CHECK_FALSE(from_memory.run());
+  CHECK(from_memory.stop_cause() == tvm::StopCause::AccessRefused);
+
+  Loader segment(sys.get());
+  segment.add_group(elf_at(0xFFFE, {0x12, 0x34, 0x56}), cpu->id());
+  CHECK_FALSE(segment.run());
+  CHECK(segment.stop_cause() == tvm::StopCause::AccessRefused);
 }
 
 TEST_CASE("Loader: Pep/9 vectors depend on .BURN argument", "[scope:core][scope:core.sim][kind:int][arch:pep9]") {

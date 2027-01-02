@@ -137,13 +137,13 @@ TEST_CASE("(new) Pep/10, ANDX, i", "[scope:core][scope:core.sim][kind:unit][arch
   const Opcodes mn{pep::pep10::instructions};
   inner_and<Register, CSR, u8>(PepISA3CPU::ISA::Pep10, Register::X, Register::A, mn("ANDX"));
 }
-TEST_CASE("(new) Pep/9, ANDA, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, ANDA, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};
   inner_and<Register, CSR, u8>(PepISA3CPU::ISA::Pep9, Register::A, Register::X, mn("ANDA"));
 }
-TEST_CASE("(new) Pep/9, ANDX, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, ANDX, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};
@@ -162,13 +162,13 @@ TEST_CASE("(new) Pep/10, ORX, i", "[scope:core][scope:core.sim][kind:unit][arch:
   const Opcodes mn{pep::pep10::instructions};
   inner_or<Register, CSR, u8>(PepISA3CPU::ISA::Pep10, Register::X, Register::A, mn("ORX"));
 }
-TEST_CASE("(new) Pep/9, ORA, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, ORA, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};
   inner_or<Register, CSR, u8>(PepISA3CPU::ISA::Pep9, Register::A, Register::X, mn("ORA"));
 }
-TEST_CASE("(new) Pep/9, ORX, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, ORX, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};

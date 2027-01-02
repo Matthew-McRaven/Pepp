@@ -16,3 +16,6 @@ version
 WIP.txt
 WIP.md
 *.qmlls.ini
+/.fuzz/
+default.profraw
+test/corpus/*.json

@@ -112,17 +112,11 @@ template <std::integral I> struct Slab : public Page<I> {
 
   // Set size to 0 without writing to underlying data.
   void clear() noexcept;
-  // Set all elements to value before calling clear().
-  void fill_clear(I value) noexcept;
 
   // Copy elements into next free space, advancing size.
   // Require data be aligned % align (padding at start) with pad (padding at end).
   // Both align and pad are in element counts, not bytes.
   page_offset_t append(bits::span<const I> data, size_t byte_align = 0, size_t byte_pad = 0, I fill = 0);
-  // Alternate overload to append which takes many spans (at the end) all with the same align/pad/fill requirements.
-  template <typename... Spans> page_offset_t append(size_t byte_align, size_t byte_pad, I fill, Spans... spans);
-  // Append a series of spans with no alignment or padding.
-  template <typename... Spans> page_offset_t append_packed(Spans... spans);
   // An append will all elements set to `fill`.
   page_offset_t allocate_initialized(size_t size, I fill = 0);
   // Bump size without modifying underlying data.
@@ -138,22 +132,6 @@ template <std::integral I> struct Slab : public Page<I> {
   // to achieve an integral number of elements.
   // Align bytes should be power-of-two.
   size_t padded_size(size_t count, size_t align_bytes, size_t pad_bytes) const noexcept;
-  // As padded_size, but for an allocation placed at `at` rather than at the next free slot. Lets a run
-  // of appends be measured before any of it is written, since each one's alignment depends on where
-  // the previous one left off.
-  size_t padded_size_at(size_t at, size_t count, size_t align_bytes, size_t pad_bytes) const noexcept;
-  // Whether a whole collection of spans fits, given that append() pads and aligns each one individually.
-  template <typename... Spans> bool can_fit_all(size_t byte_align, size_t byte_pad, Spans... spans) const noexcept {
-    size_t at = _used;
-    // Stop at the first span that overflows, so padded_size_at never forms a pointer past the page.
-    const auto fits = [&](size_t count) {
-      const size_t size = padded_size_at(at, count, byte_align, byte_pad);
-      if (size > Page<I>::capacity() - at) return false;
-      at += size;
-      return true;
-    };
-    return (fits(spans.size()) && ...);
-  }
 
 private:
   page_offset_t _used = 0;
@@ -165,14 +143,12 @@ private:
 //
 // global_offset_t provides an abstraction that this class acts as-if an std::vector<I> despite underlying memory
 // fragmentation (i.e., paging). The class guarantees that allocations made via append/allocate_* are contiguous.
-// That is, if you allocate a trivially copyable C++ object with the correct alignment via append, you can cast
-// back to the original type from get. Any attempts to form cross-page spans will result in either an empty span or an
-// exception.
+// That is, if you append a trivially copyable C++ object, you can cast back to the original type from get, provided the
+// size of each earlier allocation is a multiple of its alignment. Any attempts to form cross-page spans will result in
+// either an empty span or an exception.
 //
 // Pages are allocated on-demand and never shrunk or freed. Only the page's prefix (offsets [0, size()]) are considered
-// valid data. Only the last page is considered a target for append/allocate_*, which can lead to unused suffix in
-// pages. insert() uses a first-fit strategy to find space for data in any page's suffix, at the cost of invalidating
-// existing global offsets into any page beyond the insertion point.
+// valid data. Only the last page is a target for append/allocate_*, so earlier pages may have an unused suffix.
 template <std::integral I> class PagedAllocator {
 public:
   // An offset into the PagedAllocator::_pages vector.
@@ -198,36 +174,16 @@ public:
    *= Page Access =
    *===============*/
   PageIndices indices_for_offset(global_offset_t offset) const;
-  global_offset_t offset_for_indices(PageIndices indices) const;
   Slab<I> &page(page_index_t index);
   const Slab<I> &page(page_index_t index) const;
   bits::span<Slab<I> const> pages() const noexcept;
-  auto pages_cbegin() const noexcept { return _pages.cbegin(); }
-  auto pages_cend() const noexcept { return _pages.cend(); }
   /*======================
    *= Element Creation   =
    *======================*/
-  // Guarantees data will be allocated contiguously, even if it it larger than DEFAULT_PAGE_SIZE.
-  // Always inserts at the end of the last page, allocating a new page if the current last page has insufficient
-  // remaining capacity.
-  // Require data be aligned % align (padding at start) with pad (padding at end).
-  // Both align and pad are in element counts, not bytes.
-  global_offset_t append(bits::span<const I> data, size_t byte_align = 0, size_t byte_pad = 0, I fill = 0);
+  // Keeps the data contiguous, even if it is longer than DEFAULT_PAGE_SIZE.
+  global_offset_t append(bits::span<const I> data);
   // Like append, but allocates a sequence of elements initialized to `fill`.
   global_offset_t allocate_initialized(global_offset_t size, I fill = 0);
-  // Like allocate_initialized, but returns uninitialized memory.
-  global_offset_t allocate_uninitialized(global_offset_t size);
-  struct InsertResult {
-    // Any global offset >= adjust_above must be incremented to remain valid.
-    // All existing PageIndices remain valid.
-    global_offset_t adjust_above = 0, adjust_by = 0;
-    PageIndices indices;
-  };
-  // WARNING: may invalidate existing global offsets. If you have variables holding global offsets, you must update them
-  // based on the return value. Insert data in the first available space that can fit it, even if that is not the last
-  // page. Existing global offsets higher than the return value are invalidated.
-  //
-  InsertResult insert(bits::span<const I> data, size_t align = 0, size_t pad = 0, I fill = 0);
   /*======================
    *= Element Read/Write =
    *======================*/
@@ -240,14 +196,12 @@ public:
    *=======================*/
   void clear() noexcept;
   global_offset_t size() const noexcept;
-  size_t page_count() const noexcept;
 
 private:
   // Number of elements currently allocated.
   size_t _size = 0;
   std::vector<Slab<I>> _pages = {};
   // Cached offsets for the start of each page, to speed up indices_for_offset calculations.
-  // Any call which inserts in the middle must update this vector.
   // Sorted by definition, so binary_search / upper/lower bounds will work.
   std::vector<size_t> _page_base = {};
 };
@@ -282,12 +236,6 @@ template <std::integral I> Slab<I>::Slab(page_offset_t capacity) : Page<I>(capac
 
 template <std::integral I> void Slab<I>::clear() noexcept { _used = 0; }
 
-template <std::integral I> void Slab<I>::fill_clear(I value) noexcept {
-  // Fill from start to our high water mark.
-  this->fill(0, _used, value);
-  clear();
-}
-
 template <std::integral I>
 Slab<I>::page_offset_t Slab<I>::append(bits::span<const I> data, size_t align, size_t pad, I fill) {
   static_assert(std::is_trivially_copyable_v<I>);
@@ -307,23 +255,6 @@ Slab<I>::page_offset_t Slab<I>::append(bits::span<const I> data, size_t align, s
   this->fill(padded_base + data.size(), _used + total_size, fill);
   _used += total_size;
   return padded_base; // Return aligned pointer
-}
-
-template <std::integral I>
-template <typename... Spans>
-Slab<I>::page_offset_t Slab<I>::append(size_t byte_align, size_t byte_pad, I fill, Spans... spans) {
-  // Measure the whole run before writing any of it.
-  if (!can_fit_all(byte_align, byte_pad, spans...)) throw std::runtime_error("Page overflow");
-  page_offset_t first{};
-  bool is_first = true;
-  ((is_first ? (first = append(spans, byte_align, byte_pad, fill), is_first = false)
-             : (append(spans, byte_align, byte_pad, fill), false)),
-   ...);
-  return first;
-}
-
-template <std::integral I> template <typename... Spans> Slab<I>::page_offset_t Slab<I>::append_packed(Spans... spans) {
-  return append(size_t{0}, size_t{0}, I{0}, spans...);
 }
 
 template <std::integral I> Slab<I>::page_offset_t Slab<I>::allocate_initialized(size_t size, I v) {
@@ -353,13 +284,8 @@ template <std::integral I> typename Slab<I>::page_offset_t Slab<I>::remaining_ca
 
 template <std::integral I>
 size_t Slab<I>::padded_size(size_t count, size_t align_bytes, size_t pad_bytes) const noexcept {
-  return padded_size_at(_used, count, align_bytes, pad_bytes);
-}
-
-template <std::integral I>
-size_t Slab<I>::padded_size_at(size_t at, size_t count, size_t align_bytes, size_t pad_bytes) const noexcept {
   if (align_bytes > alignof(I)) {
-    const std::uintptr_t addr = reinterpret_cast<std::uintptr_t>(this->data() + at);
+    const std::uintptr_t addr = reinterpret_cast<std::uintptr_t>(this->data() + _used);
     const size_t mis = static_cast<size_t>(addr % align_bytes);
     if (mis) count += bits::ceil_div(align_bytes - mis, sizeof(I));
   }
@@ -460,11 +386,6 @@ PagedAllocator<I>::PageIndices PagedAllocator<I>::indices_for_offset(global_offs
   return PageIndices{page_index, page_offset};
 }
 
-template <std::integral I>
-PagedAllocator<I>::global_offset_t PagedAllocator<I>::offset_for_indices(PageIndices indices) const {
-  return _page_base.at(indices.index) + indices.offset;
-}
-
 template <std::integral I> Slab<I> &PagedAllocator<I>::page(page_index_t index) { return _pages[index]; }
 
 template <std::integral I> const Slab<I> &PagedAllocator<I>::page(page_index_t index) const { return _pages[index]; }
@@ -473,18 +394,13 @@ template <std::integral I> bits::span<const Slab<I>> PagedAllocator<I>::pages() 
   return bits::span<const Slab<I>>{_pages.data(), _pages.size()};
 }
 
-template <std::integral I>
-PagedAllocator<I>::global_offset_t PagedAllocator<I>::append(bits::span<const I> data, size_t align, size_t pad,
-                                                             I fill) {
-  if (!_pages.empty() && _pages.back().can_fit(data, align, pad)) {
-    size_t old_size = _pages.back().used_capacity();
-    _pages.back().append(data, align, pad, fill);
-    return std::exchange(_size, _size + _pages.back().used_capacity() - old_size);
-  } else {
+template <std::integral I> PagedAllocator<I>::global_offset_t PagedAllocator<I>::append(bits::span<const I> data) {
+  if (!_pages.empty() && _pages.back().can_fit(data)) _pages.back().append(data);
+  else {
     _pages.emplace_back(std::max<size_t>(Slab<I>::DEFAULT_PAGE_SIZE, data.size())), _page_base.emplace_back(_size);
-    _pages.back().append(data, align, pad, fill);
-    return std::exchange(_size, _size + _pages.back().used_capacity());
+    _pages.back().append(data);
   }
+  return std::exchange(_size, _size + data.size());
 }
 
 template <std::integral I>
@@ -495,35 +411,6 @@ PagedAllocator<I>::global_offset_t PagedAllocator<I>::allocate_initialized(globa
     _pages.back().allocate_initialized(size, fill);
   }
   return std::exchange(_size, _size + size);
-}
-
-template <std::integral I>
-PagedAllocator<I>::global_offset_t PagedAllocator<I>::allocate_uninitialized(global_offset_t size) {
-  if (!_pages.empty() && _pages.back().can_fit(size)) _pages.back().allocate_uninitialized(size);
-  else {
-    _pages.emplace_back(std::max<size_t>(Slab<I>::DEFAULT_PAGE_SIZE, size)), _page_base.emplace_back(_size);
-    _pages.back().allocate_uninitialized(size);
-  }
-  return std::exchange(_size, _size + size);
-}
-
-template <std::integral I>
-PagedAllocator<I>::InsertResult PagedAllocator<I>::insert(bits::span<const I> data, size_t align, size_t pad, I fill) {
-  // Walk the pages until we find one that can fit the data.
-  for (size_t it = 0; it < _pages.size(); it++)
-    if (auto &page = _pages[it]; page.can_fit(data, align, pad)) {
-      auto padded_size = page.padded_size(data.size(), align, pad);
-      auto inserted_offset = page.append(data, align, pad, fill);
-      // Insert causes _page_base beyond this page to shift forward by the actual allocation size
-      for (size_t jt = it + 1; jt < _pages.size(); jt++) _page_base[jt] += padded_size;
-      _size += padded_size;
-      return InsertResult{.adjust_above = _page_base[it] + inserted_offset,
-                          .adjust_by = padded_size,
-                          .indices = {.index = it, .offset = inserted_offset}};
-    }
-  const auto adjust_above = append(data, align, pad, fill);
-  const page_offset_t page_offset = adjust_above - _page_base.back();
-  return {.adjust_above = adjust_above, .adjust_by = 0, .indices = {.index = _pages.size() - 1, .offset = page_offset}};
 }
 
 template <std::integral I> bits::span<I> PagedAllocator<I>::get(global_offset_t offset, size_t length) noexcept {
@@ -544,9 +431,5 @@ bits::span<const I> PagedAllocator<I>::get(global_offset_t offset, size_t length
 template <std::integral I> void PagedAllocator<I>::clear() noexcept { _size = 0, _page_base.clear(), _pages.clear(); }
 
 template <std::integral I> PagedAllocator<I>::global_offset_t PagedAllocator<I>::size() const noexcept { return _size; }
-
-template <std::integral I> PagedAllocator<I>::global_offset_t PagedAllocator<I>::page_count() const noexcept {
-  return _pages.size();
-}
 
 } // namespace pepp::core

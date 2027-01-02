@@ -17,7 +17,9 @@
 #include <catch.hpp>
 #include <elfio/elfio.hpp>
 #include <functional>
+#include <sstream>
 #include <string_view>
+#include "../../support/add_symbols.hpp"
 #include "core/formats/elf/packed_access_array.hpp"
 #include "core/formats/elf/packed_access_dynamic.hpp"
 #include "core/formats/elf/packed_access_hash.hpp"
@@ -39,7 +41,7 @@ bool write(const std::string &fname, const std::span<const u8> &data) {
 }
 } // namespace
 
-TEST_CASE("Test custom ELF library, 32-bit", "[scope:elf][kind:unit][arch:*]") {
+TEST_CASE("Test custom ELF library, 32-bit", "[scope:core][scope:core.formats][kind:unit][arch:*]") {
   using namespace pepp::bts;
   using Packed = PackedGrowableElfLE32;
   SECTION("Create ehdr with custom, read with ELFIO") {
@@ -101,6 +103,20 @@ TEST_CASE("Test custom ELF library, 32-bit", "[scope:elf][kind:unit][arch:*]") {
     CHECK(elf.section_data[strtab]->size() == 1);
     CHECK(elf.section_headers[strtab].sh_size == 1);
   }
+  SECTION("Find a symbol whose name is a later copy") {
+    Packed elf(ElfFileType::ET_EXEC, ElfMachineType::EM_PEP8, ElfABI::ELFOSABI_NONE);
+    ensure_section_header_table(elf);
+    const auto strtab = add_named_section(elf, ".strtab", SectionTypes::SHT_STRTAB);
+    const auto symtab = add_named_symtab(elf, ".symtab", strtab);
+    PackedStringWriter<ElfBits::b32, ElfEndian::le> strings(elf, strtab);
+    strings.add_string("domain");
+    Packed::Symbol symbol;
+    symbol.st_name = strings.add_string("remain") + 2;
+    PackedSymbolWriter<ElfBits::b32, ElfEndian::le> writer(elf, symtab);
+    const auto index = writer.add_symbol(std::move(symbol));
+    CHECK(writer.find_symbol("main") == index);
+    CHECK(writer.find_symbol("remain") == 0);
+  }
   SECTION("Create shdr table by hand") {
     Packed elf(ElfFileType::ET_EXEC, ElfMachineType::EM_PEP8, ElfABI::ELFOSABI_NONE);
     elf.add_section(create_null_header<ElfBits::b32, ElfEndian::le>());
@@ -157,48 +173,56 @@ TEST_CASE("Test custom ELF library, 32-bit", "[scope:elf][kind:unit][arch:*]") {
     CHECK(writer.symbol_count() == 1);
     CHECK(symtab_data->size() == sizeof(Packed::Symbol));
 
+    StringTableBuilder names;
     Packed::Symbol sym1;
     sym1.st_size = 5;
     sym1.st_shndx = 1;
     sym1.st_value = 0x1000;
     sym1.set_bind(SymbolBinding::STB_WEAK);
-    writer.add_symbol(std::move(sym1), "alpha");
+    sym1.st_name = names.add("alpha");
+    writer.add_symbol(std::move(sym1));
 
     Packed::Symbol sym2;
     sym2.st_size = 1;
     sym2.st_shndx = 1;
     sym2.st_value = 0x2000;
     sym2.set_bind(SymbolBinding::STB_LOCAL);
-    writer.add_symbol(std::move(sym2), "bravo");
+    sym2.st_name = names.add("bravo");
+    writer.add_symbol(std::move(sym2));
 
     Packed::Symbol sym3;
     sym3.st_size = 2;
     sym3.st_shndx = 1;
     sym3.st_value = 0x3000;
     sym3.set_bind(SymbolBinding::STB_LOCAL);
-    writer.add_symbol(std::move(sym3), "charlie");
+    sym3.st_name = names.add("charlie");
+    writer.add_symbol(std::move(sym3));
 
     Packed::Symbol sym4;
     sym4.st_size = 4;
     sym4.st_shndx = 1;
     sym4.st_value = 0x4000;
     sym4.set_bind(SymbolBinding::STB_GLOBAL);
-    writer.add_symbol(std::move(sym4), "delta");
+    sym4.st_name = names.add("delta");
+    writer.add_symbol(std::move(sym4));
 
     Packed::Symbol sym5;
     sym5.st_size = 3;
     sym5.st_shndx = 1;
     sym5.st_value = 0x5000;
     sym5.set_bind(SymbolBinding::STB_LOCAL);
-    writer.add_symbol(std::move(sym5), "echo");
+    sym5.st_name = names.add("echo");
+    writer.add_symbol(std::move(sym5));
 
     Packed::Symbol sym6;
     sym6.st_size = 6;
     sym6.st_shndx = 1;
     sym6.st_value = 0x6000;
     sym6.set_bind(SymbolBinding::STB_GLOBAL);
-    writer.add_symbol(std::move(sym6), "foxtrot");
+    sym6.st_name = names.add("foxtrot");
+    writer.add_symbol(std::move(sym6));
 
+    writer.finalize_names(names);
     // Added 6 symbols + null symbol
     CHECK(writer.symbol_count() == 7);
     writer.arrange_local_symbols();
@@ -222,7 +246,7 @@ TEST_CASE("Test custom ELF library, 32-bit", "[scope:elf][kind:unit][arch:*]") {
     CHECK(symbols.get_symbols_num() == 7);
   }
   SECTION("Test relocations") {
-    // A mirror of "Pepp ASM codegen ELF" test
+    // A mirror of "Pepp ASM object code elf" test
     Packed elf(ElfFileType::ET_EXEC, ElfMachineType::EM_PEP8, ElfABI::ELFOSABI_NONE);
     ensure_section_header_table(elf);
     auto strtab_idx = add_named_section(elf, ".strtab", SectionTypes::SHT_STRTAB);
@@ -230,27 +254,32 @@ TEST_CASE("Test custom ELF library, 32-bit", "[scope:elf][kind:unit][arch:*]") {
     auto rel_idx = add_named_rel(elf, ".rel.text", symtab_idx, 1);
     auto &symtab_data = elf.section_data[symtab_idx];
     PackedSymbolWriter<ElfBits::b32, ElfEndian::le> st_writer(elf, symtab_idx);
+    StringTableBuilder names;
     Packed::Symbol sym1;
     sym1.st_size = 2;
     sym1.set_type(SymbolType::STT_OBJECT);
     sym1.st_shndx = 1;
     sym1.st_value = 0x2000;
     sym1.set_bind(SymbolBinding::STB_GLOBAL);
-    st_writer.add_symbol(std::move(sym1), "a");
+    sym1.st_name = names.add("a");
+    st_writer.add_symbol(std::move(sym1));
 
     Packed::Symbol sym2;
     sym2.st_size = 0;
     sym2.st_shndx = 0;
     sym2.st_value = 0;
     sym2.set_bind(SymbolBinding::STB_LOCAL);
-    st_writer.add_symbol(std::move(sym2), "i");
+    sym2.st_name = names.add("i");
+    st_writer.add_symbol(std::move(sym2));
 
     Packed::Symbol sym3;
     sym3.st_size = 0;
     sym3.st_shndx = 0;
     sym3.st_value = 0;
     sym3.set_bind(SymbolBinding::STB_LOCAL);
-    st_writer.add_symbol(std::move(sym3), "d");
+    sym3.st_name = names.add("d");
+    st_writer.add_symbol(std::move(sym3));
+    st_writer.finalize_names(names);
 
     PackedRelocationWriter<ElfBits::b32, ElfEndian::le> r_writer(elf, rel_idx);
     r_writer.add_rel(6, 0, "d");
@@ -335,7 +364,8 @@ TEST_CASE("Test custom ELF library, 32-bit", "[scope:elf][kind:unit][arch:*]") {
 
     {
       PackedSymbolWriter<ElfBits::b32, ElfEndian::le> st_writer(elf, symtab_idx);
-      auto _DYNAMIC = st_writer.add_symbol(create_null_symbol<ElfBits::b32, ElfEndian::le>(), "_DYNAMIC", dynamic_idx);
+      auto _DYNAMIC =
+          add_symbols(st_writer, create_null_symbol<ElfBits::b32, ElfEndian::le>(), dynamic_idx, {"_DYNAMIC"});
       fixups.emplace_back(fixup_symbol_value(
           elf, symtab_idx, _DYNAMIC, [&]() { return word<ElfBits::b32>{elf.section_headers[dynamic_idx].sh_offset}; }));
       st_writer.arrange_local_symbols();
@@ -393,7 +423,7 @@ TEST_CASE("Test custom ELF library, 32-bit", "[scope:elf][kind:unit][arch:*]") {
   }
 }
 
-TEST_CASE("Test custom ELF library, 64-bit", "[scope:elf][kind:unit][arch:*]") {
+TEST_CASE("Test custom ELF library, 64-bit", "[scope:core][scope:core.formats][kind:unit][arch:*]") {
   using namespace pepp::bts;
   using Packed = PackedElfLE64;
   SECTION("Create ehdr with custom, read with ELFIO") {

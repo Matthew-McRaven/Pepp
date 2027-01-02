@@ -28,12 +28,13 @@ expr::Type address_type(std::span<const expr::Type>, expr::Type default_type) { 
 
 // ALIGN(align) returns the the aligned location counter, while ALIGN(exp, align) aligns the expression `exp`.
 // ALIGN(align) is equivalent to ALIGN(ABSOLUTE(.), align)).
-// ADDR(section) and SIZEOF(section) take an output section's name rather than a value.
+// ADDR, SIZEOF and CONSTANT take a name rather than a value.
 const auto functions = std::to_array<expr::Function>({
     {"ALIGN", expr::Function::Category::NonConstExpr, one_value, nullptr, address_type},
     {"ALIGN", expr::Function::Category::NonConstExpr, two_values, nullptr, address_type},
     {"ADDR", expr::Function::Category::NonConstExpr, one_symbol, nullptr, address_type},
     {"SIZEOF", expr::Function::Category::NonConstExpr, one_symbol, nullptr, address_type},
+    {"CONSTANT", expr::Function::Category::NonConstExpr, one_symbol, nullptr, address_type},
 });
 } // namespace
 

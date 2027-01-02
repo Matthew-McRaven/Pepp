@@ -13,33 +13,37 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include <catch.hpp>
 #include <fmt/format.h>
 #include <memory>
 #include <string>
 #include <tuple>
 #include <variant>
 #include <vector>
+#include "asmb_parser.hpp"
+#include "assemble.hpp"
 #include "core/arch/pepx/asmb/pep9.hpp"
-#include "core/compile/macro/macro_registry.hpp"
-#include "core/compile/source/seekable.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
+#include "core/compile/macro/macro_table.hpp"
 #include "core/formats/elf/enums.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
-#include "core/driver/asmb_driver.hpp"
-#include "core/langs/asmb_pep/codegen.hpp"
+#include "core/langs/asmb/macros.hpp"
+#include "core/langs/asmb/parse/parser_error.hpp"
+#include "core/langs/asmb_pep/object_code.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
-#include "core/langs/asmb_pep/parser_error.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 #include "core/math/bitmanip/enums.hpp"
 
 namespace {
-auto data = [](std::string str) { return pepp::tc::support::SeekableData{std::move(str)}; };
+using asmb_test::assemble;
+using asmb_test::bytes_of;
+using asmb_test::parse;
+using asmb_test::parse_errors;
+using asmb_test::value_of;
 } // namespace
 
-TEST_CASE("Pep/9 dialect", "[scope:core][scope:core.langs][kind:unit][arch:pep9]") {
-  using Parser = pepp::tc::parser::PepParser;
-  using MR = pepp::tc::MacroRegistry;
-  using PE = pepp::tc::PepParserError;
+TEST_CASE("Pep/9 dialect", "[scope:core][scope:core.langs][kind:unit][arch:pep9][!throws]") {
+  using Parser = pepp::tc::asmb_pep::Parser;
+  namespace asmb = pepp::tc::asmb;
+  pepp::tc::asmb::Context ctx;
   const auto &dialect = pep::pep9::dialect();
   SECTION("opcodes specific to Pep/9 assemble") {
     static const auto src = R"(STOP
@@ -50,127 +54,95 @@ STRO 0x20,sf
 NOP 5,i
 NOTA
 )";
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(src), std::make_shared<MR>(), dialect);
-    auto results = p.parse(diag);
-    REQUIRE(diag.count() == 0);
-    auto code = pepp::tc::parser::flatten_macros(results);
-    auto split = pepp::tc::pepp_split_to_sections(diag, code);
-    REQUIRE(diag.count() == 0);
-    auto addresses = pepp::tc::pepp_assign_addresses(diag, split.grouped_ir);
-    auto oc = pepp::tc::pepp_to_object_code(diag, addresses, split.grouped_ir);
-    REQUIRE(oc.section_slices.size() == 1);
-    const auto &slice = oc.section_slices[0];
-    const auto bytes = slice.get(0, slice.size());
+    auto result = assemble<pepp::tc::Pep9DriverOptions>(src);
     const std::vector<u8> expected{0x00, 0x02, 0x26, 0x31, 0x00, 0x10, 0x4C, 0x00, 0x20, 0x28, 0x00, 0x05, 0x06};
-    CHECK(std::vector<u8>(bytes.begin(), bytes.end()) == expected);
+    CHECK(bytes_of(result, ".text") == expected);
   }
-  SECTION("Reject invalid addressing modes for traps") {
-    using UE = PE::UnaryError;
+  SECTION("Reject invalid addressing modes, mnemonics and directives") {
+    using UE = asmb::UnaryError;
     auto [source, expected] =
-        GENERATE(std::make_tuple("DECI 1,i", PE::to_string(UE::AddressingMode_InvalidForMnemonic, "I")),
-                 std::make_tuple("STRO 1,sx", PE::to_string(UE::AddressingMode_InvalidForMnemonic, "SX")),
-                 std::make_tuple("NOP 1,d", PE::to_string(UE::AddressingMode_InvalidForMnemonic, "D")),
-                 std::make_tuple("SCALL 1,i", PE::to_string(UE::Mnemonic_Invalid, "SCALL")));
+        GENERATE(std::make_tuple("DECI 1,i", asmb::to_string(UE::AddressingMode_InvalidForMnemonic, "I")),
+                 std::make_tuple("STRO 1,sx", asmb::to_string(UE::AddressingMode_InvalidForMnemonic, "SX")),
+                 std::make_tuple("NOP 1,d", asmb::to_string(UE::AddressingMode_InvalidForMnemonic, "D")),
+                 std::make_tuple("SCALL 1,i", asmb::to_string(UE::Mnemonic_Invalid, "SCALL")),
+                 std::make_tuple(".IF 1", asmb::to_string(UE::Directive_Invalid, "IF")));
     CAPTURE(source);
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(source), std::make_shared<MR>(), dialect);
-    p.parse(diag);
-    std::vector<std::string> messages;
-    for (const auto &[_, diagnostic] : diag) messages.emplace_back(diagnostic.message);
-    CHECK(messages == std::vector<std::string>{expected});
+    CHECK(parse_errors<Parser>(ctx, source, dialect) == std::vector<std::string>{"1: " + expected});
   }
   SECTION(".ADDRSS assembles like .WORD") {
     static const auto src = "x: .ADDRSS y\ny: .BYTE 7\n";
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(src), std::make_shared<MR>(), dialect);
-    auto results = p.parse(diag);
-    REQUIRE(diag.count() == 0);
-    CHECK(pepp::tc::format_source(dialect, results[0].get()) == pepp::tc::format_as_columns("x:", ".ADDRSS", "y", ""));
-    auto code = pepp::tc::parser::flatten_macros(results);
-    auto split = pepp::tc::pepp_split_to_sections(diag, code);
-    auto addresses = pepp::tc::pepp_assign_addresses(diag, split.grouped_ir);
-    auto oc = pepp::tc::pepp_to_object_code(diag, addresses, split.grouped_ir);
-    REQUIRE(diag.count() == 0);
-    const auto &slice = oc.section_slices[0];
-    const auto bytes = slice.get(0, slice.size());
-    CHECK(std::vector<u8>(bytes.begin(), bytes.end()) == std::vector<u8>{0x00, 0x02, 0x07});
+    const auto results = parse<Parser>(ctx, src, dialect);
+    CHECK(pepp::tc::asmb_pep::format_source(dialect, results[0]) ==
+          pepp::tc::asmb_pep::format_as_columns("x:", ".ADDRSS", "y", ""));
+    auto result = assemble<pepp::tc::Pep9DriverOptions>(src);
+    CHECK(bytes_of(result, ".text") == std::vector<u8>{0x00, 0x02, 0x07});
   }
   SECTION(".ADDRSS requires a symbol") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".ADDRSS 5\n"), std::make_shared<MR>(), dialect);
-    p.parse(diag);
-    std::vector<std::string> messages;
-    for (const auto &[_, diagnostic] : diag) messages.emplace_back(diagnostic.message);
-    CHECK(messages == std::vector<std::string>{PE::to_string(PE::NullaryError::Argument_ExpectedIdentifier)});
+    CHECK(parse_errors<Parser>(ctx, ".ADDRSS 5\n", dialect) ==
+          std::vector<std::string>{"1: " + asmb::to_string(asmb::NullaryError::Argument_ExpectedIdentifier)});
   }
 }
 
 TEST_CASE("Pep/9 .BURN", "[scope:core][scope:core.langs][kind:unit][arch:pep9]") {
-  using Parser = pepp::tc::parser::PepParser;
-  using MR = pepp::tc::MacroRegistry;
-  using PE = pepp::tc::PepParserError;
+  using Parser = pepp::tc::asmb_pep::Parser;
+  pepp::tc::asmb::Context ctx;
   const auto &dialect = pep::pep9::dialect();
   SECTION(".BURN defines a symbol for the linker") {
     static const auto src = "a: .BLOCK 2\n.BURN 0xFFFF\nb: .BYTE 1\nc: .WORD 2\n";
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(src), std::make_shared<MR>(), dialect);
-    auto results = p.parse(diag);
-    REQUIRE(diag.count() == 0);
-    CHECK(pepp::tc::format_source(dialect, results[1].get()) == pepp::tc::format_as_columns("", ".BURN", "0xFFFF", ""));
-    auto code = pepp::tc::parser::flatten_macros(results);
-    auto split = pepp::tc::pepp_split_to_sections(diag, code);
-    REQUIRE(diag.count() == 0);
-    (void)pepp::tc::pepp_assign_addresses(diag, split.grouped_ir);
-    CHECK(diag.count() == 0);
-    const auto address = [&](const char *name) { return p.symbol_table()->get(name).value()->value->value()(); };
-    CHECK(address("a") == 0);
-    CHECK(address("b") == 2);
-    CHECK(address("c") == 3);
-    CHECK(address(".BURN") == 0xFFFF);
-    CHECK(p.symbol_table()->get(".BURN").value()->binding == pepp::core::symbol::Binding::Global);
+    const auto results = parse<Parser>(ctx, src, dialect);
+    CHECK(pepp::tc::asmb_pep::format_source(dialect, results[1]) ==
+          pepp::tc::asmb_pep::format_as_columns("", ".BURN", "0xFFFF", ""));
+    const auto result = assemble<pepp::tc::Pep9DriverOptions>(src);
+    CHECK(result.diagnostics.count() == 0);
+    CHECK(value_of(result, "a") == 0);
+    CHECK(value_of(result, "b") == 2);
+    CHECK(value_of(result, "c") == 3);
+    CHECK(value_of(result, ".BURN") == 0xFFFF);
+    const auto *entry = result.context->symbol_table().get(".BURN");
+    CHECK(entry->binding == pepp::core::symbol::Binding::Global);
   }
   SECTION("Lines before .BURN show no object code") {
     static const auto src = "a: .BLOCK 2\n.BURN 0xFFFF\nb: .BYTE 1\n";
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(src), std::make_shared<MR>(), dialect);
-    auto code = pepp::tc::parser::flatten_macros(p.parse(diag));
-    (void)pepp::tc::pepp_split_to_sections(diag, code);
+    auto code = pepp::tc::asmb::flatten_macros(ctx, parse<Parser>(ctx, src, dialect));
+    (void)pepp::tc::asmb_pep::split_to_sections(diag, code);
     REQUIRE(diag.count() == 0);
-    CHECK(pepp::tc::object_code_suppressed(*code[0]));
-    CHECK(!pepp::tc::object_code_suppressed(*code[1]));
-    CHECK(!pepp::tc::object_code_suppressed(*code[2]));
-    const pepp::tc::FormattingConfig formatting{.listings = {pepp::tc::ListingKind::Assembler}};
-    auto result = pepp::tc::assemble_pep9(pepp::tc::Pep9DriverConfig{}, formatting, src);
+    using namespace bits;
+    CHECK(any(code[0]->line_flags & pepp::tc::MachineIR::Flags::ObjectCodeSuppressed));
+    CHECK(!any(code[1]->line_flags & pepp::tc::MachineIR::Flags::ObjectCodeSuppressed));
+    CHECK(!any(code[2]->line_flags & pepp::tc::MachineIR::Flags::ObjectCodeSuppressed));
+    const pepp::tc::FormattingOptions formatting{.listings = {pepp::tc::asmb::ListingKind::Assembler}};
+    auto result = assemble<pepp::tc::Pep9DriverOptions>(src, formatting);
     REQUIRE(result.ok());
     const auto listing = result.listing();
     REQUIRE(listing.has_value());
     REQUIRE(!listing->empty());
-    const auto row = fmt::format("{:04X}  {:<6} {}", 0, "", pepp::tc::format_source(dialect, code[0].get()));
+    const auto row = fmt::format("{:04X}  {:<6} {}", 0, "", pepp::tc::asmb_pep::format_source(dialect, code[0]));
     CHECK((*listing)[0] == row);
   }
   SECTION("At most one .BURN") {
+    const auto results = parse<Parser>(ctx, ".BURN 0xFFFF\n.BURN 0xFFFF\n", dialect);
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".BURN 0xFFFF\n.BURN 0xFFFF\n"), std::make_shared<MR>(), dialect);
-    auto results = p.parse(diag);
-    REQUIRE(diag.count() == 0);
-    auto code = pepp::tc::parser::flatten_macros(results);
-    pepp::tc::pepp_split_to_sections(diag, code);
+    auto code = pepp::tc::asmb::flatten_macros(ctx, results);
+    pepp::tc::asmb_pep::split_to_sections(diag, code);
     CHECK(diag.count() == 1);
   }
-  SECTION(".BURN requires a hex argument") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".BURN 65535\n"), std::make_shared<MR>(), dialect);
-    p.parse(diag);
-    std::vector<std::string> messages;
-    for (const auto &[_, diagnostic] : diag) messages.emplace_back(diagnostic.message);
-    CHECK(messages == std::vector<std::string>{PE::to_string(PE::NullaryError::Argument_ExpectedHex)});
-  }
+}
+
+TEST_CASE("Pep/9 .BURN rejects decimal and oversized arguments",
+          "[scope:core][scope:core.langs][kind:unit][arch:pep9][!throws]") {
+  using Parser = pepp::tc::asmb_pep::Parser;
+  namespace asmb = pepp::tc::asmb;
+  pepp::tc::asmb::Context ctx;
+  const auto &dialect = pep::pep9::dialect();
+  CHECK(parse_errors<Parser>(ctx, ".BURN 65535\n.BURN 0x10005\n", dialect) ==
+        std::vector<std::string>{"1: " + asmb::to_string(asmb::NullaryError::Argument_ExpectedHex),
+                                 "2: " + asmb::to_string(asmb::NullaryError::Argument_Exceeded2Bytes)});
 }
 
 TEST_CASE("Pep/9 driver", "[scope:core][scope:core.langs][kind:int][arch:pep9]") {
   static const auto src = "x: .BLOCK 1\n.BURN 0xFFFF\nSTOP\n.ADDRSS x\n.END\n";
-  auto result = pepp::tc::assemble_pep9(pepp::tc::Pep9DriverConfig{}, pepp::tc::FormattingConfig{}, src);
+  auto result = assemble<pepp::tc::Pep9DriverOptions>(src);
   for (const auto &[_, diagnostic] : result.diagnostics) UNSCOPED_INFO(diagnostic.message);
   REQUIRE(result.ok());
   const auto machine = std::visit([](const auto &file) { return u16(file->header.e_machine); }, result.elf()->elf);

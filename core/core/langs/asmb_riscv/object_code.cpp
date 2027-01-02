@@ -1,0 +1,562 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "core/langs/asmb_riscv/object_code.hpp"
+#include <algorithm>
+#include <array>
+#include <expected>
+#include <map>
+#include <set>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <variant>
+#include "core/arch/riscv/asmb/rvi_patterns.hpp"
+#include "core/arch/riscv/isa/rv_base.hpp"
+#include "core/arch/riscv/isa/rv_extensions.hpp"
+#include "core/compile/ir_machine/attr/symbol.hpp"
+#include "core/compile/symbol/entry.hpp"
+#include "core/formats/elf/enums.hpp"
+#include "core/formats/elf/riscv_attributes.hpp"
+#include "core/langs/asmb/context.hpp"
+#include "core/langs/asmb/debug/info.hpp"
+#include "core/langs/asmb/object/elf_symbol.hpp"
+#include "core/langs/asmb/object/object_code.hpp"
+#include "core/langs/asmb/object/object_code_error.hpp"
+#include "core/langs/asmb/object/relocatable_value.hpp"
+#include "core/langs/asmb_riscv/ir_lines.hpp"
+#include "core/math/bitmanip/copy.hpp"
+#include "spdlog/spdlog.h"
+
+namespace {
+// In bytes.
+constexpr u64 address_space = u64{1} << 32;
+
+struct SpecialSection {
+  std::string_view name;
+  pepp::tc::SectionFlags flags;
+};
+// See "Special Sections" in the System V gABI.
+constexpr auto special_sections = std::to_array<SpecialSection>({
+    {".bss", {.r = true, .w = true, .z = true}},
+    {".data", {.r = true, .w = true}},
+    {".data1", {.r = true, .w = true}},
+    {".fini", {.r = true, .x = true}},
+    {".fini_array", {.r = true, .w = true}},
+    {".init", {.r = true, .x = true}},
+    {".init_array", {.r = true, .w = true}},
+    {".preinit_array", {.r = true, .w = true}},
+    {".rodata", {.r = true}},
+    {".rodata1", {.r = true}},
+    {".text", {.r = true, .x = true}},
+});
+
+// Returns the name without the suffix starting at a second dot (e.g., .data for .data.x).
+std::string_view without_suffix(std::string_view name) { return name.substr(0, name.find('.', 1)); }
+} // namespace
+
+std::optional<pepp::tc::SectionFlags> pepp::tc::asmb_riscv::special_section_flags(std::string_view name) {
+  const auto it = std::ranges::find(special_sections, without_suffix(name), &SpecialSection::name);
+  return it == special_sections.end() ? std::nullopt : std::optional<SectionFlags>(it->flags);
+}
+
+bool pepp::tc::asmb_riscv::is_thread_local_section(std::string_view name) {
+  const auto base = without_suffix(name);
+  return base == ".tdata" || base == ".tbss";
+}
+
+std::vector<pepp::tc::MachineIR *> pepp::tc::asmb_riscv::allocate_commons(DiagnosticTable &diag, asmb::Context &ctx,
+                                                                          std::span<MachineIR *const> prog) {
+  using E = asmb::ObjectCodeError;
+  using core::symbol::Binding;
+  std::set<const core::symbol::Entry *> locals;
+  std::vector<MachineIR *> allocated;
+  const auto append = [&](MachineIR *line, const support::SourceLocation &location) {
+    line->location = location;
+    allocated.push_back(line);
+  };
+  for (const auto *line : prog) {
+    if (const auto *directive = dynamic_cast<const SymbolDirective *>(line);
+        directive && directive->which == SymbolDirective::Which::Local)
+      locals.insert(asmb::lone_symbol(directive->argument));
+    const auto *common = dynamic_cast<const CommonDirective *>(line);
+    if (!common) continue;
+    auto &symbol = *common->symbol;
+    if (locals.contains(&symbol)) {
+      const asmb::Immediate alignment{common->alignment, 4}, size{common->size, 4};
+      append(ctx.make_line<AlignDirective>(AlignDirective::Which::ByteCount, alignment), line->location);
+      auto *block = ctx.make_line<BlockDirective>(size);
+      block->insert<SymbolDeclaration>(ctx.arena(), &symbol);
+      append(block, line->location);
+    } else if (!symbol.is_singly_defined())
+      diag.add_message(line->location, to_string(E::Symbol_MultiplyDefined, symbol.name), Severity::Fatal);
+    else if (symbol.binding == Binding::Weak)
+      diag.add_message(line->location, to_string(E::Symbol_WeakCommon, symbol.name), Severity::Fatal);
+    else {
+      symbol.binding = Binding::Global;
+      symbol.value = core::symbol::Common{common->size, common->alignment};
+    }
+  }
+  std::vector<MachineIR *> ret(prog.begin(), prog.end());
+  if (allocated.empty()) return ret;
+  ret.push_back(ctx.make_line<SectionDirective>(".bss", *special_section_flags(".bss")));
+  ret.insert(ret.end(), allocated.begin(), allocated.end());
+  return ret;
+}
+
+namespace {
+// Reports each alias of an undefined or common symbol.
+void check_alias_targets(pepp::tc::DiagnosticTable &diag, std::span<pepp::tc::MachineIR *const> prog) {
+  using E = pepp::tc::asmb::ObjectCodeError;
+  for (const auto *line : prog) {
+    if (line->type() != pepp::tc::EquateDirective::TYPE) continue;
+    const auto &target = aliased_symbol(*line->typed_attribute<pepp::tc::SymbolDeclaration>()->entry);
+    if (target.is_undefined())
+      diag.add_message(line->location, to_string(E::Equate_UndefinedSymbol, target.name), pepp::tc::Severity::Fatal);
+    // The linker places a common symbol, so an alias cannot share its section.
+    else if (std::holds_alternative<pepp::core::symbol::Common>(target.value))
+      diag.add_message(line->location, to_string(E::Equate_CommonSymbol, target.name), pepp::tc::Severity::Fatal);
+  }
+}
+} // namespace
+
+std::vector<pepp::tc::asmb::Section> pepp::tc::asmb_riscv::split_to_sections(DiagnosticTable &diag,
+                                                                             std::span<MachineIR *const> prog,
+                                                                             asmb::SectionDescriptor initial_section) {
+  static constexpr auto is_special_section = [](std::string_view name) {
+    return special_section_flags(name).has_value();
+  };
+  auto ret = asmb::split_to_sections(diag, prog, initial_section, is_special_section);
+  if (diag.count(Severity::Fatal) == 0) check_alias_targets(diag, prog);
+  return ret;
+}
+
+namespace {
+using pepp::tc::asmb_riscv::IntegerInstruction;
+
+// Returns the target of a conditional branch to a symbol which is not a constant, otherwise nullopt.
+std::optional<pepp::tc::asmb::SymbolOffset> branch_target(const pepp::tc::MachineIR &line,
+                                                          const pepp::core::symbol::SymbolTable &symtab) {
+  if (line.type() != IntegerInstruction::TYPE) return std::nullopt;
+  const auto &branch = static_cast<const IntegerInstruction &>(line);
+  if (branch.mnemonic.type() != riscv::MnemonicDescriptor::Type::B) return std::nullopt;
+  return pepp::tc::asmb::symbol_offset(branch.imm, symtab);
+}
+
+// Mark as far each branch whose distance only the linker knows, since it may override a weak definition.
+void mark_unresolved_branches(std::vector<pepp::tc::asmb::Section> &prog,
+                              const pepp::core::symbol::SymbolTable &symtab) {
+  for (auto &[desc, ir] : prog)
+    for (auto *line : ir)
+      if (const auto target = branch_target(*line, symtab); target)
+        static_cast<IntegerInstruction &>(*line).far =
+            target->symbol->binding == pepp::core::symbol::Binding::Weak ||
+            pepp::tc::asmb::elf_section_of(*target->symbol) != desc.section_index;
+}
+
+// Mark as far each near branch whose offset does not fit the instruction. Returns true if it marks any.
+bool mark_out_of_range_branches(std::vector<pepp::tc::asmb::Section> &prog,
+                                const pepp::tc::asmb::AddressTable &addresses,
+                                const pepp::core::symbol::SymbolTable &symtab) {
+  bool marked = false;
+  for (auto &[desc, ir] : prog)
+    for (auto *line : ir) {
+      const auto target = branch_target(*line, symtab);
+      if (!target) continue;
+      auto &branch = static_cast<IntegerInstruction &>(*line);
+      const i64 symbol = numeric_value(*target->symbol);
+      const i64 offset = symbol + target->addend - addresses.at(line).address;
+      if (branch.far || branch.mnemonic.imm_fits(static_cast<i32>(offset))) continue;
+      branch.far = marked = true;
+    }
+  return marked;
+}
+} // namespace
+
+pepp::tc::asmb::AddressTable pepp::tc::asmb_riscv::assign_addresses(DiagnosticTable &diag,
+                                                                    std::vector<asmb::Section> &prog,
+                                                                    const pepp::core::symbol::SymbolTable &symtab) {
+  static constexpr auto is_code = [](const MachineIR &line) { return line.type() == IntegerInstruction::TYPE; };
+  DiagnosticTable address_diag;
+  // Finding the unresolved branches needs the section of each label.
+  auto ret = asmb::assign_addresses(address_diag, prog, address_space, is_code);
+  mark_unresolved_branches(prog, symtab);
+  // A far branch is longer, so marking one can push the target of another out of range.
+  do {
+    address_diag = {};
+    ret = asmb::assign_addresses(address_diag, prog, address_space, is_code);
+  } while (mark_out_of_range_branches(prog, ret, symtab));
+  diag.merge(std::move(address_diag));
+  return ret;
+}
+
+namespace pepp::tc::asmb_riscv {
+namespace {
+using RV = pepp::bts::RelocationsRISCV;
+using Form = pepp::tc::asmb::OperandForm;
+using pepp::tc::asmb::RelocatableValue;
+
+// The format of the IR an operand is encoded into. Fixup rules are keyed, and sorted, by format.
+enum class IRFormat : u8 { B, J, U, I, S, Word, Half, Byte };
+
+// The ADD (field + constant + a) and SUB (field - b) relocations for `a - b [+ constant]`.
+struct Difference {
+  RV add;
+  RV sub;
+};
+struct FixupRule {
+  IRFormat format;
+  Form form;
+  std::string_view function; // Empty for a rule without a relocation function.
+  std::variant<RV, Difference> fixup;
+};
+
+// Every (IR format, operand form, function) which a relocation can express.
+constexpr auto fixup_rules = std::to_array<FixupRule>({
+    {IRFormat::B, Form::Symbol, "", RV::R_RISCV_BRANCH},
+    {IRFormat::J, Form::Symbol, "", RV::R_RISCV_JAL},
+    {IRFormat::U, Form::Symbol, "%hi", RV::R_RISCV_HI20},
+    {IRFormat::U, Form::Symbol, "%pcrel_hi", RV::R_RISCV_PCREL_HI20},
+    // Also relocates the jalr after the auipc.
+    {IRFormat::U, Form::Symbol, "%call_plt", RV::R_RISCV_CALL_PLT},
+    {IRFormat::I, Form::Symbol, "%lo", RV::R_RISCV_LO12_I},
+    {IRFormat::I, Form::Symbol, "%pcrel_lo", RV::R_RISCV_PCREL_LO12_I},
+    {IRFormat::S, Form::Symbol, "%lo", RV::R_RISCV_LO12_S},
+    {IRFormat::S, Form::Symbol, "%pcrel_lo", RV::R_RISCV_PCREL_LO12_S},
+    // Only a word may hold an address, while any data may hold a difference.
+    {IRFormat::Word, Form::Symbol, "", RV::R_RISCV_32},
+    {IRFormat::Word, Form::SymbolMinusCounter, "", RV::R_RISCV_32_PCREL},
+    {IRFormat::Word, Form::SymbolMinusSymbol, "", Difference{RV::R_RISCV_ADD32, RV::R_RISCV_SUB32}},
+    {IRFormat::Half, Form::SymbolMinusSymbol, "", Difference{RV::R_RISCV_ADD16, RV::R_RISCV_SUB16}},
+    {IRFormat::Byte, Form::SymbolMinusSymbol, "", Difference{RV::R_RISCV_ADD8, RV::R_RISCV_SUB8}},
+});
+static_assert(std::ranges::is_sorted(fixup_rules, {}, &FixupRule::format), "Rules must be pre-sorted");
+
+std::optional<IRFormat> format_of(const pepp::tc::MachineIR &line) {
+  using Type = riscv::MnemonicDescriptor::Type;
+  using Which = pepp::tc::LiteralDirective::Which;
+  if (const auto *instruction = dynamic_cast<const IntegerInstruction *>(&line)) {
+    switch (instruction->mnemonic.type()) {
+    case Type::B: return IRFormat::B;
+    case Type::J: return IRFormat::J;
+    case Type::U: return IRFormat::U;
+    case Type::I: return IRFormat::I;
+    case Type::S: return IRFormat::S;
+    default: return std::nullopt;
+    }
+  } else if (const auto *literal = dynamic_cast<const pepp::tc::LiteralDirective *>(&line)) {
+    switch (literal->which) {
+    case Which::Byte1: return IRFormat::Byte;
+    case Which::Byte2: return IRFormat::Half;
+    case Which::Byte4: return IRFormat::Word;
+    default: return std::nullopt;
+    }
+  }
+  return std::nullopt;
+}
+
+// Returns nullptr if the IR format has no relocation for the value.
+const FixupRule *find_fixup_rule(IRFormat format, const RelocatableValue &value) {
+  const auto form = value.form();
+  const auto function = value.function ? value.function->name : std::string_view{};
+  for (const auto &rule : std::ranges::equal_range(fixup_rules, format, {}, &FixupRule::format))
+    if (rule.form == form && rule.function == function) return &rule;
+  return nullptr;
+}
+
+struct AppendFixup {
+  const RelocatableValue &value;
+  u32 offset;
+  std::vector<pepp::tc::asmb::Relocation> &out;
+
+  void operator()(RV type) const { append(value.target(), type); }
+  void operator()(const Difference &difference) const {
+    // Append ADD before SUB, because fixup_value selects a field's value by the first type appended.
+    append(value.target(), difference.add);
+    append({value.sub_symbol, 0}, difference.sub);
+  }
+  void append(pepp::tc::asmb::SymbolOffset target, RV type) const {
+    out.push_back({.target = target, .section_offset = offset, .type = bits::to_underlying(type)});
+  }
+};
+
+// Returns the diagnostic for an operand which is neither absolute nor matched by a fixup rule.
+std::string unmatched_operand_message(const pepp::tc::asmb::Operand &operand,
+                                      const std::expected<RelocatableValue, pepp::tc::expr::EvaluationError> &value,
+                                      pepp::tc::asmb::ArgumentConstraint constraint) {
+  using E = pepp::tc::asmb::ObjectCodeError;
+  const auto not_relocatable = to_string(E::Argument_NotRelocatable);
+  if (!value) return pepp::tc::asmb::evaluation_error_message(operand, value.error(), not_relocatable);
+  // Without a rule, a field is too narrow for a symbol's address.
+  else if (value->form() == Form::Symbol && !value->function)
+    return to_string(E::Argument_AddressDoesNotFit, to_string(constraint));
+  return not_relocatable;
+}
+
+// The lines of one section which occupy memory, sorted by address. Zero-sized lines (e.g., labels) share an address
+// with the line after them, so they are omitted.
+using LinesByAddress = fc::vector_map<u32, const MachineIR *>;
+
+LinesByAddress collect_lines_by_address(const asmb::Section &section, const asmb::AddressTable &addresses) {
+  LinesByAddress ret;
+  // Appends keep the map sorted, since asmb::to_object_code() rejects a program too large for the address space.
+  for (const auto *line : section.lines)
+    if (const auto found = addresses.find(line); found != addresses.end() && found->second.size > 0)
+      ret.container.emplace_back(found->second.address, line);
+  return ret;
+}
+
+// The writer of one section's object code and relocations.
+struct LineWriter {
+  DiagnosticTable &diag;
+  std::vector<asmb::Relocation> &relocations;
+  const pepp::core::symbol::SymbolTable &symtab;
+  const asmb::SectionDescriptor &section;
+  LinesByAddress lines_by_address;
+
+  void write_line(const MachineIR &line, u32 address, bits::span<u8> bytes);
+  void write_instruction(const IntegerInstruction &line, u32 address, bits::span<u8> bytes);
+  // Returns the field value of an operand, or nullopt if it reports the operand as invalid. Records needed relocations.
+  std::optional<u32> operand_field(const MachineIR &line, const asmb::Operand &value,
+                                   asmb::ArgumentConstraint constraint, u32 address);
+  // Returns the fixup value written into the field at address, or nullopt if the operand is invalid. fixups must not
+  // be empty, and the first one selects the field. As in gas, a PC-relative fixup to a target defined in this section
+  // has the value S + A - P. Every other fixup has the value 0, which the linker overwrites.
+  std::optional<u32> fixup_value(const MachineIR &line, std::span<const asmb::Relocation> fixups, u32 address);
+  // Encode a far branch as the inverted branch over a jal to the target.
+  // This buys you a 20-bit PC-relative offset at the cost of 4 extra bytes. That JAL can then target a thunk to perform
+  // a full 32-bit jump.
+  void write_far_branch(const IntegerInstruction &line, u32 address, bits::span<u8> bytes);
+  // Returns the target of %pcrel_hi() in the auipc at an address, or nullopt if there is none.
+  std::optional<asmb::SymbolOffset> pcrel_hi_value(u32 address) const;
+  void write_align(bits::span<u8> bytes) const;
+  void write_literal(const LiteralDirective &line, u32 address, bits::span<u8> bytes);
+};
+
+void LineWriter::write_line(const MachineIR &line, u32 address, bits::span<u8> bytes) {
+  switch (line.type()) {
+  case IntegerInstruction::TYPE: {
+    const auto &instruction = static_cast<const IntegerInstruction &>(line);
+    instruction.far ? write_far_branch(instruction, address, bytes) : write_instruction(instruction, address, bytes);
+    break;
+  }
+  case AlignDirective::TYPE: write_align(bytes); break;
+  case LiteralDirective::TYPE: write_literal(static_cast<const LiteralDirective &>(line), address, bytes); break;
+  // The storage starts as zeros.
+  case BlockDirective::TYPE: [[fallthrough]];
+  case OrgDirective::TYPE: break;
+  default: throw std::logic_error("write_line: the line type has no object code");
+  }
+}
+
+std::optional<u32> LineWriter::operand_field(const MachineIR &line, const asmb::Operand &value,
+                                             asmb::ArgumentConstraint constraint, u32 address) {
+  const auto evaluated = asmb::evaluate_as_relocatable(value, symtab);
+  if (evaluated && evaluated->is_absolute()) {
+    if (!asmb::validate_value(diag, line, evaluated->constant, constraint)) return std::nullopt;
+    return static_cast<u32>(evaluated->constant.bits);
+  } else if (evaluated) {
+    const auto format = format_of(line);
+    if (const auto *rule = format ? find_fixup_rule(*format, *evaluated) : nullptr) {
+      const auto first = relocations.size();
+      std::visit(AppendFixup{*evaluated, address, relocations}, rule->fixup);
+      return fixup_value(line, std::span(relocations).subspan(first), address);
+    }
+  }
+  diag.add_message(line.location, unmatched_operand_message(value, evaluated, constraint), Severity::Error);
+  return std::nullopt;
+}
+
+std::optional<u32> LineWriter::fixup_value(const MachineIR &line, std::span<const asmb::Relocation> fixups,
+                                           u32 address) {
+  using enum RV;
+  const auto type = static_cast<RV>(fixups.front().type);
+  const auto &target = fixups.front().target;
+  const auto known = [&](const asmb::SymbolOffset &symbol) {
+    return asmb::elf_section_of(*symbol.symbol) == section.section_index;
+  };
+  const auto distance = [&](const asmb::SymbolOffset &symbol, u32 from) {
+    return static_cast<u32>(numeric_value(*symbol.symbol) + symbol.addend - from);
+  };
+  switch (type) {
+  // The symbol must address the auipc holding the %pcrel_hi, since the linker adds the constant to its value.
+  case R_RISCV_PCREL_LO12_I: [[fallthrough]];
+  case R_RISCV_PCREL_LO12_S: {
+    const auto auipc = numeric_value(*target.symbol);
+    const auto hi = known(target) ? pcrel_hi_value(auipc) : std::nullopt;
+    if (!hi) {
+      diag.add_message(line.location, to_string(asmb::ObjectCodeError::Argument_UnpairedPcrelLo), Severity::Error);
+      return std::nullopt;
+    }
+    return known(*hi) ? (distance(*hi, auipc) + target.addend) & 0xFFF : 0;
+  }
+  case R_RISCV_CALL_PLT: [[fallthrough]];
+  case R_RISCV_PCREL_HI20: return known(target) ? riscv::hi20(distance(target, address)) : 0;
+  case R_RISCV_BRANCH: [[fallthrough]];
+  case R_RISCV_JAL: [[fallthrough]];
+  case R_RISCV_32_PCREL: return known(target) ? distance(target, address) : 0;
+  default: return 0;
+  }
+}
+
+std::optional<pepp::tc::asmb::SymbolOffset> LineWriter::pcrel_hi_value(u32 address) const {
+  if (const auto found = lines_by_address.find(address); found == lines_by_address.end()) return std::nullopt;
+  else if (const auto *instr = dynamic_cast<const IntegerInstruction *>(found->second);
+           !instr || instr->mnemonic.type() != riscv::MnemonicDescriptor::Type::U)
+    return std::nullopt;
+  else if (const auto value = asmb::evaluate_as_relocatable(instr->imm, symtab); !value) return std::nullopt;
+  else if (const auto *rule = find_fixup_rule(IRFormat::U, *value); !rule) return std::nullopt;
+  else if (const auto *type = std::get_if<RV>(&rule->fixup); !type || *type != RV::R_RISCV_PCREL_HI20)
+    return std::nullopt;
+  else return value->target();
+}
+
+void LineWriter::write_instruction(const IntegerInstruction &line, u32 address, bits::span<u8> bytes) {
+  // Delegate to Mnemonic, which will merge pre-filled fields with provided values.
+  u32 imm = value_as<u32>(line.imm, symtab);
+  // An argument which cannot be encoded is reported, and encoded as 0.
+  if (const auto constraint = argument_constraint(line); !is_empty(line.imm) && constraint)
+    imm = operand_field(line, line.imm, *constraint, address).value_or(0);
+  riscv::Values vals{.rs1 = line.rs1, .rs2 = line.rs2, .rd = line.rd, .imm = imm};
+  auto encoded = line.mnemonic.encode(vals).bits();
+  bits::span<const u8> span{(const u8 *)&encoded, 4};
+  bits::memcpy_endian(bytes, bits::Order::LittleEndian, span, bits::hostOrder());
+}
+
+void LineWriter::write_far_branch(const IntegerInstruction &line, u32 address, bits::span<u8> bytes) {
+  using enum RV;
+  // Flipping funct3's low bit inverts every branch condition (e.g., beq to bne).
+  const u32 skip = line.mnemonic.encode(riscv::Values{.rs1 = line.rs1, .rs2 = line.rs2, .imm = 8}).bits();
+  const u32 inverted_branch = skip ^ (1u << 12);
+  // assign_addresses only marks a branch to a symbol, so the jal always has a relocation.
+  const auto target = symbol_offset(line.imm, symtab);
+  if (!target) throw std::logic_error("Far branch has no symbolic target");
+  const auto first = relocations.size();
+  // Create a relocation for the JAL rather than the B.
+  relocations.push_back(
+      asmb::Relocation{.target = *target, .section_offset = address + 4, .type = bits::to_underlying(R_RISCV_JAL)});
+  // The linker overwrites the jal's fixup value.
+  const auto offset = fixup_value(line, std::span(relocations).subspan(first), address + 4).value_or(0);
+  const u32 jal = riscv::J.encode(riscv::Values{.imm = offset}).bits();
+  bits::memcpy_endian(bytes.first(4), bits::Order::LittleEndian, inverted_branch);
+  bits::memcpy_endian(bytes.subspan(4).first(4), bits::Order::LittleEndian, jal);
+}
+
+void LineWriter::write_align(bits::span<u8> bytes) const {
+  // Execution can reach the padding of code, so end it with nops. Any remainder before them stays zero.
+  if (!section.flags.x) return;
+  for (auto nops = bytes.subspan(bytes.size() % 4); !nops.empty(); nops = nops.subspan(4))
+    bits::memcpy_endian(nops.first(4), bits::Order::LittleEndian, riscv::NOP.encode(riscv::Values{}).bits());
+}
+
+void LineWriter::write_literal(const LiteralDirective &line, u32 address, bits::span<u8> bytes) {
+  const auto &value = line.argument;
+  // RV32 is little-endian.
+  if (const auto constraint = asmb::argument_constraint(line); !constraint)
+    (void)serialize(value, symtab, bytes, bits::Order::LittleEndian);
+  else if (const auto field = operand_field(line, value, *constraint, address))
+    bits::memcpy_endian(bytes, bits::Order::LittleEndian, *field);
+}
+} // namespace
+} // namespace pepp::tc::asmb_riscv
+
+std::optional<pepp::tc::asmb::ArgumentConstraint> pepp::tc::asmb_riscv::argument_constraint(const MachineIR &line) {
+  using Destination = riscv::Operand::Destination;
+  using enum expr::Signedness;
+  if (const auto *literal = dynamic_cast<const LiteralDirective *>(&line)) return asmb::argument_constraint(*literal);
+  else if (const auto *instruction = dynamic_cast<const IntegerInstruction *>(&line)) {
+    const auto &desc = instruction->mnemonic;
+    // Fence orderings are decoded by the parser rather than written as a value.
+    if (desc.width_imm() == 0 || desc.sources(Destination::PRED) || desc.sources(Destination::SUCC))
+      return std::nullopt;
+    else if (desc.sources(Destination::SHAMT)) return asmb::ArgumentConstraint{5, Unsigned};
+    // `lui rd, 0x65` writes the argument as given, while branch and jump targets drop their implicit low bit.
+    else if (desc.type() == riscv::MnemonicDescriptor::Type::U)
+      return asmb::ArgumentConstraint{desc.width_imm(), Unsigned};
+    const u8 shift = desc.imm_shift();
+    return asmb::ArgumentConstraint{static_cast<u8>(desc.width_imm() + shift), Signed, static_cast<u8>(1 << shift)};
+  }
+  return std::nullopt;
+}
+
+pepp::tc::asmb::ProgramObjectCodeResult
+pepp::tc::asmb_riscv::to_object_code(DiagnosticTable &diag, const asmb::AddressTable &addresses,
+                                     std::vector<asmb::Section> &prog, const pepp::core::symbol::SymbolTable &symtab) {
+  const auto make_writer = [&](const asmb::Section &section, std::vector<asmb::Relocation> &relocations) {
+    return LineWriter{.diag = diag,
+                      .relocations = relocations,
+                      .symtab = symtab,
+                      .section = section.descriptor,
+                      .lines_by_address = collect_lines_by_address(section, addresses)};
+  };
+  return asmb::to_object_code(diag, addresses, prog, address_space, make_writer);
+}
+
+pepp::tc::asmb::ElfResult pepp::tc::asmb_riscv::to_elf(
+    std::vector<asmb::Section> &prog, const asmb::AddressTable &addrs, const asmb::ProgramObjectCodeResult &object_code,
+    const pepp::core::symbol::SymbolTable &symbols, const asmb::DebugLineFiles &files,
+    const std::vector<const InlineMacroDefinition *> &macros, bits::span<const asmb::Listing> listings) {
+  using namespace pepp::bts;
+  SPDLOG_INFO("Creating RISC-V ELF");
+  auto ret =
+      asmb::sections_to_elf(ElfBits::b32, ElfEndian::le, ElfMachineType::EM_RISCV, prog, object_code, symbols, files);
+
+  const TargetDwarfInfo target{.address_size = 4,
+                               .address_relocation = bits::to_underlying(RelocationsRISCV::R_RISCV_32),
+                               .offset_relocation = bits::to_underlying(RelocationsRISCV::R_RISCV_32)};
+  ret.source_lines = write_debug_info(ret.elf, target, prog, addrs, symbols, listings, files, macros);
+  return ret;
+}
+
+void pepp::tc::asmb_riscv::write_attributes(asmb::ElfResult &result, std::span<MachineIR *const> prog,
+                                            riscv::Extensions extensions) {
+  using bts::RISCVAttributeTag;
+  std::map<u64, bts::RISCVAttributeValue> attributes;
+  for (const auto *line : prog) {
+    const auto *directive = dynamic_cast<const AttributeDirective *>(line);
+    if (!directive) continue;
+    else if (directive->tag == bits::to_underlying(RISCVAttributeTag::Arch))
+      extensions = riscv::parse_isa_string(std::get<asmb::String>(directive->value).bytes).value();
+    else if (const auto *text = std::get_if<asmb::String>(&directive->value))
+      attributes.insert_or_assign(directive->tag, std::string(text->bytes));
+    else attributes.insert_or_assign(directive->tag, std::get<asmb::Immediate>(directive->value).value);
+  }
+  attributes.emplace(bits::to_underlying(RISCVAttributeTag::Arch), riscv::normalized_isa_string(extensions));
+  std::visit([&](auto &elf) { bts::add_riscv_attributes(*elf, attributes); }, result.elf);
+}
+
+void pepp::tc::asmb_riscv::write_idents(asmb::ElfResult &result, std::span<MachineIR *const> prog) {
+  using namespace bts;
+  std::vector<std::string_view> idents;
+  for (const auto *line : prog)
+    if (const auto *directive = dynamic_cast<const IdentDirective *>(line)) idents.push_back(directive->text.bytes);
+  if (idents.empty()) return;
+  const auto add_section = [&](auto &elf) {
+    const auto index = add_named_section(*elf, ".comment", SectionTypes::SHT_PROGBITS);
+    auto &header = elf->section_headers[index];
+    header.sh_flags =
+        bits::to_underlying(bts::SectionFlags::SHF_MERGE) | bits::to_underlying(bts::SectionFlags::SHF_STRINGS);
+    header.sh_entsize = 1;
+    header.sh_addralign = 1;
+    auto &data = *elf->section_data[index];
+    // Start .comment with an empty string, as GNU as does.
+    data.append_cstr("");
+    for (const auto ident : idents) data.append_cstr(ident);
+  };
+  std::visit(add_section, result.elf);
+}

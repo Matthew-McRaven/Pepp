@@ -13,6 +13,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+#include <array>
 #include <catch.hpp>
 #include <utility>
 
@@ -241,11 +242,23 @@ TEST_CASE("tvm::TraceBuffer: clear()", "[scope:core][scope:core.dbg][kind:unit][
 
   SECTION("allows the buffer to be re-used") {
     record_and_clear();
-    // Exercises the re-seeded tombstone: begin() writes it into the entry it reserves, so a stencil chain cleared
-    // without re-appending it would leave that entry aimed at a freed program.
+    // clear() must append the tombstone again, since read_location() returns it for an open recording.
     submit_empty(tb, 4);
     CHECK(tb.instruction_count() == 4);
     CHECK(tb.footprint().code > 0);
+  }
+
+  SECTION("drops the cached data chains") {
+    const auto record_payload = [&] {
+      const std::array<u8, 1> payload{1};
+      tb.begin(S);
+      tb.append_data(S, {payload.data(), payload.size()});
+      return tb.commit(S).data.id;
+    };
+    record_payload();
+    tb.clear();
+    // ASan reports the append if the recording still caches the chain poisoned by clear().
+    CHECK(mgr->find(record_payload()) != nullptr);
   }
 
   SECTION("aborts an open recording rather than refusing") {

@@ -72,7 +72,7 @@ std::vector<ElfFileID> add_archive(PackedInputElfGroupLE32 &group, std::initiali
 }
 } // namespace
 
-TEST_CASE("Collect globals / undefineds", "[scope:core][scope:core.link][kind:unit][arch:*]") {
+TEST_CASE("Collect globals / undefineds", "[scope:core][scope:core.link][kind:unit][arch:*][!throws]") {
   PackedInputElfGroupLE32 group;
   Diagnostics diagnostics;
   auto with = with_every_binding(), without = elf_of({});
@@ -150,7 +150,7 @@ TEST_CASE("Collect globals / undefineds", "[scope:core][scope:core.link][kind:un
   }
 }
 
-TEST_CASE("Resolve symbols between files", "[scope:core][scope:core.link][kind:unit][arch:*]") {
+TEST_CASE("Resolve symbols between files", "[scope:core][scope:core.link][kind:unit][arch:*][!throws]") {
   PackedInputElfGroupLE32 group;
   // First object file's foo@V2 is explicitly versioned here, and will become the default when linked with B and become
   // foo.
@@ -206,7 +206,7 @@ TEST_CASE("Resolve symbols between files", "[scope:core][scope:core.link][kind:u
   }
 }
 
-TEST_CASE("Symbol ranking and selection", "[scope:core][scope:core.link][kind:unit][arch:*]") {
+TEST_CASE("Symbol ranking and selection", "[scope:core][scope:core.link][kind:unit][arch:*][!throws]") {
   using enum SymbolBinding;
   constexpr auto weak = STB_WEAK;
   PackedInputElfGroupLE32 group;

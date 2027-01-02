@@ -29,7 +29,8 @@ template <isa::Pep10::Register target_reg> void inner(isa::Pep10::Mnemonic op) {
   quint16 tmp;
   auto [init_reg] = GENERATE(table<quint16>({0, 1, 0x7fff, 0x8000, 0x8001, 0x8FFF, 0xFFFF}));
   for (uint16_t opspec = 0; static_cast<uint32_t>(opspec) + 1 < 0x1'00'00; opspec++) {
-    u32 endRegVal = 1_u32 + (u32)init_reg + (u32)(~opspec) & 0xFFFF;
+    u32 result = static_cast<u16>(~opspec) + static_cast<u32>(init_reg) + 1_u32;
+    u16 endRegVal = result;
 
     // Object code for instruction under test.
     auto program = std::array<quint8, 3>{(quint8)op, static_cast<uint8_t>((opspec >> 8) & 0xff),
@@ -54,13 +55,10 @@ template <isa::Pep10::Register target_reg> void inner(isa::Pep10::Mnemonic op) {
     CHECK(reg(cpu, target_reg) == init_reg);
     // Check that target status bits match RTL.
     CHECK(!!csr(cpu, isa::Pep10::CSR::Z) == (endRegVal == 0));
-    auto input_sign_match = ~(init_reg ^ (~opspec + 1)) & 0x8000;
-    auto output_sign_match = ~(endRegVal ^ init_reg) & 0x8000;
-    // Explicitly check that if input signs do no match, thatV is always
-    // false.
-    bool signed_overflow = input_sign_match ? input_sign_match != output_sign_match : false;
+    // Subtraction overflows if the inputs' signs differ and the output's sign differs from the register's.
+    bool signed_overflow = (init_reg ^ opspec) & (init_reg ^ endRegVal) & 0x8000;
     CHECK(!!csr(cpu, isa::Pep10::CSR::V) == signed_overflow);
-    const bool set_c = endRegVal & 0x1'0000;
+    const bool set_c = result & 0x1'0000;
     CHECK(csr(cpu, isa::Pep10::CSR::C) == set_c);
     CHECK(csr(cpu, isa::Pep10::CSR::N) == (bool(endRegVal & 0x8000) ^ signed_overflow ? 1 : 0));
   }

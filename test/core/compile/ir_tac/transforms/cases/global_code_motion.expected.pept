@@ -1,0 +1,26 @@
+target pep10
+form ssa
+
+define @f(%p: i16, %x: i16) -> i16 {
+^start:
+  %hoisted = add %x, 7 : (i16, i16) -> i16
+  jump ^loop(0)
+
+^loop(%i: i16):
+  %i.1 = add %i, %hoisted {loc = ["f.c", 4, 1]} : (i16, i16) -> i16
+  %more = cmp.slt %i.1, 100 : (i16, i16) -> i16
+  brif %more, ^loop(%i.1), ^end
+
+^end:
+  brif %x, ^then, ^join(%i.1)
+
+^then:
+  %sunk = mul %x, 3 : (i16, i16) -> i16
+  store %sunk, %p : (i16, i16) -> ()
+  %both = add %x, 9 {loc = ["f.c", 5, 1]} : (i16, i16) -> i16
+  store %both, %p : (i16, i16) -> ()
+  brif %x, ^join(%sunk), ^join(%both)
+
+^join(%r: i16):
+  ret %r
+}

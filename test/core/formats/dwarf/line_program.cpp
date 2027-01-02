@@ -89,7 +89,7 @@ template <ElfEndian E> void check_round_trip() {
 }
 } // namespace
 
-TEST_CASE("DWARF line program", "[scope:dwarf][kind:unit][arch:*][!throws]") {
+TEST_CASE("DWARF line program", "[scope:core][scope:core.formats][kind:unit][arch:*][!throws]") {
   using enum StandardOpcodes;
   using enum ExtendedOpcodes;
   const auto op = [](auto opcode) { return bits::to_underlying(opcode); };

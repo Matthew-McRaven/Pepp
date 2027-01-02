@@ -22,13 +22,11 @@ static_assert(std::bidirectional_iterator<TraceBuffer::Iterator>);
 // --- Node ---
 
 void TraceBuffer::Node::reset(pepp::bts::BufferManager &mgr) {
-  // acknowledge() is the only caller, and it already ensures that all recordings are closed. This is just being
-  // defensive.
   assert(open == 0 && "reset() of a slot with open recordings");
   if (code) code->clear();
   // Return pages to pool while keeping the map entries
   for (auto &[initiator, chain] : data)
-    if (chain) chain->clear();
+    if (chain) chain->clear(), chain->poison();
   // Return location buffer to pool rather than retaining it. After being reset, it's UB to access this node anyway,
   // and allowing the buffer to re-use this data should lower total occupancy of the ring.
   // Re-acquired on the next reservation.
@@ -92,6 +90,7 @@ pepp::bts::BufferChain &TraceBuffer::data_chain(Recording &rec) {
   if (rec.chain == nullptr) {
     auto &slot = node_at(rec.slot).data[rec.id];
     if (!slot) slot = _mgr->alloc_chain();
+    slot->unpoison();
     // The chain is owned by a unique_ptr, so rehashing the map moves the unique_pointer, not the chain.
     rec.chain = slot.get();
   }
@@ -124,9 +123,9 @@ void TraceBuffer::begin(Device::ID initiator) {
   // By only allowing a single open recording, we eagerly claim the slot+entry after completing the other (throwing)
   // operations. Data chain lazily allocated.
   node.slot = _head;
-  rec.slot = _head;
   // Switched to a new slot, so we need to re-resolve the data chain if used.
   if (rec.slot != _head) rec.chain = nullptr;
+  rec.slot = _head;
   rec.dp = {};
 
   // The ordinal is claimed but nothing is written to it.
@@ -166,8 +165,7 @@ void TraceBuffer::abort(Device::ID initiator) {
   auto *rec = find_recording(initiator);
   if (rec == nullptr || !rec->active) return;
   // Release the reservation, and revert the claimed ordinal. This executes inside Recorder::Instruction's destructor,
-  // where a throw would std::terminate. We still throw because of asserts, but if you hit this assert, fix your buggy
-  // program.
+  // where a throw would std::terminate.
   auto &node = node_at(rec->slot);
   assert(node.open > 0 && "abort() without a matching begin() reservation");
   assert(rec->ordinal + 1 == node.count && "Can only abort most recent recording");
@@ -256,6 +254,7 @@ void TraceBuffer::clear() {
   if (_open != nullptr) abort(_open->id);
   // Then we can return the underlying buffers (if any) to the buffer manager safely.
   for (auto &node : _ring) node.reset(*_mgr);
+  for (auto &[initiator, rec] : _recordings) rec.chain = nullptr;
   _head = _tail = 0;
 
   // Reset all performance / footprint counters.
@@ -289,7 +288,7 @@ void TraceBuffer::acknowledge(Cursor up_to) {
     node.reset(*_mgr);
     _tail++;
   }
-  // Reset watermarks that are now below the current occupancy.
+  // Re-arm each watermark whose threshold is above the current occupancy.
   float occ = ring_occupancy();
   for (auto &wm : _watermarks) {
     if (occ < wm.threshold)
@@ -326,7 +325,7 @@ std::size_t TraceBuffer::buffer_footprint() const {
 
 // Both of these scan every slot's chains because replay has no notion of an initiator -- the machine holds a DP, not
 // a Device::ID -- so there is nothing to narrow the search with. A buffer belongs to exactly one chain at a time, so
-// the first hit is the right answer; the scan is bounded by (ring slots x initiators that recorded), which is a
+// the first hit is the right answer; the scan is bounded by the buffers of all data chains, which are a
 // handful. Note this remains unscoped across slots, so a recycled Buffer::ID can still match a chain in a slot other
 // than the one being replayed.
 pepp::bts::Buffer::ID TraceBuffer::data_successor(pepp::bts::Buffer::ID id) const {
@@ -353,7 +352,7 @@ pepp::bts::Buffer::ID TraceBuffer::data_predecessor(pepp::bts::Buffer::ID id) co
 
 // --- Inspection ---
 
-u32 TraceBuffer::hash(bits::span<const u8> data) { return static_cast<u32>(pepp::fnv_1a(data)); }
+u32 TraceBuffer::hash(bits::span<const u8> data) { return static_cast<u32>(pepp::bts::fnv_1a(data)); }
 
 u32 TraceBuffer::stencil_hits(u32 h) const {
   auto it = _stencil_map.find(h);
@@ -375,7 +374,7 @@ const TraceBuffer::StencilEntry *TraceBuffer::resolve_body(bits::span<const u8> 
   // If the program is too short, the overhead of the call would be more than we save by promoting it.
   if (body.size() < PROMOTION_THRESHOLD) return nullptr;
 
-  u32 hash = static_cast<u32>(pepp::fnv_1a(body));
+  u32 hash = static_cast<u32>(pepp::bts::fnv_1a(body));
 
   // Already promoted? A hash match is not proof of a body match -- the hash is a truncated 32-bit FNV, so two distinct
   // bodies can collide. Substituting a CALL on a collision would replay someone else's memory writes in place of this
@@ -520,7 +519,7 @@ tvm::ProgramLocation TraceBuffer::decode_location(bits::span<const u8> in, tvm::
 }
 
 u16 TraceBuffer::group_of(const Node &node, u16 ordinal) {
-  // Find the last group which starts with an ordinal less than this one (e.g., greatest lower bound).
+  // Find the last group which starts at or before this ordinal.
   if (node.groups == 0) throw std::out_of_range("group_of() called on a slot with no groups");
   const auto first = node.group_first_ordinal.begin();
   const auto at = std::upper_bound(first, first + node.groups, ordinal);

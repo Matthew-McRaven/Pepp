@@ -532,7 +532,7 @@ sim::api2::tick::Result targets::pep9::isa::CPU::nonunaryDispatch(u8 is, u16 os,
     // and operand are the same, and one input & the output differ in sign.
     // >> Shifts in 0's (unsigned shorts), so after shift, only high order
     // bit remain.
-    v = (~(a ^ (~operand + 1)) & (a ^ tmp)) >> 15;
+    v = (~(a ^ u16(~operand)) & (a ^ tmp)) >> 15;
     // Carry out iff result is unsigned less than register or operand.
     c = tmp < a || tmp < static_cast<u16>(1 + ~operand);
     writePackedCSR(targets::isa::packCSR<ISA>(n, z, v, c));
@@ -548,7 +548,7 @@ sim::api2::tick::Result targets::pep9::isa::CPU::nonunaryDispatch(u8 is, u16 os,
     z = tmp == 0x0000;
     // There is a signed overflow iff the high order bits of the register
     // and operand are the same, and one input & the output differ in sign.
-    v = (~(x ^ (~operand + 1)) & (x ^ tmp)) >> 15;
+    v = (~(x ^ u16(~operand)) & (x ^ tmp)) >> 15;
     // Carry out iff result is unsigned less than register or operand.
     c = tmp < x || tmp < static_cast<u16>(1 + ~operand);
     writePackedCSR(targets::isa::packCSR<ISA>(n, z, v, c));
@@ -602,7 +602,7 @@ sim::api2::tick::Result targets::pep9::isa::CPU::nonunaryDispatch(u8 is, u16 os,
     // and operand are the same, and one input & the output differ in sign.
     // >> Shifts in 0's (unsigned shorts), so after shift, only high order
     // bit remain.
-    v = (~(a ^ (~operand + 1)) & (a ^ tmp)) >> 15;
+    v = (~(a ^ u16(~operand)) & (a ^ tmp)) >> 15;
     // Carry out iff result is unsigned less than register or operand.
     c = tmp < a || tmp < static_cast<u16>(1 + ~operand);
     // Invert N bit if there was signed overflow.
@@ -619,7 +619,7 @@ sim::api2::tick::Result targets::pep9::isa::CPU::nonunaryDispatch(u8 is, u16 os,
     // and operand are the same, and one input & the output differ in sign.
     // >> Shifts in 0's (unsigned shorts), so after shift, only high order
     // bit remain.
-    v = (~(x ^ (~operand + 1)) & (x ^ tmp)) >> 15;
+    v = (~(x ^ u16(~operand)) & (x ^ tmp)) >> 15;
     // Carry out iff result is unsigned less than register or operand.
     c = tmp < x || tmp < static_cast<u16>(1 + ~operand);
     // Invert N bit if there was signed overflow.

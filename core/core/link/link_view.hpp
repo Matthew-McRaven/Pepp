@@ -17,9 +17,12 @@
 
 
 #pragma once
+#include <map>
 #include <span>
+#include <string>
 #include <vector>
 #include "core/formats/elf/packed_input_group.hpp"
+#include "core/formats/elf/riscv_attributes.hpp"
 #include "core/langs/ldscript/ir.hpp"
 #include "core/link/section_placements.hpp"
 #include "core/link/symbol_resolution.hpp"
@@ -39,8 +42,8 @@ struct OutputSymbolDefinition {
 template <ElfBits B, ElfEndian E> struct LinkView {
   const bts::PackedInputElfGroup<B, E> &group;
   // Indexed by file ID.
-  std::span<const Liveness> files;
-  const InputSymbols &inputs;
+  std::span<const Liveness> liveness;
+  const InputSymbols &input_symbols;
   const ResolvedSymbols &symbols;
   const SectionPlacements &placements;
   // Indexed by OutputSectionID. Index 0 is null. Creating the output sets each shndx, so the descriptions cannot be
@@ -48,5 +51,10 @@ template <ElfBits B, ElfEndian E> struct LinkView {
   std::span<tc::ldscript::OutputSectionDescription *const> outputs;
   // Indexed by SymbolID. Set in resolved_symbol_definitions as a view over LinkContext::definitions.
   std::span<const OutputSymbolDefinition> definitions = {};
+  // The -o file, for messages. Empty if there is none.
+  std::string output_path = {};
+  u32 e_flags = 0;
+  // Indexed by tag. If empty, the output omits .riscv.attributes.
+  std::map<u64, bts::RISCVAttributeValue> riscv_attributes = {};
 };
 } // namespace pepp::link

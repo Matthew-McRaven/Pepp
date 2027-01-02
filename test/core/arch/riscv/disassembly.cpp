@@ -48,7 +48,7 @@ constexpr std::array<Case, 18> CASES{{
 }};
 } // namespace
 
-TEST_CASE("RISC-V ISA disassembly", "[scope:core][scope:core.arch][kind:unit][arch:riscv]") {
+TEST_CASE("RISC-V ISA disassembly", "[scope:core][scope:core.arch][kind:unit][arch:rv]") {
   SECTION("one instruction per formatting body") {
     for (const auto &c : CASES) {
       CAPTURE(c.word);

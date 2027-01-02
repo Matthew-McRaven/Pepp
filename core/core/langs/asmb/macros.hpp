@@ -14,50 +14,20 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
-#include <expected>
 #include <functional>
-#include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
-#include "core/compile/source/location.hpp"
-#include "core/langs/asmb/ir_program.hpp"
+#include "core/compile/ir_machine/line/base.hpp"
 
 namespace pepp::tc {
-class MacroRegistry;
 struct InlineMacroDefinition;
-namespace lex {
-struct Token;
-struct AsmbLexer;
-} // namespace lex
 } // namespace pepp::tc
 
-namespace pepp::tc::parser {
-
-// The source text of each comma-separated argument in tokens, e.g. the arguments of `.MACRO name a, b` or `name 1, 2`.
-std::vector<std::string> split_arguments(std::span<const std::shared_ptr<lex::Token>> tokens,
-                                         const lex::AsmbLexer &lexer);
-
-// Reads the body of a .MACRO definition directly from the lexer, then registers the macro.
-class MacroCapture {
-public:
-  struct Error {
-    enum class Kind { MissingNewline, Unterminated, Redefinition } kind;
-    support::LocationInterval location;
-    std::string macro;
-  };
-  // A .MACRO line was parsed, and its body follows.
-  void begin(std::shared_ptr<InlineMacroDefinition> definition);
-  bool capturing() const { return _definition != nullptr; }
-  // Read up to the .ENDM matching the .MACRO (a nested definition is part of the body) and the newline after it. The
-  // definition's body is then set, and the macro is inserted into registry.
-  std::expected<void, Error> capture(lex::AsmbLexer &lexer, MacroRegistry &registry);
-
-private:
-  std::shared_ptr<InlineMacroDefinition> _definition;
-};
+namespace pepp::tc::asmb {
+class Context;
 
 // Formats a listing's four columns, for comments around each expanded macro.
 struct MacroComments {
@@ -66,11 +36,13 @@ struct MacroComments {
   std::string_view argument_separator;
   bool list_definition = false;
 };
-// Replace each macro instantiation with its lines, and drop macro definitions unless comments lists them. An
-// instantiation's symbol is declared on a line of its own before them.
-IRProgram flatten_macros(const IRProgram &program, std::optional<MacroComments> comments = std::nullopt);
-// Each .MACRO in an unflattened program, in source order. Once program is flattened, a definition inside an expansion
-// has the source_interval of the expansion's outermost instantiation.
-std::vector<std::shared_ptr<const InlineMacroDefinition>> defined_macros(const IRProgram &program);
+// Replace each macro instantiation and function node with its lines, and drop macro definitions unless listing them is
+// requested. An instantiation's symbol goes on its own line before its lines. Leaves the program unchanged, except that
+// each line of an expansion gets the location and DebugScope of its instantiation.
+std::vector<MachineIR *> flatten_macros(Context &ctx, std::span<MachineIR *const> program,
+                                        const std::optional<MacroComments> &comments = std::nullopt);
+// Return each .MACRO in an unflattened program, in source order. After flattening, a definition inside an expansion
+// has the location of the outermost instantiation.
+std::vector<const InlineMacroDefinition *> defined_macros(std::span<MachineIR *const> program);
 
-} // namespace pepp::tc::parser
+} // namespace pepp::tc::asmb

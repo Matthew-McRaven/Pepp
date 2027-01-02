@@ -93,11 +93,8 @@ void inner_sub(PepISA3CPU::ISA isa, Register target_reg, Register other_reg, Mne
       // Check that target status bits match RTL.
       CHECK(csr(cpu, CSR::N) == (endRegVal & 0x8000 ? 1 : 0));
       CHECK(!!csr(cpu, CSR::Z) == (endRegVal == 0));
-      auto input_sign_match = ~(init_reg ^ (~opspec + 1)) & 0x8000;
-      auto output_sign_match = ~(endRegVal ^ init_reg) & 0x8000;
-      // Explicitly check that if input signs do no match, thatV is always
-      // false.
-      bool signed_overflow = input_sign_match ? input_sign_match != output_sign_match : false;
+      // Subtraction overflows if the inputs' signs differ and the output's sign differs from the register's.
+      bool signed_overflow = (init_reg ^ opspec) & (init_reg ^ endRegVal) & 0x8000;
       CHECK(!!csr(cpu, CSR::V) == signed_overflow);
       // Pep/9 takes C from adding the operand's 16-bit negation.
       const u16 negated = ~opspec + 1;
@@ -120,13 +117,13 @@ TEST_CASE("(new) Pep/10, ADDX, i", "[scope:core][scope:core.sim][kind:unit][arch
   const Opcodes mn{pep::pep10::instructions};
   inner_add<Register, CSR, u8>(PepISA3CPU::ISA::Pep10, Register::X, Register::A, mn("ADDX"));
 }
-TEST_CASE("(new) Pep/9, ADDA, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, ADDA, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};
   inner_add<Register, CSR, u8>(PepISA3CPU::ISA::Pep9, Register::A, Register::X, mn("ADDA"));
 }
-TEST_CASE("(new) Pep/9, ADDX, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, ADDX, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};
@@ -145,13 +142,13 @@ TEST_CASE("(new) Pep/10, SUBX, i", "[scope:core][scope:core.sim][kind:unit][arch
   const Opcodes mn{pep::pep10::instructions};
   inner_sub<Register, CSR, u8>(PepISA3CPU::ISA::Pep10, Register::X, Register::A, mn("SUBX"));
 }
-TEST_CASE("(new) Pep/9, SUBA, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, SUBA, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};
   inner_sub<Register, CSR, u8>(PepISA3CPU::ISA::Pep9, Register::A, Register::X, mn("SUBA"));
 }
-TEST_CASE("(new) Pep/9, SUBX, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, SUBX, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};

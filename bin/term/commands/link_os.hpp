@@ -26,9 +26,14 @@ class Book;
 }
 
 namespace term {
-std::optional<std::string> read_text(const std::string &path);
+// Returns the embedded book with the Pep/10 OS and macros.
+const pepp::Book &pep10_book();
+// Returns a logger that writes to stderr as severity: message.
+spdlog::logger stderr_logger(const std::string &name);
 // Log every assembler and linker diagnostic of result.
 void log_diagnostics(spdlog::logger &log, const std::string &name, const pepp::tc::ExecutableResult &result);
+// Log every linker diagnostic of the context.
+void log_link_diagnostics(spdlog::logger &log, const pepp::link::LinkContext &context);
 // Assemble and link an OS. If os_path is non-null, pull the source code from it rather the book's figures.
 // Returns a null executable if the OS fails to build.
 pepp::tc::LinkedOS link_os(spdlog::logger &log, const pepp::Book &book, pepp::tc::OSKind kind,

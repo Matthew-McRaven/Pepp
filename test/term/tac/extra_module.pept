@@ -1,0 +1,8 @@
+; extra_module_lib.pept defines @twice.
+declare @twice(i16) -> i16
+
+define @main() -> i16 {
+^start:
+  %r = call @twice(21) : (i16) -> i16
+  ret %r
+}

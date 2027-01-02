@@ -15,13 +15,13 @@
  */
 
 #pragma once
+#include <string>
 #include "../../task.hpp"
 
 class GetIOTask : public Task {
 public:
-  GetIOTask(int ed, std::string ch, std::string fig, bool isFigure /*1 is figure, 0 is problem*/, int testIdx,
-            QObject *parent = nullptr);
-  void run() override;
+  GetIOTask(int ed, std::string ch, std::string fig, bool isFigure /*1 is figure, 0 is problem*/, int testIdx);
+  int run() override;
 
 private:
   int ed, testIdx;

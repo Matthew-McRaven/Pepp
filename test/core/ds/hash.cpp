@@ -17,8 +17,8 @@
 #include <span>
 #include "core/ds/hash/djb.hpp"
 #include "core/ds/hash/elf_hash.hpp"
-TEST_CASE("Quick validations for hash functions", "[scope:elf][kind:unit][arch:*]") {
-  using namespace pepp;
+TEST_CASE("Quick validations for hash functions", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
+  using namespace pepp::bts;
   SECTION("ELF hash") {
     // Sample hashes from: https://flapenguin.me/elf-dt-hash
     CHECK(elf_hash(std::span{"", 0}) == 0);

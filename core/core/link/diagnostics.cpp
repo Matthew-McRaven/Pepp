@@ -36,6 +36,8 @@ std::string_view to_string(LinkCode code) {
   case LinkCode::BadLayout: return "cannot lay out the output's segments";
   case LinkCode::AddressOverflow: return "address does not fit in the output's ELF class";
   case LinkCode::SectionOverlap: return "sections overlap";
+  case LinkCode::IncompatibleABI: return "incompatible ABI";
+  case LinkCode::IgnoredAttribute: return "attribute ignored";
   }
   return "unknown error";
 }
@@ -52,6 +54,7 @@ std::string_view to_string(SymbolCode code) {
   case LocalOnlyType: return "non-local file or section symbol";
   case MultipleDefinition: return "multiple definition";
   case TlsMismatch: return "thread-local and non-thread-local symbols share a name";
+  case TlsCommon: return "thread-local common symbols are not supported";
   case Undefined: return "undefined symbol";
   }
   return "unknown error";
@@ -65,6 +68,7 @@ std::string_view to_string(RelocationCode code) {
   case BadOffset: return "relocation offset is outside of its section";
   case NoSymbolAddress: return "relocation against a symbol without an address";
   case Misaligned: return "relocation value is misaligned";
+  case NeedsRelaxation: return "linker relaxation is not supported, so assemble the file with -mno-relax";
   case Unpaired: return "relocation is missing its paired relocation";
   }
   return "unknown error";

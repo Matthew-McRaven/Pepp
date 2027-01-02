@@ -19,32 +19,31 @@
 
 std::string pepp::tc::expr::to_string(NullaryError err) {
   switch (err) {
-  case NullaryError::Syntax_ExpectedOperand: return "Expected an operand";
-  case NullaryError::Syntax_ExpectedOpenParen: return "Expected '('";
-  case NullaryError::Syntax_ExpectedCloseParen: return "Expected ')'";
-  case NullaryError::Syntax_InvalidCharacter: return "Invalid character constant";
-  case NullaryError::Syntax_MemberAccess: return "Member access is not implemented";
-  case NullaryError::Syntax_BufferedToken: return "Unexpected token before an expression";
-  case NullaryError::LocationCounter_Unavailable: return "The location counter is not available";
-  case NullaryError::LocationCounter_NoValue: return "The location counter has no value";
-  case NullaryError::Evaluation_Empty: return "Empty expression";
-  case NullaryError::Evaluation_DivisionByZero: return "Division by zero";
-  case NullaryError::Evaluation_SignedDivisionOverflow: return "Signed division overflow";
-  case NullaryError::Evaluation_ShiftOutOfRange: return "Shift amount out of range";
-  case NullaryError::Evaluation_UnknownOperator: return "Unknown operator";
+  case NullaryError::Syntax_ExpectedOperand: return "expected an operand";
+  case NullaryError::Syntax_ExpectedOpenParen: return "expected '('";
+  case NullaryError::Syntax_ExpectedCloseParen: return "expected ')'";
+  case NullaryError::Syntax_InvalidCharacter: return "invalid character constant";
+  case NullaryError::Syntax_InvalidInteger: return "integer constant is malformed or wider than 64 bits";
+  case NullaryError::LocationCounter_Unavailable: return "the location counter is not available";
+  case NullaryError::LocationCounter_NoValue: return "the location counter has no value";
+  case NullaryError::Evaluation_Empty: return "empty expression";
+  case NullaryError::Evaluation_DivisionByZero: return "division by zero";
+  case NullaryError::Evaluation_SignedDivisionOverflow: return "signed division overflow";
+  case NullaryError::Evaluation_ShiftOutOfRange: return "shift amount out of range";
   }
   PEPP_UNREACHABLE();
 }
 
 std::string pepp::tc::expr::to_string(UnaryError err, std::string_view arg) {
   switch (err) {
-  case UnaryError::Function_Unknown: return fmt::format("Unknown function {}", arg);
+  case UnaryError::Function_Unknown: return fmt::format("unknown function {}", arg);
   case UnaryError::Function_NotConstExpr: return fmt::format("{} cannot be evaluated here", arg);
-  case UnaryError::Function_WrongArity: return fmt::format("Wrong number of arguments to {}", arg);
+  case UnaryError::Function_WrongArity: return fmt::format("wrong number of arguments to {}", arg);
   case UnaryError::Function_ExpectedSymbol: return fmt::format("{} expects a symbol name", arg);
   case UnaryError::Function_Unavailable: return fmt::format("{} is not available here", arg);
-  case UnaryError::Symbol_NoValue: return fmt::format("Symbol has no value: {}", arg);
-  case UnaryError::Symbol_InvalidForwardReference: return fmt::format("Invalid forward reference to {}", arg);
+  case UnaryError::Symbol_NoValue: return fmt::format("symbol has no value: {}", arg);
+  case UnaryError::Symbol_InvalidForwardReference: return fmt::format("invalid forward reference to {}", arg);
+  case UnaryError::Constant_Unknown: return fmt::format("unknown constant {}", arg);
   }
   PEPP_UNREACHABLE();
 }

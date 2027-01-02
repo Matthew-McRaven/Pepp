@@ -1,0 +1,243 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "core/resources/tar_filesystem_provider.hpp"
+#include <algorithm>
+#include <array>
+#include <fmt/format.h>
+#include <fstream>
+#include <iterator>
+#include <set>
+#include <spdlog/spdlog.h>
+#include <stdexcept>
+#include <system_error>
+#include <zstd.h>
+#include "core/io/disk_filesystem_provider.hpp"
+#include "core/math/bitmanip/span.hpp"
+#include "core/resources/figures/embedded_books.hpp"
+
+namespace pepp {
+namespace {
+
+constexpr std::array<u8, 4> zstd_magic = {0x28, 0xB5, 0x2F, 0xFD};
+
+// Returns true if the buffer begins with the zstd frame magic number.
+bool is_zstd_frame(bits::span<const u8> bytes) noexcept {
+  return bytes.size() >= zstd_magic.size() && std::equal(zstd_magic.begin(), zstd_magic.end(), bytes.begin());
+}
+
+// Decompress a zstd frame into a byte vector, or return std::nullopt on error.
+std::optional<std::vector<u8>> decompress_zstd(bits::span<const u8> compressed) {
+  if (compressed.empty()) return std::nullopt;
+  const unsigned long long frame_size = ZSTD_getFrameContentSize(compressed.data(), compressed.size());
+  if (frame_size == ZSTD_CONTENTSIZE_ERROR) return std::nullopt;
+  else if (frame_size != ZSTD_CONTENTSIZE_UNKNOWN) {
+    std::vector<u8> out(static_cast<std::size_t>(frame_size));
+    const std::size_t decoded = ZSTD_decompress(out.data(), out.size(), compressed.data(), compressed.size());
+    if (ZSTD_isError(decoded)) return std::nullopt;
+    out.resize(decoded);
+    return out;
+  }
+
+  ZSTD_DCtx *dctx = ZSTD_createDCtx();
+  if (dctx == nullptr) return std::nullopt;
+  ZSTD_inBuffer input{compressed.data(), compressed.size(), 0};
+  std::vector<u8> out;
+  std::vector<u8> chunk(ZSTD_DStreamOutSize());
+  std::size_t status = 1;
+  while (status != 0) {
+    const std::size_t prev_in = input.pos;
+    ZSTD_outBuffer output{chunk.data(), chunk.size(), 0};
+    status = ZSTD_decompressStream(dctx, &output, &input);
+    if (ZSTD_isError(status)) {
+      ZSTD_freeDCtx(dctx);
+      return std::nullopt;
+    }
+    out.insert(out.end(), chunk.begin(), chunk.begin() + static_cast<std::ptrdiff_t>(output.pos));
+    if (status != 0 && input.pos == prev_in && output.pos == 0) {
+      ZSTD_freeDCtx(dctx);
+      return std::nullopt;
+    }
+  }
+  ZSTD_freeDCtx(dctx);
+  return out;
+}
+
+// Register a directory path and every ancestor directory up to root "".
+void ensure_dirs(std::map<std::string, std::set<std::string>, std::less<>> &dir_sets, std::string_view dir_path) {
+  dir_sets.try_emplace(std::string{});
+  std::string current(dir_path);
+  while (!current.empty()) {
+    dir_sets.try_emplace(current);
+    const auto slash = current.rfind('/');
+    const std::string parent = (slash == std::string::npos) ? std::string{} : current.substr(0, slash);
+    dir_sets[parent].insert(current);
+    current = parent;
+  }
+}
+
+// Build an ArchiveIndex from an open PackedInputTar and optional backing buffer.
+std::expected<std::shared_ptr<const TarFilesystemProvider::ArchiveIndex>, bts::TarError>
+index_tar(std::shared_ptr<const std::vector<u8>> buffer, bts::PackedInputTar tar) {
+  auto index = std::make_shared<TarFilesystemProvider::ArchiveIndex>();
+  index->buffer = std::move(buffer);
+  index->tar = std::make_shared<const bts::PackedInputTar>(std::move(tar));
+
+  std::map<std::string, std::set<std::string>, std::less<>> dir_sets;
+  dir_sets.try_emplace(std::string{});
+
+  for (const auto &entry : index->tar->entries()) {
+    if (!entry) return std::unexpected(entry.error());
+    const auto clean = TarFilesystemProvider::normalize_path(entry->name);
+    if (!clean || clean->empty()) continue;
+
+    if (entry->type == bts::TarEntryType::Directory) {
+      ensure_dirs(dir_sets, *clean);
+    } else if (entry->type == bts::TarEntryType::Regular) {
+      const auto slash = clean->rfind('/');
+      const std::string parent = (slash == std::string::npos) ? std::string{} : clean->substr(0, slash);
+      ensure_dirs(dir_sets, parent);
+      dir_sets[parent].insert(*clean);
+      index->files.insert_or_assign(*clean, index->tar->data(*entry));
+    }
+  }
+
+  for (auto &[dir, children] : dir_sets) {
+    index->dirs.emplace(dir, std::vector<std::string>(children.begin(), children.end()));
+  }
+  return index;
+}
+
+// Return an empty ArchiveIndex for fallback when an archive fails to open.
+std::shared_ptr<const TarFilesystemProvider::ArchiveIndex> empty_index() {
+  static const auto instance = [] {
+    auto idx = std::make_shared<TarFilesystemProvider::ArchiveIndex>();
+    idx->dirs.try_emplace(std::string{});
+    return idx;
+  }();
+  return instance;
+}
+
+std::expected<std::shared_ptr<const TarFilesystemProvider::ArchiveIndex>, bts::TarError>
+index_zstd(bits::span<const u8> compressed) {
+  auto decoded = decompress_zstd(compressed);
+  if (!decoded) return std::unexpected(bts::TarError{bts::TarError::Code::CannotDecompress});
+  auto buffer = std::make_shared<std::vector<u8>>(std::move(*decoded));
+  auto tar = bts::PackedInputTar::open(bits::span<const u8>{*buffer});
+  if (!tar) return std::unexpected(tar.error());
+  return index_tar(std::move(buffer), std::move(*tar));
+}
+
+// Index a .tar or .tar.zst file.
+std::expected<std::shared_ptr<const TarFilesystemProvider::ArchiveIndex>, bts::TarError>
+index_file(const std::filesystem::path &path) {
+  std::ifstream file(path, std::ios::binary);
+  if (!file) return std::unexpected(bts::TarError{bts::TarError::Code::CannotOpen});
+  std::array<u8, 4> head{};
+  file.read(reinterpret_cast<char *>(head.data()), static_cast<std::streamsize>(head.size()));
+  const auto count = static_cast<std::size_t>(file.gcount());
+  if (is_zstd_frame(bits::span<const u8>{head.data(), count})) {
+    file.clear();
+    file.seekg(0, std::ios::beg);
+    std::vector<u8> raw{std::istreambuf_iterator<char>(file), {}};
+    return index_zstd(raw);
+  }
+  auto tar = bts::PackedInputTar::open(path.string());
+  if (!tar) return std::unexpected(tar.error());
+  return index_tar(nullptr, std::move(*tar));
+}
+
+} // namespace
+
+TarFilesystemProvider::TarFilesystemProvider(std::shared_ptr<const ArchiveIndex> index)
+    : _index(index ? std::move(index) : empty_index()) {}
+
+std::unique_ptr<TarFilesystemProvider> TarFilesystemProvider::embedded() {
+  static const auto books = embedded(embedded_books_tar_zst());
+  return std::make_unique<TarFilesystemProvider>(books->_index);
+}
+
+std::unique_ptr<TarFilesystemProvider> TarFilesystemProvider::embedded(bits::span<const u8> compressed) {
+  if (compressed.empty()) return std::make_unique<TarFilesystemProvider>(nullptr);
+  auto index = index_zstd(compressed);
+  if (!index)
+    throw std::logic_error(fmt::format("compiled-in archive: {}", bts::TarError::to_string(index.error().code)));
+  return std::make_unique<TarFilesystemProvider>(std::move(*index));
+}
+
+std::expected<std::unique_ptr<TarFilesystemProvider>, bts::TarError>
+TarFilesystemProvider::from_tar(bts::PackedInputTar tar) {
+  return index_tar(nullptr, std::move(tar)).transform([](auto index) {
+    return std::make_unique<TarFilesystemProvider>(std::move(index));
+  });
+}
+
+std::optional<std::string> TarFilesystemProvider::normalize_path(std::string_view path) {
+  std::vector<std::string_view> parts;
+  while (!path.empty()) {
+    const auto sep = path.find_first_of("/\\");
+    const auto segment = path.substr(0, sep);
+    path = (sep == std::string_view::npos) ? std::string_view{} : path.substr(sep + 1);
+    if (segment.empty() || segment == ".") continue;
+    else if (segment == "..") {
+      if (parts.empty()) return std::nullopt;
+      parts.pop_back();
+    } else parts.push_back(segment);
+  }
+  std::string clean_path;
+  for (std::size_t i = 0; i < parts.size(); ++i) {
+    if (i > 0) clean_path.push_back('/');
+    clean_path.append(parts[i]);
+  }
+  return clean_path;
+}
+
+std::shared_ptr<const std::string> TarFilesystemProvider::read_file(const std::string &path) const {
+  const auto clean_path = normalize_path(path);
+  if (!clean_path) return nullptr;
+  const auto it = _index->files.find(*clean_path);
+  if (it == _index->files.end()) return nullptr;
+  return std::make_shared<const std::string>(bits::as_string_view(it->second));
+}
+
+std::vector<std::string> TarFilesystemProvider::enumerate_files(const std::string &directory) const {
+  const auto clean_path = normalize_path(directory);
+  if (!clean_path) return {};
+  const auto it = _index->dirs.find(*clean_path);
+  if (it == _index->dirs.end()) return {};
+  return it->second;
+}
+
+std::expected<std::unique_ptr<bts::FilesystemProvider>, bts::TarError>
+open_figure_filesystem(const std::filesystem::path &external_path) {
+  if (external_path.empty()) return TarFilesystemProvider::embedded();
+  std::error_code ec;
+  if (!std::filesystem::is_regular_file(external_path, ec))
+    return std::make_unique<bts::DiskFilesystemProvider>(external_path);
+  auto index = index_file(external_path);
+  if (!index) return std::unexpected(index.error());
+  return std::make_unique<TarFilesystemProvider>(std::move(*index));
+}
+
+std::unique_ptr<bts::FilesystemProvider> make_figure_filesystem(const std::filesystem::path &external_path) {
+  auto files = open_figure_filesystem(external_path);
+  if (files) return std::move(*files);
+  SPDLOG_WARN("Failed to open archive {}: {}", external_path.string(), bts::TarError::to_string(files.error().code));
+  return std::make_unique<TarFilesystemProvider>(nullptr);
+}
+
+} // namespace pepp

@@ -16,7 +16,8 @@
  */
 
 #include "./bytes.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include <algorithm>
+#include "core/text/hex_dump.hpp"
 
 struct Buffer {
   quint64 srcLength = 0, dstLength;
@@ -25,8 +26,7 @@ struct Buffer {
 
 QList<quint8> obj::segmentAsAsciiHex(const ELFIO::segment *segment) {
   using size_type=std::span<const quint8>::size_type;
-  static const QList<bits::SeparatorRule> rules = {
-      {.skipFirst = false, .separator = ' ', .modulus = 1}};
+  static const QList<bits::SeparatorRule> rules = {{.separator = ' ', .modulus = 1}};
   QList<Buffer> buffered;
   qsizetype rawBytes = 0;
   if (segment->get_type() != ELFIO::PT_LOPROC + 1)
@@ -47,7 +47,7 @@ QList<quint8> obj::segmentAsAsciiHex(const ELFIO::segment *segment) {
       qCritical(e);
       throw std::logic_error(e);
     }
-    auto i = bits::bytesToAsciiHex(
+    auto i = bits::bytes_to_ascii_hex(
         {(char *)ret.data() + it, ret.length() - it},
         {reinterpret_cast<const quint8 *>(buffer.src),
          static_cast<size_type>(buffer.srcLength)},
@@ -56,8 +56,8 @@ QList<quint8> obj::segmentAsAsciiHex(const ELFIO::segment *segment) {
   }
   // Copy over 0's in excess of file size, but required for memsize.
   while (it + 1 < ret.size()) {
-    auto i = bits::bytesToAsciiHex({(char *)ret.data() + it, ret.length() - it},
-                                   {zero, 1}, rules);
+    auto i = bits::bytes_to_ascii_hex({(char *)ret.data() + it, ret.length() - it},
+                                      {zero, 1}, rules);
     it += i;
   }
   return ret;

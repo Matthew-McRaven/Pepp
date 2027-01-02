@@ -1,0 +1,51 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#include "core/langs/c/lex/token.hpp"
+#include "core/langs/c/source_manager.hpp"
+
+namespace pepp::tc::c {
+
+void SourceManager::clear() {
+  _line_directives.clear();
+  _expansions.clear();
+}
+
+void SourceManager::add_line_directive(support::SourceFileID file, u32 first_line, support::PresumedLocation location) {
+  _line_directives.add(file, first_line, location);
+}
+
+ExpansionID SourceManager::add_expansion(const Expansion &expansion) { return _expansions.add(expansion); }
+const Expansion &SourceManager::expansion(ExpansionID id) const { return _expansions.at(id); }
+ExpansionID SourceManager::root_expansion(ExpansionID id) const { return _expansions.root(id); }
+support::SourceLocation SourceManager::expansion_location(const SourceSite &site) const {
+  if (!site.expansion) return site.location;
+  return std::get<MacroExpansion>(_expansions.at(_expansions.root(site.expansion))).invocation_site;
+}
+
+support::PresumedLocation SourceManager::presumed_location(const Token &tok) const {
+  return presumed_location(expansion_location(tok));
+}
+
+support::PresumedLocation SourceManager::presumed_location(const support::SourceLocation &location) const {
+  return _line_directives.presumed_location(location.file, location.physical_line());
+}
+
+u32 SourceManager::presumed_line(const Token &tok) const { return presumed_location(tok).line; }
+
+support::SourceFileID SourceManager::presumed_file(const Token &tok) const { return presumed_location(tok).file; }
+
+} // namespace pepp::tc::c

@@ -1,0 +1,6 @@
+TranslationUnit
+`-Declaration <1:5> 'size' #1 'int (void)' linkage=external definition
+  `-CompoundStatement
+    `-ReturnStatement <1:18>
+      `-Conversion <1:25> 'int' <implicit>
+        `-SizeofAlignofExpression <1:25> 'unsigned int' sizeof 'int' 4

@@ -1,0 +1,183 @@
+TranslationUnit
+|-Declaration <2:7> 'x' #1 'char *' linkage=external duration=static tentative definition
+|-Declaration <3:6> 'returns_parameter' #3 'long (int, int)' linkage=external definition
+| |-Parameter <3:24> (unnamed) #0 'int'
+| |-Parameter <3:33> 'x' #2 'int'
+| `-CompoundStatement
+|   `-ReturnStatement <3:38>
+|     `-Conversion <3:45> 'long' <implicit>
+|       `-IdentifierReference <3:45> 'int' lvalue 'x' #2
+|-Declaration <4:6> 'returns_nothing' #4 'void (void)' linkage=external definition
+| `-CompoundStatement
+|   `-ReturnStatement <4:30>
+|-Declaration <5:7> 'x' #1 'char *' linkage=external duration=static tentative definition
+|-Declaration <6:6> 'hides' #6 'void (void)' linkage=external definition
+| `-CompoundStatement
+|   `-DeclarationStatement <6:20>
+|     `-Declaration <6:24> 'x' #7 'int' linkage=none duration=automatic definition
+|-Declaration <9:5> 'adjusted' #9 'int (int *)' linkage=external definition
+| |-Parameter <9:18> 'a' #8 'int *'
+| `-CompoundStatement
+|   `-ReturnStatement <9:26>
+|     `-Conversion <9:33> 'int' <implicit>
+|       `-SizeofAlignofExpression <9:33> 'unsigned int' sizeof 'int *' 2
+|-Declaration <13:5> 'blocks' #12 'int (int)' linkage=external definition
+| |-Parameter <13:16> 'x' #11 'int'
+| `-CompoundStatement
+|   |-DeclarationStatement <14:3>
+|   |-DeclarationStatement <15:3>
+|   | |-Declaration <15:7> 'y' #13 'int' linkage=none duration=automatic definition
+|   | | `-Conversion <15:11> 'int' <implicit>
+|   | |   `-IdentifierReference <15:11> 'int' lvalue 'x' #11
+|   | `-Declaration <15:15> 'p' #14 'int *' linkage=none duration=automatic definition
+|   |   `-AddressOfExpression <15:19> 'int *'
+|   |     `-IdentifierReference <15:20> 'int' lvalue 'y' #13
+|   |-CompoundStatement <16:3>
+|   | |-DeclarationStatement <17:5>
+|   | |-DeclarationStatement <18:5>
+|   | | `-Declaration <18:7> 'z' #16 'T':'long' linkage=none duration=automatic definition
+|   | |   `-Conversion <18:11> 'T':'long' <implicit>
+|   | |     `-IndirectionExpression <18:11> 'int' lvalue
+|   | |       `-Conversion <18:12> 'int *' <implicit>
+|   | |         `-IdentifierReference <18:12> 'int *' lvalue 'p' #14
+|   | `-CompoundStatement <19:5>
+|   |   |-DeclarationStatement <19:7>
+|   |   | `-Declaration <19:11> 'T' #17 'int' linkage=none duration=automatic definition
+|   |   |   `-IntegerConstant <19:15> 'int' 1
+|   |   `-ReturnStatement <19:18>
+|   |     `-Conversion <19:25> 'int' <implicit>
+|   |       `-IdentifierReference <19:25> 'int' lvalue 'T' #17
+|   |-ReturnStatement <21:3>
+|   | `-Conversion <21:10> 'int' <implicit>
+|   |   `-SizeofAlignofExpression <21:10> 'unsigned int' sizeof 'T':'char' 1
+|   |-ExpressionStatement <22:3>
+|   | `-AssignmentExpression <22:5> 'int' '='
+|   |   |-IdentifierReference <22:3> 'int' lvalue 'x' #11
+|   |   `-Conversion <22:7> 'int' <implicit>
+|   |     `-IdentifierReference <22:7> 'int' lvalue 'y' #13
+|   `-ExpressionStatement <23:3>
+|-Declaration <27:6> 'branches' #20 'void (int, int)' linkage=external definition
+| |-Parameter <27:19> 'x' #18 'int'
+| |-Parameter <27:26> 'y' #19 'int'
+| `-CompoundStatement
+|   `-IfStatement <28:3>
+|     |-Conversion <28:7> 'int' <implicit>
+|     | `-IdentifierReference <28:7> 'int' lvalue 'x' #18
+|     `-IfStatement <28:10>
+|       |-Conversion <28:14> 'int' <implicit>
+|       | `-IdentifierReference <28:14> 'int' lvalue 'y' #19
+|       |-ExpressionStatement <28:17>
+|       `-ExpressionStatement <28:24>
+|         `-AssignmentExpression <28:26> 'int' '='
+|           |-IdentifierReference <28:24> 'int' lvalue 'x' #18
+|           `-IntegerConstant <28:28> 'int' 0
+|-Declaration <32:6> 'loops' #22 'void (int)' linkage=external definition
+| |-Parameter <32:16> 'x' #21 'int'
+| `-CompoundStatement
+|   |-WhileStatement <33:3>
+|   | |-Conversion <33:10> 'int' <implicit>
+|   | | `-IdentifierReference <33:10> 'int' lvalue 'x' #21
+|   | `-DoStatement <33:13>
+|   |   |-CompoundStatement <33:16>
+|   |   | |-CompoundStatement <33:18>
+|   |   | | `-BreakStatement <33:20>
+|   |   | `-ContinueStatement <33:29>
+|   |   `-Conversion <33:48> 'int' <implicit>
+|   |     `-IdentifierReference <33:48> 'int' lvalue 'x' #21
+|   |-ForStatement <34:3>
+|   | |-init: DeclarationStatement <34:8>
+|   | | `-Declaration <34:12> 'i' #23 'int' linkage=none duration=automatic definition
+|   | |   `-IntegerConstant <34:16> 'int' 0
+|   | |-condition: BinaryExpression <34:21> 'int' '<'
+|   | | |-Conversion <34:19> 'int' <implicit>
+|   | | | `-IdentifierReference <34:19> 'int' lvalue 'i' #23
+|   | | `-Conversion <34:23> 'int' <implicit>
+|   | |   `-IdentifierReference <34:23> 'int' lvalue 'x' #21
+|   | |-increment: IncrementExpression <34:27> 'int' postfix '++' ComputeLHSTy='int' ComputeResultTy='int'
+|   | | `-IdentifierReference <34:26> 'int' lvalue 'i' #23
+|   | `-body: ContinueStatement <34:31>
+|   |-ForStatement <35:3>
+|   | `-body: BreakStatement <35:12>
+|   `-ForStatement <36:3>
+|     |-init: ExpressionStatement <36:8>
+|     | `-AssignmentExpression <36:10> 'int' '='
+|     |   |-IdentifierReference <36:8> 'int' lvalue 'x' #21
+|     |   `-IntegerConstant <36:12> 'int' 0
+|     |-condition: Conversion <36:15> 'int' <implicit>
+|     | `-IdentifierReference <36:15> 'int' lvalue 'x' #21
+|     `-body: ExpressionStatement <36:19>
+|-Declaration <40:6> 'switches' #25 'void (int)' linkage=external definition
+| |-Parameter <40:19> 'x' #24 'int'
+| `-CompoundStatement
+|   `-SwitchStatement <41:3>
+|     |-Conversion <41:11> 'int' <implicit>
+|     | `-Conversion <41:11> 'T':'char' <explicit>
+|     |   `-Conversion <41:14> 'int' <implicit>
+|     |     `-IdentifierReference <41:14> 'int' lvalue 'x' #24
+|     `-CompoundStatement <41:17>
+|       |-LabeledStatement <42:3> case 1
+|       | `-IfStatement <42:11>
+|       |   |-Conversion <42:15> 'int' <implicit>
+|       |   | `-IdentifierReference <42:15> 'int' lvalue 'x' #24
+|       |   `-LabeledStatement <42:18> case 4
+|       |     `-BreakStatement <42:26>
+|       |-LabeledStatement <43:3> default
+|       | `-SwitchStatement <43:12>
+|       |   |-SizeofAlignofExpression <43:20> 'unsigned int' sizeof 'int' 2
+|       |   | `-IdentifierReference <43:27> 'int' lvalue 'x' #24
+|       |   `-CompoundStatement <43:30>
+|       |     `-LabeledStatement <43:32> case 65535
+|       |       `-LabeledStatement <43:41> case 1
+|       |         `-LabeledStatement <43:49> default
+|       |           `-BreakStatement <43:58>
+|       |-LabeledStatement <44:3> case 2
+|       |-DeclarationStatement <44:11>
+|       | `-Declaration <44:15> 'w' #26 'int' linkage=none duration=automatic definition
+|       `-LabeledStatement <45:3> case 3
+|         `-LabeledStatement <45:11> 'U'
+|-Declaration <49:6> 'jumps' #27 'void (void)' linkage=external definition
+| `-CompoundStatement
+|   |-GotoStatement <50:3> 'T'
+|   |-CompoundStatement <51:3>
+|   | `-LabeledStatement <51:5> 'inner'
+|   |   `-ExpressionStatement <51:12>
+|   `-LabeledStatement <52:3> 'T'
+|     `-GotoStatement <52:6> 'inner'
+|-Declaration <56:6> 'evaluated' #31 'void (int, char (*)[*], char (*)[*])' linkage=external definition
+| |-Parameter <56:20> 'n' #28 'int'
+| |-Parameter <56:30> 'p' #29 'char (*)[*]'
+| |-Parameter <56:52> 'q' #30 'char (*)[*]'
+| | `-typeof: CommaExpression <56:47> 'char (*)[*]'
+| |   |-IncrementExpression <56:45> 'int' postfix '++' ComputeLHSTy='int' ComputeResultTy='int'
+| |   | `-IdentifierReference <56:44> 'int' lvalue 'n' #28
+| |   `-Conversion <56:49> 'char (*)[*]' <implicit>
+| |     `-IdentifierReference <56:49> 'char (*)[*]' lvalue 'p' #29
+| `-CompoundStatement
+|   |-DeclarationStatement <57:3>
+|   | |-typeof: CommaExpression <57:13> 'char (*)[*]'
+|   | | |-IncrementExpression <57:11> 'int' postfix '++' ComputeLHSTy='int' ComputeResultTy='int'
+|   | | | `-IdentifierReference <57:10> 'int' lvalue 'n' #28
+|   | | `-Conversion <57:15> 'char (*)[*]' <implicit>
+|   | |   `-IdentifierReference <57:15> 'char (*)[*]' lvalue 'p' #29
+|   | `-Declaration <57:18> 'r' #32 'char (*)[*]' linkage=none duration=automatic definition
+|   |-DeclarationStatement <58:3>
+|   | |-Typedef 'row':'char[*]'
+|   | `-Typedef 'rows':'char (*)[*]'
+|   |-ExpressionStatement <59:3>
+|   | `-Conversion <59:3> 'void' <explicit>
+|   |   `-Conversion <59:9> 'char (*)[*]' <explicit>
+|   |     |-SizeofAlignofExpression <59:25> 'unsigned int' sizeof 'char (*[1])[*]' 2
+|   |     | `-typeof: ParenthesizedExpression <59:39> 'char (*)[*]'
+|   |     |   `-CommaExpression <59:43> 'char (*)[*]'
+|   |     |     |-IncrementExpression <59:41> 'int' postfix '++' ComputeLHSTy='int' ComputeResultTy='int'
+|   |     |     | `-IdentifierReference <59:40> 'int' lvalue 'n' #28
+|   |     |     `-Conversion <59:45> 'char (*)[*]' <implicit>
+|   |     |       `-IdentifierReference <59:45> 'char (*)[*]' lvalue 'p' #29
+|   |     `-typeof: CommaExpression <59:20> 'char (*)[*]'
+|   |       |-IncrementExpression <59:18> 'int' postfix '++' ComputeLHSTy='int' ComputeResultTy='int'
+|   |       | `-IdentifierReference <59:17> 'int' lvalue 'n' #28
+|   |       `-Conversion <59:22> 'char (*)[*]' <implicit>
+|   |         `-IdentifierReference <59:22> 'char (*)[*]' lvalue 'p' #29
+|   `-ExpressionStatement <60:3>
+|     `-SizeofAlignofExpression <60:3> 'unsigned int' sizeof 'char *' 2
+`-tentative_definition: Declaration <5:7> 'x' #1 'char *' linkage=external duration=static definition

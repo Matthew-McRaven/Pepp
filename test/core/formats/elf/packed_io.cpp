@@ -36,7 +36,7 @@ std::vector<u8> file_bytes(const std::string &path) {
 }
 } // namespace
 
-TEST_CASE("Serialize a growable ELF", "[scope:elf][kind:unit][arch:*]") {
+TEST_CASE("Serialize a growable ELF", "[scope:core][scope:core.formats][kind:unit][arch:*][!throws]") {
   const std::vector<u8> contents{0x01, 0x02, 0x03};
   PackedGrowableElfLE32 elf(ElfFileType::ET_EXEC, ElfMachineType::EM_PEP10, ElfABI::ELFOSABI_NONE);
   ensure_section_header_table(elf);

@@ -14,11 +14,19 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
+#include <stdexcept>
+#include <utility>
 #include "core/integers.h"
 
 namespace pep {
 // Registers available in any Pep architecture
 enum class Register : u8 { A, X, SP, PC, IS, OS, INVALID };
+
+// Returns a register's DWARF number. No ABI document assigns the numbers, so follow the order of Register.
+constexpr u16 dwarf_register_number(Register reg) {
+  if (reg >= Register::INVALID) throw std::logic_error("dwarf_register_number: not a register");
+  return std::to_underlying(reg);
+}
 
 enum class StatusBit : u8 { N, Z, V, C, INVALID };
 } // namespace pep

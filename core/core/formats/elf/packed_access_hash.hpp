@@ -29,7 +29,7 @@ namespace pepp::bts {
  *   https://flapenguin.me/elf-dt-hash
  *   https://refspecs.linuxfoundation.org/elf/gabi4+/ch5.dynamic.html#hash
  *
- * Hash table has 2 u32 headers: nbuckets, symndx, maskwords, shift.
+ * Hash table has 2 u32 headers: nbuckets, nchains.
  * layout is roughly:
  * template <ElfBits B> struct {
  *   u32 nbuckets, nchains;
@@ -157,7 +157,7 @@ PackedHashedSymbolAccessor<B, E, Const>::PackedHashedSymbolAccessor(Shdr &shdr_h
 
 template <ElfBits B, ElfEndian E, bool Const>
 u32 PackedHashedSymbolAccessor<B, E, Const>::find_hashed_symbol(std::string_view name) const noexcept {
-  const auto hash = ::pepp::elf_hash(name);
+  const auto hash = elf_hash(name);
   const auto nbucket = this->nbuckets(), nchain = this->nchains();
   if (nbucket == 0 || nchain == 0) return 0;
   const auto bucket = this->buckets(), chain = this->chains();

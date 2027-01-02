@@ -303,10 +303,10 @@ std::vector<uint8_t> load_file(const std::string &filename) {
   return std::vector<uint8_t>(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
 }
 
-RVEmuTask::RVEmuTask(const Arguments args, std::string fname, QObject *parent)
-    : Task(parent), args(args), fname(fname) {}
+RVEmuTask::RVEmuTask(const Arguments args, std::string fname)
+    : args(args), fname(fname) {}
 
-void RVEmuTask::run() {
+int RVEmuTask::run() {
 
   using ElfHeader = typename riscv::Elf<uint32_t>::Header;
   std::vector<std::string> prog_args = args.prog_args;
@@ -375,12 +375,12 @@ void RVEmuTask::run() {
     else if (binary[4] == riscv::ELFCLASS32) ret_val = run_program<uint32_t>(this->args, binary, is_dynamic, prog_args);
     else {
       spdlog::error("Unknown ELF class {}", binary[4]);
-      return emit finished(1);
+      return 1;
     }
-    return emit finished(ret_val);
+    return ret_val;
   } catch (const std::exception &e) {
     std::cerr << fmt::format("Exception: {}", e.what());
-    return emit finished(2);
+    return 2;
   }
 }
 
@@ -424,6 +424,6 @@ void register_rvemu(CLI::App &app, task_factory_t &task, detail::SharedFlags &fl
   rvemu->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;
 
-    task = [&](QObject *parent) { return new RVEmuTask(args, prog_str, parent); };
+    task = [&]() { return std::make_unique<RVEmuTask>(args, prog_str); };
   });
 }

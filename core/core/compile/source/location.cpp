@@ -1,6 +1,6 @@
 #include "./location.hpp"
 
-pepp::tc::support::Location::Location(uint16_t r, uint16_t c) : row(r), column(c) {}
+pepp::tc::support::Location::Location(u32 r, u32 c) : row(r), column(c) {}
 
 bool pepp::tc::support::Location::valid() const { return row != INVALID && column != INVALID; }
 

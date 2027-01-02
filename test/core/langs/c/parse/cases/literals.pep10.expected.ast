@@ -1,0 +1,64 @@
+TranslationUnit
+|-Declaration <2:5> 'plain' #1 'int' linkage=external duration=static definition
+| `-IntegerConstant <2:13> 'int' 97
+|-Declaration <2:18> 'utf8' #2 'int' linkage=external duration=static definition
+| `-Conversion <2:25> 'int' <implicit>
+|   `-IntegerConstant <2:25> 'unsigned char' 98
+|-Declaration <2:32> 'utf16' #3 'int' linkage=external duration=static definition
+| `-Conversion <2:40> 'int' <implicit>
+|   `-IntegerConstant <2:40> 'unsigned short' 99
+|-Declaration <2:46> 'utf32' #4 'int' linkage=external duration=static definition
+| `-Conversion <2:54> 'int' <implicit>
+|   `-IntegerConstant <2:54> 'unsigned long' 100
+|-Declaration <2:60> 'wide' #5 'int' linkage=external duration=static definition
+| `-Conversion <2:67> 'int' <implicit>
+|   `-IntegerConstant <2:67> 'long' 101
+|-Declaration <5:7> 'from_integer' #6 'float' linkage=external duration=static definition
+| `-Conversion <5:22> 'float' <implicit>
+|   `-IntegerConstant <5:22> 'int' 1
+|-Declaration <5:25> 'folded' #7 'float' linkage=external duration=static definition
+| `-BinaryExpression <5:43> 'float' '+'
+|   |-Conversion <5:34> 'float' <explicit>
+|   | `-IntegerConstant <5:41> 'int' 1
+|   `-UnaryExpression <5:45> 'float' '-'
+|     `-Conversion <5:46> 'float' <explicit>
+|       `-IntegerConstant <5:53> 'int' 2
+|-Declaration <5:56> 'in_parentheses' #8 'float' linkage=external duration=static definition
+| `-ParenthesizedExpression <5:73> 'float'
+|   `-Conversion <5:74> 'float' <explicit>
+|     `-IntegerConstant <5:81> 'int' 1
+|-Declaration <5:85> 'exact' #9 'float' linkage=external duration=static definition
+| `-FloatingConstant <5:93> 'float' 1.5
+|-Declaration <6:5> 'from_sum' #10 'int' linkage=external duration=static definition
+| `-Conversion <6:20> 'int' <implicit>
+|   `-BinaryExpression <6:20> 'double' '+'
+|     |-FloatingConstant <6:16> 'double' 2.5
+|     `-Conversion <6:22> 'double' <implicit>
+|       `-IntegerConstant <6:22> 'int' 1
+|-Declaration <6:25> 'from_cast' #11 'int' linkage=external duration=static definition
+| `-Conversion <6:37> 'int' <explicit>
+|   `-FloatingConstant <6:42> 'double' 1.5
+|-Declaration <6:47> 'from_float' #12 'int' linkage=external duration=static definition
+| `-Conversion <6:60> 'int' <implicit>
+|   `-Conversion <6:60> 'float' <explicit>
+|     `-FloatingConstant <6:67> 'double' 1.5
+|-Declaration <10:10> 'joined' #13 'unsigned int' linkage=external duration=static definition
+| `-SizeofAlignofExpression <10:19> 'unsigned int' sizeof 'char[3]' 3
+|   `-ParenthesizedExpression <10:25> 'char[3]' lvalue
+|     `-StringLiteral <10:26> 'char[3]' lvalue "ab\000" unit='char'
+|-Declaration <10:36> 'from_macro' #14 'unsigned int' linkage=external duration=static definition
+| `-SizeofAlignofExpression <10:49> 'unsigned int' sizeof 'char[5]' 5
+|   `-ParenthesizedExpression <10:55> 'char[5]' lvalue
+|     `-StringLiteral <9:13> 'char[5]' lvalue "xy\000z\000" unit='char'
+|-Declaration <11:10> 'one_prefix' #15 'unsigned int' linkage=external duration=static definition
+| `-SizeofAlignofExpression <11:23> 'unsigned int' sizeof 'long[4]' 16
+|   `-ParenthesizedExpression <11:29> 'long[4]' lvalue
+|     `-StringLiteral <11:30> 'long[4]' lvalue "\000\000\000a\000\000\000b\000\000\000c\000\000\000\000" unit='long'
+|-Declaration <11:45> 'same_prefix' #16 'unsigned int' linkage=external duration=static definition
+| `-SizeofAlignofExpression <11:59> 'unsigned int' sizeof 'unsigned char[2]' 2
+|   `-ParenthesizedExpression <11:65> 'unsigned char[2]' lvalue
+|     `-StringLiteral <11:66> 'unsigned char[2]' lvalue "q\000" unit='unsigned char'
+`-Declaration <12:13> 'pointer' #17 'const char *' linkage=external duration=static definition
+  `-Conversion <12:23> 'const char *' <implicit>
+    `-Conversion <12:23> 'char *' <decay>
+      `-StringLiteral <12:23> 'char[3]' lvalue "pq\000" unit='char'

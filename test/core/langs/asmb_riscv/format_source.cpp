@@ -13,40 +13,31 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/asmb_riscv/text_format.hpp"
 #include <array>
-#include <catch.hpp>
 #include <fmt/format.h>
 #include <fmt/ranges.h>
 #include <string>
-#include "core/langs/asmb/diagnostic_table.hpp"
+#include "asmb_parser.hpp"
 #include "core/langs/asmb_riscv/parser.hpp"
+#include "core/langs/asmb_riscv/text_format.hpp"
 
 namespace {
-static auto data = [](auto str) { return pepp::tc::support::SeekableData{std::string(str)}; };
-
 // Parse one line and format it. Failure to parse terminates test.
 std::string parse_format(const std::string &source) {
-  pepp::tc::DiagnosticTable diag;
-  auto parser = pepp::tc::parser::RISCVParser(data(source));
-  auto lines = parser.parse(diag);
-  CAPTURE(source);
-  REQUIRE(diag.count() == 0);
+  pepp::tc::asmb::Context ctx;
+  const auto lines = asmb_test::parse<pepp::tc::asmb_riscv::Parser>(ctx, source);
   REQUIRE(lines.size() == 1);
-  return pepp::tc::riscv_format_source(lines[0].get());
+  return pepp::tc::asmb_riscv::format_source(lines[0]);
 }
 
 // Parse a multi-line program and format every line, joined by '\n'.
 std::string parse_format_all(const std::string &source) {
-  pepp::tc::DiagnosticTable diag;
-  auto parser = pepp::tc::parser::RISCVParser(data(source));
-  auto lines = parser.parse(diag);
-  CAPTURE(source);
-  REQUIRE(diag.count() == 0);
+  pepp::tc::asmb::Context ctx;
+  const auto lines = asmb_test::parse<pepp::tc::asmb_riscv::Parser>(ctx, source);
   std::string ret;
   for (size_t it = 0; it < lines.size(); it++) {
     if (it != 0) ret += '\n';
-    ret += pepp::tc::riscv_format_source(lines[it].get());
+    ret += pepp::tc::asmb_riscv::format_source(lines[it]);
   }
   return ret;
 }
@@ -56,7 +47,7 @@ struct Case {
   const char *expected;
 };
 
-static const std::array<Case, 30> CASES{{
+static const auto CASES = std::to_array<Case>({
     {"add x1, x2, x3", "         add     x1, x2, x3"},                  // R: rd, rs1, rs2
     {"addi x1, x2, -12", "         addi    x1, x2, -12"},               // I_ALU, negative decimal
     {"slli x1, x2, 5", "         slli    x1, x2, 5"},                   // I_Shift: shamt
@@ -75,6 +66,7 @@ static const std::array<Case, 30> CASES{{
     {"mv x1, x2", "         mv      x1, x2"},                           // rd, rs
     {"seqz x1, x2", "         seqz    x1, x2"},                         // rd, rs1
     {"snez x1, x2", "         snez    x1, x2"},                         // rd, rs2
+    {"sgtu x1, x2, x3", "         sgtu    x1, x2, x3"},                 // rd, rs2, rs1
     {"fence rw, wr", "         fence   rw, rw"},                        // orderings unpacked from the immediate
     {"fence w, 0", "         fence   w, 0"},                            // empty ordering prints as 0
     {"fence", "         fence"},                                        // fence iorw, iorw
@@ -87,11 +79,24 @@ static const std::array<Case, 30> CASES{{
     {".word 5", "         .word   5"},                                  // literal directive
     {".byte 1", "         .byte   1"},                                  // literal directive
     {"bar: .equ 5", "bar:     .equ    5"},                              // equate directive
-}};
+    {".set bar, foo + 4", "bar:     .equ    foo + 4"},                  // equate directive in the form of GNU as
+    {".file 1 \"a.c\"", "         .file   1 \"a.c\""},                  // file directive
+    {".file \"a.c\"", "         .file   \"a.c\""},                      // file directive without a number
+    {".ident \"text\"", "         .ident  \"text\""},                   // ident directive
+    {".comm foo, 24", "         .comm   foo, 24, 16"},                  // common directive
+    {".globl foo", "         .globl  foo"},                             // symbol directive
+    {".type foo, %function", "         .type   foo, @function"},        // type directive
+    {".option norelax", "         .option norelax"},                    // option directive
+    {".attribute 4, 16", "         .attribute 4, 16"},                  // attribute directive
+    {".size foo, 4", "         .size   foo, 4"},                        // size directive
+    {R"(.ascii "\0001\x41ff\n\v")", R"(         .ascii  "\0001\377\n\013")"},
+    {".section .rodata.str1.4,\"aMS\",@progbits,1", "         .section \".rodata.str1.4\", \"a\", @progbits"},
+    {".bss", "         .section \".bss\", \"aw\", @nobits"},
+});
 } // namespace
 
 TEST_CASE("RISCV ASM source formatting",
-          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:riscv][!throws]") {
+          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
   SECTION("a line formats back to its canonical spelling") {
     // Source on the left, the text it must format to on the right. Columns are 9/8/18 wide, and
     // trailing space is trimmed, so a line with no comment ends at its last operand.
@@ -104,10 +109,15 @@ TEST_CASE("RISCV ASM source formatting",
       CHECK(reformatted == c.expected);
     }
   }
+  SECTION(".loc directive after its .file directive") {
+    const std::string expected = "         .file   1 \"a.c\"\n         .loc    1 2 3";
+    CHECK(parse_format_all(".file 1 \"a.c\"\n.loc 1 2 3") == expected);
+    CHECK(parse_format_all(expected) == expected);
+  }
 }
 
 TEST_CASE("RISCV ASM source formatting of symbol-only lines",
-          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:riscv][!throws]") {
+          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
   // The comment starts in column 35 (9 + 8 + 18 wide columns)
   const std::string comment_pad(31, ' ');
   SECTION("lone symbol") {

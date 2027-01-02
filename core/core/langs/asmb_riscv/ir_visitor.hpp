@@ -18,46 +18,55 @@
 #pragma once
 
 namespace pepp::tc {
-struct LinearIR;
+struct MachineIR;
 struct EmptyLine;
 struct CommentLine;
 struct SymbolLine;
-struct RTypeIR;
-struct ITypeIR;
-struct STypeIR;
-struct BTypeIR;
-struct UTypeIR;
-struct JTypeIR;
-struct DotAlign;
-struct DotLiteral;
-struct DotBlock;
-struct DotEquate;
-struct DotSection;
-struct DotOrg;
-struct DotConditional;
+struct AlignDirective;
+struct LiteralDirective;
+struct BlockDirective;
+struct EquateDirective;
+struct SectionDirective;
+struct OrgDirective;
+struct ConditionalDirective;
+struct FileDirective;
+struct LocDirective;
+struct SizeDirective;
 struct InlineMacroDefinition;
 struct MacroInstantiation;
-struct RISCVIRVisitor {
+} // namespace pepp::tc
+
+namespace pepp::tc::asmb_riscv {
+struct IntegerInstruction;
+struct SymbolDirective;
+struct OptionDirective;
+struct AttributeDirective;
+struct IdentDirective;
+struct CommonDirective;
+struct IRVisitor {
   virtual void visit(const EmptyLine *) = 0;
   virtual void visit(const SymbolLine *) = 0;
   virtual void visit(const CommentLine *) = 0;
-  virtual void visit(const RTypeIR *) = 0;
-  virtual void visit(const ITypeIR *) = 0;
-  virtual void visit(const STypeIR *) = 0;
-  virtual void visit(const BTypeIR *) = 0;
-  virtual void visit(const UTypeIR *) = 0;
-  virtual void visit(const JTypeIR *) = 0;
-  virtual void visit(const DotAlign *) = 0;
-  virtual void visit(const DotLiteral *) = 0;
-  virtual void visit(const DotBlock *) = 0;
-  virtual void visit(const DotEquate *) = 0;
-  virtual void visit(const DotSection *) = 0;
-  virtual void visit(const DotOrg *) = 0;
-  virtual void visit(const DotConditional *) = 0;
+  virtual void visit(const IntegerInstruction *) = 0;
+  virtual void visit(const AlignDirective *) = 0;
+  virtual void visit(const LiteralDirective *) = 0;
+  virtual void visit(const BlockDirective *) = 0;
+  virtual void visit(const EquateDirective *) = 0;
+  virtual void visit(const SectionDirective *) = 0;
+  virtual void visit(const OrgDirective *) = 0;
+  virtual void visit(const ConditionalDirective *) = 0;
+  virtual void visit(const FileDirective *) = 0;
+  virtual void visit(const LocDirective *) = 0;
+  virtual void visit(const SizeDirective *) = 0;
+  virtual void visit(const SymbolDirective *) = 0;
+  virtual void visit(const OptionDirective *) = 0;
+  virtual void visit(const AttributeDirective *) = 0;
+  virtual void visit(const IdentDirective *) = 0;
+  virtual void visit(const CommonDirective *) = 0;
   virtual void visit(const InlineMacroDefinition *) = 0;
   virtual void visit(const MacroInstantiation *) = 0;
-  void accept(const LinearIR *line);
+  void accept(const MachineIR *line);
 };
-void accept(RISCVIRVisitor &visitor, const LinearIR *line);
+void accept(IRVisitor &visitor, const MachineIR *line);
 
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb_riscv

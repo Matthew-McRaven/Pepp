@@ -1,0 +1,10 @@
+#name: QEMU runs a program printing through the built-in C library
+#run: cc -march=rv32i -O0 -o libc libc.c
+#run: qemu-riscv32 -march=rv32i libc
+#run: cc -march=rv32i -O1 -o libc libc.c
+#run: qemu-riscv32 -march=rv32i libc
+
+A3yyyy out
+ 7
+A3yyyy out
+ 7

@@ -1,0 +1,34 @@
+TranslationUnit
+|-Declaration <3:20> 'row' #2 'int *const restrict[2]' linkage=external duration=static tentative definition
+|-Declaration <4:5> 'one' #3 'int' linkage=external duration=static tentative definition
+|-Declaration <6:15> 'sizes' #4 'unsigned long[5]' linkage=external duration=static definition
+| `-InitializerList
+|   |-[0]: Conversion <7:5> 'unsigned long' <implicit>
+|   | `-SizeofAlignofExpression <7:5> 'unsigned int' sizeof 'int (*)[3]' 4
+|   |-[1]: Conversion <7:25> 'unsigned long' <implicit>
+|   | `-SizeofAlignofExpression <7:25> 'unsigned int' sizeof 'int *const restrict[2]' 8
+|   |   `-IdentifierReference <7:32> 'int *const restrict[2]' lvalue 'row' #2
+|   |-[2]: Conversion <7:37> 'unsigned long' <implicit>
+|   | `-SizeofAlignofExpression <7:37> 'unsigned int' alignof 'long' 4
+|   |-[3]: Conversion <7:64> 'unsigned long' <implicit>
+|   | `-BinaryExpression <7:64> 'unsigned int' '*'
+|   |   |-SizeofAlignofExpression <7:52> 'unsigned int' sizeof 'Row':'int *[2]' 8
+|   |   `-Conversion <7:66> 'unsigned int' <implicit>
+|   |     `-IntegerConstant <7:66> 'int' 2
+|   `-[4]: Conversion <7:81> 'unsigned long' <implicit>
+|     `-BinaryExpression <7:81> 'unsigned int' '+'
+|       |-SizeofAlignofExpression <7:69> 'unsigned int' sizeof 'int' 4
+|       | `-ParenthesizedExpression <7:75> 'int' lvalue
+|       |   `-IdentifierReference <7:76> 'int' lvalue 'one' #3
+|       `-Conversion <7:83> 'unsigned int' <implicit>
+|         `-IntegerConstant <7:83> 'int' 1
+|-Declaration <16:6> 'offsets' #5 'char[28]' linkage=external duration=static tentative definition
+|-Declaration <17:15> 'inner' #6 'unsigned long' linkage=external duration=static definition
+| `-Conversion <17:23> 'unsigned long' <implicit>
+|   `-IntegerConstant <17:23> 'unsigned int' 4
+|-Declaration <17:64> 'end' #7 'unsigned long' linkage=external duration=static definition
+| `-Conversion <17:70> 'unsigned long' <implicit>
+|   `-IntegerConstant <17:70> 'unsigned int' 32
+|-tentative_definition: Declaration <3:20> 'row' #2 'int *const restrict[2]' linkage=external duration=static definition
+|-tentative_definition: Declaration <4:5> 'one' #3 'int' linkage=external duration=static definition
+`-tentative_definition: Declaration <16:6> 'offsets' #5 'char[28]' linkage=external duration=static definition

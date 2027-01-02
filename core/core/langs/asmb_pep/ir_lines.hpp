@@ -16,60 +16,50 @@
  */
 
 #pragma once
-#include <memory>
 #include <optional>
-#include <string_view>
-#include "core/compile/ir_linear/attr_argument.hpp"
-#include "core/compile/ir_linear/line_base.hpp"
-#include "core/compile/ir_linear/line_dot.hpp"
-#include "core/langs/asmb_pep/ir_attributes.hpp"
+#include <type_traits>
+#include "core/arch/pepx/isa/pep_instructions.hpp"
+#include "core/compile/ir_machine/line/base.hpp"
+#include "core/compile/ir_machine/line/directive.hpp"
+#include "core/compile/ir_machine/operand.hpp"
+#include "core/integers.h"
 
-namespace pepp::tc {
-enum class PepIRType : int { Monadic = static_cast<int>(LinearIRType::FirstUser), Dyadic, DotAnnotate };
+namespace pepp::tc::asmb_pep {
+enum class IRType : int { Instruction = static_cast<int>(MachineIR::Type::FirstUser), AnnotateDirective };
 
-struct MonadicInstruction : public LinearIR {
-  static constexpr int TYPE = static_cast<int>(PepIRType::Monadic);
-  explicit MonadicInstruction(PepMnemonic m) : mnemonic(m) {}
-  const AAttribute *attribute(int type) const override;
-  void insert(std::unique_ptr<AAttribute> attr) override;
-  std::optional<u64> object_size(u64 base_address) const override;
-  int type() const override;
-  PepMnemonic mnemonic;
-};
+struct InstructionLine;
 
-struct DyadicInstruction : public LinearIR {
-  static constexpr int TYPE = static_cast<int>(PepIRType::Dyadic);
-  DyadicInstruction(PepMnemonic m, PepAddrMode am, Argument arg) : mnemonic(m), addr_mode(am), argument(arg) {}
-  const AAttribute *attribute(int type) const override;
-  void insert(std::unique_ptr<AAttribute> attr) override;
-  std::optional<u64> object_size(u64 base_address) const override;
-  int type() const override;
-  PepMnemonic mnemonic;
-  PepAddrMode addr_mode;
-  Argument argument;
-};
-
-// Values of an instruction's operands as parsed.
-struct PepParsedOperands {
-  std::shared_ptr<pepp::ast::IRValue> value;
+// One Pep instruction. The ISA row it points at must outlive the instruction.
+struct Instruction {
+  using Line = InstructionLine;
+  const pep::InstructionDefinition *row = nullptr;
   pep::AddrMode mode = pep::AddrMode::INVALID;
+  // True if the line belongs to a volatile access, which optimizations must not change. False for parsed source.
+  bool is_volatile = false;
+  // The operand. Stays std::monostate for a unary row.
+  asmb::Operand operand;
 };
 
-// Select the subclass based on the descriptor.
-std::shared_ptr<LinearIR> make_instruction(std::string_view name, const pep::MnemonicDescriptor &mn,
-                                           const PepParsedOperands &operands);
+struct InstructionLine : public MachineIR {
+  static constexpr int TYPE = static_cast<int>(IRType::Instruction);
+  explicit InstructionLine(Instruction instruction) : instruction(instruction) {}
+  std::optional<u64> object_code_size(u64 base_address) const override;
+  int type() const override;
+  Instruction instruction;
+};
 
-struct DotAnnotate : public LinearIR {
-  static constexpr int TYPE = static_cast<int>(PepIRType::DotAnnotate);
+struct AnnotateDirective : public MachineIR {
+  static constexpr int TYPE = static_cast<int>(IRType::AnnotateDirective);
   enum class Which { END, EXPORT, INPUT, OUTPUT, SCALL } which;
   // Arg is an identifier, except for END, which has none
-  DotAnnotate(Which dir, Argument arg);
-  const AAttribute *attribute(int type) const override;
-  void insert(std::unique_ptr<AAttribute> attr) override;
+  AnnotateDirective(Which dir, asmb::Operand arg);
+  const asmb::Operand *directive_argument() const override { return &argument; }
   int type() const override;
-  Argument argument;
+  asmb::Operand argument;
 };
 
-bool defines_symbol(const LinearIR &line);
+bool defines_symbol(const MachineIR &line);
 
-} // namespace pepp::tc
+static_assert(std::is_trivially_destructible_v<InstructionLine>);
+static_assert(std::is_trivially_destructible_v<AnnotateDirective>);
+} // namespace pepp::tc::asmb_pep

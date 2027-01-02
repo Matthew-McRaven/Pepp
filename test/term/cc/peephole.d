@@ -1,0 +1,26 @@
+#name: cc deletes redundant loads and runs the peephole pass from -O1, and each pass's -f option overrides that default
+#run: cc -O1 -fno-peephole2 -S -o - peephole.c
+#run: cc -O1 -fno-gcse-after-reload -S -o - peephole.c
+#run: cc -fno-peephole2 -fpeephole2 -fno-gcse-after-reload -fgcse-after-reload -S -o - peephole.c
+#run: cc -fpeephole2 -fno-peephole2 -O1 -S -o - peephole.c
+
+#...
+         STWA    first,d
+         STWA    second,d
+#...
+         CPWA    0,i
+#...
+         STWA    first,d
+         LDWA    0,i
+#...
+         ADDA    1,i
+         BREQ    \.L\d+
+#...
+         STWA    first,d
+         STWA    second,d
+#...
+         ADDA    1,i
+         BREQ    \.L\d+
+#...
+         CPWA    0,i
+#...

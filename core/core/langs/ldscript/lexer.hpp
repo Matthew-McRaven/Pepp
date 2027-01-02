@@ -14,23 +14,50 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
+#include <string>
 #include <string_view>
-#include "core/compile/lex/lexer.hpp"
+#include <type_traits>
+#include "core/compile/lex/lexer_base.hpp"
+#include "core/compile/lex/punct.hpp"
+#include "core/compile/lex/token_header.hpp"
 
 namespace pepp::tc::ldscript {
 
+enum class CommentKind : u16 {
+  Line,
+  Block,
+};
+
+struct Token : lex::TokenHeader {
+  constexpr lex::Punct punct() const noexcept { return subcategory<lex::Punct>(); }
+  constexpr bool is_assignment() const noexcept {
+    return category == lex::TokenCategory::Punctuator && punct() >= lex::Punct::Eq && punct() <= lex::Punct::RAngle2Eq;
+  }
+  constexpr CommentKind comment_kind() const noexcept { return subcategory<CommentKind>(); }
+  constexpr bool is_name() const noexcept {
+    return category == lex::TokenCategory::Identifier || category == lex::TokenCategory::StringLiteral;
+  }
+};
+
+static_assert(std::is_trivially_destructible_v<Token>);
+
+// Formats tok as Category(text) for diagnostics and tests.
+std::string token_repr(const Token &tok);
 // Returns true if text lexes as a single unquoted name.
 bool is_unquoted_identifier(std::string_view text);
 
-// Lexer for GNU ld scripts. Arithmetic expressions are delegated to the expr sub-parser.
-class Lexer : public lex::ALexer {
+// Lexer for GNU-compatible linker scripts. Arithmetic expressions are delegated to the expr sub-parser.
+class Lexer : public lex::LexerWithArena<Token> {
 public:
-  Lexer(std::shared_ptr<std::unordered_set<std::string>> identifier_pool, support::SeekableData &&data);
-  bool input_remains() const override;
-  std::shared_ptr<lex::Token> next_token() override;
+  using lex::LexerWithArena<Token>::LexerWithArena;
+  // Returns the next token, valid until release_tokens() frees it.
+  Token *next_token();
 
 private:
-  void skip_whitespace();
+  // Lexes the next token without storing it, leaving storage to next_token().
+  Token lex_token();
+  Token make_comment(CommentKind kind, support::Location start, std::string_view text) const noexcept;
+  Token make_punct(lex::Punct kind, support::Location start, std::string_view text) const noexcept;
 };
 
 } // namespace pepp::tc::ldscript

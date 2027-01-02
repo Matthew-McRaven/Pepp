@@ -207,12 +207,16 @@ QSharedPointer<HelpEntry> advanced_root() {
   endless->props = QVariantMap{{"file", QVariant(u":/help/advanced/loops.md"_s)}};
   endless->isWIP = true;
   endless->sortName = "e";
+  auto c_choices = QSharedPointer<HelpEntry>::create(HelpCategory::Category::Text, -1,
+                                                     "Implementation-Defined Behavior in C", "MDText.qml");
+  c_choices->props = QVariantMap{{"file", QVariant(u":/help/c/implementation_defined.md"_s)}};
+  c_choices->sortName = "f";
 
   auto root = QSharedPointer<HelpEntry>::create(HelpCategory::Category::Text, -1, "Advanced Topics", "MDText.qml");
   root->props = QVariantMap{{"file", QVariant(u":/help/advanced/_root.md"_s)}};
   root->isWIP = true;
   root->slug = "adv";
-  root->addChildren({brk_view, watch_expr, dbg_expr, brk_cond, endless});
+  root->addChildren({brk_view, watch_expr, dbg_expr, brk_cond, endless, c_choices});
   return root;
 }
 
@@ -471,7 +475,6 @@ std::array<QSharedPointer<HelpEntry>, 3> examples_root(const pepp::BuiltinRegist
     QString title = u"Figures, %1th Edition"_s.arg(match);
     auto root =
         QSharedPointer<HelpEntry>::create(HelpCategory::Category::Text, bitmask_all_levels(arch), title, "MDText.qml");
-    root->isExternal = reg.using_external_figures();
     root->props = QVariantMap{{"file", QVariant(u":/help/figures.md"_s)}};
     root->addChildren(children);
     ret[it++] = root;
@@ -501,7 +504,6 @@ std::array<QSharedPointer<HelpEntry>, 3> problems_root(const pepp::BuiltinRegist
     const auto abstr_mask = bitmask(pepp::Abstraction::MA2);
     auto root = QSharedPointer<HelpEntry>::create(HelpCategory::Category::Text, (arch_mask) << shift | abstr_mask,
                                                   title, "MDText.qml");
-    root->isExternal = reg.using_external_figures();
     root->props = QVariantMap{{"file", QVariant(u":/help/problems.md"_s)}};
     root->addChildren(children);
     ret[it++] = root;
@@ -515,7 +517,6 @@ QSharedPointer<HelpEntry> macros_root(const pepp::BuiltinRegistry &reg) {
   auto books = reg.books();
   auto root = QSharedPointer<HelpEntry>::create(HelpCategory::Category::Text, mask, "Macros", "MDText.qml");
   root->props = QVariantMap{{"file", QVariant(u":/help/blank.md"_s)}};
-  root->isExternal = reg.using_external_figures();
 
   QMap<QString, QSharedPointer<HelpEntry>> families;
   families[""] = root;

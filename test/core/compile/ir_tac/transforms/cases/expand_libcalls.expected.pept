@@ -1,0 +1,29 @@
+target pep10
+
+declare @__mulhi3(i16, i16) -> i16
+declare @__divhi3(i16, i16) -> i16
+declare @__udivhi3(i16, i16) -> i16
+declare @__modhi3(i16, i16) -> i16
+declare @__umodhi3(i16, i16) -> i16
+declare @__mulsi3(i32, i32) -> i32
+declare @__ashlhi3(i16, i16) -> i16
+declare @__ashrhi3(i16, i16) -> i16
+declare @__lshrhi3(i16, i16) -> i16
+declare @__ashlsi3(i32, i16) -> i32
+
+define @f(%a: i16, %b: i16) -> i16 {
+^start:
+  %mul = call @__mulhi3(3, %a) : (i16, i16) -> i16
+  %div = call @__divhi3(%a, %b) : (i16, i16) -> i16
+  %udiv = call @__udivhi3(%a, %b) : (i16, i16) -> i16
+  %rem = call @__modhi3(%a, %b) : (i16, i16) -> i16
+  %urem = call @__umodhi3(%a, %b) : (i16, i16) -> i16
+  %wide = call @__mulsi3(5, 7) : (i32, i32) -> i32
+  %shl = call @__ashlhi3(%a, %b) : (i16, i16) -> i16
+  %sar = call @__ashrhi3(%a, %b) : (i16, i16) -> i16
+  %shr = call @__lshrhi3(%a, %b) : (i16, i16) -> i16
+  %wideshl = call @__ashlsi3(%wide, %b) : (i32, i16) -> i32
+  %keep = shl %a, 3 : (i16, i16) -> i16
+  %rem8 = call @__modhi3(%a, 8) : (i16, i16) -> i16
+  ret %mul
+}

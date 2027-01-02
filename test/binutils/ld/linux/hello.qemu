@@ -1,0 +1,6 @@
+#name: QEMU runs a static Linux executable linked by ld
+#run: as -march=rv32i -mabi=ilp32 -o hello.o hello.s
+#run: ld -o hello hello.o
+#run: not qemu-riscv32 -march=rv32i hello
+
+goodbye

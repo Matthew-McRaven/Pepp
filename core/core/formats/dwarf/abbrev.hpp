@@ -21,6 +21,7 @@
 #include <string>
 #include <vector>
 #include "../../integers.h"
+#include "core/formats/byte_cursor.hpp"
 #include "core/formats/dwarf/enums.hpp"
 #include "core/formats/elf/packed_storage.hpp"
 #include "core/math/bitmanip/span.hpp"
@@ -35,7 +36,6 @@ struct AttributeSpecification {
 };
 
 // One abbreviation declaration, per Section 7.5.3.
-// Serialized as a LEB128 pair, so this struct does not appear in the specification.
 struct Abbreviation {
   u64 code;
   Tags tag;
@@ -50,5 +50,7 @@ struct Abbreviation {
 size_t write_abbreviations(AStorage &out, bits::span<const Abbreviation> abbreviations);
 // Decode the abbreviations table at offset in .debug_abbrev. Like write_abbreviations, rejects DW_FORM_implicit_const.
 std::expected<std::vector<Abbreviation>, std::string> parse_abbreviations(bits::span<const u8> abbrev, size_t offset);
+// Decode one abbreviations table, and leave the cursor after its 0 code.
+std::expected<std::vector<Abbreviation>, std::string> parse_abbreviations(ByteCursor &c);
 
 } // namespace pepp::bts

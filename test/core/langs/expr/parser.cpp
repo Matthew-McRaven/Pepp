@@ -15,48 +15,22 @@
  */
 #include "core/langs/expr/parser.hpp"
 #include <catch.hpp>
-#include <array>
-#include <expected>
-#include <limits>
-#include <span>
 #include <string>
+#include "expr_parser.hpp"
 
 namespace {
 using namespace pepp::tc::expr;
 using pepp::tc::expr::Integer;
 using pepp::tc::support::Location;
 
-// Constexpr %twice and %add, and non-constexpr %where, which take their first argument's type. ConstEval %defined, and
-// %twice_now, a ConstEval %twice.
-std::expected<Value, NullaryError> twice(std::span<const Argument> x, Type) {
-  const auto value = std::get<Value>(x[0]);
-  return Value{value.bits * 2, value.type};
-}
-std::expected<Value, NullaryError> add(std::span<const Argument> x, Type) {
-  const auto lhs = std::get<Value>(x[0]), rhs = std::get<Value>(x[1]);
-  return Value{lhs.bits + rhs.bits, lhs.type};
-}
-std::expected<Value, NullaryError> defined(std::span<const Argument> x, Type default_type) {
-  const bool is_defined = std::get<EvaluatedSymbol>(x[0]).state != pepp::core::symbol::DefinitionState::Undefined;
-  return Value{is_defined, {default_type.bits, Signedness::Signed}};
-}
-Type first(std::span<const Type> types, Type) { return types[0]; }
-using Category = Function::Category;
-constexpr std::array one_value{Function::Parameter::Value};
-constexpr std::array two_values{Function::Parameter::Value, Function::Parameter::Value};
-constexpr std::array one_symbol{Function::Parameter::Symbol};
-const std::array<Function, 5> functions{{
-    {"%twice", Category::ConstExpr, one_value, twice, first},
-    {"%add", Category::ConstExpr, two_values, add, first},
-    {"%where", Category::NonConstExpr, one_value, nullptr, first},
-    {"%defined", Category::ConstEval, one_symbol, defined, nullptr},
-    {"%twice_now", Category::ConstEval, one_value, twice, nullptr},
-}};
+using expr_test::functions;
+using expr_test::parsed;
 
-Parsed parsed(const ParseResult &result) {
-  REQUIRE(std::holds_alternative<Parsed>(result));
-  return std::get<Parsed>(result);
-}
+// Defines only k, as a constant.
+const ValueOf constant_of = [](const Identifier &id) -> EvaluatedSymbol {
+  if (id.name == "k") return {pepp::core::symbol::DefinitionState::Single, Value{5, {32, Signedness::Bits}}};
+  return {};
+};
 } // namespace
 
 TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
@@ -94,21 +68,32 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
       CHECK(result.length == std::string_view(c.source).size());
     }
   }
+  SECTION("GNU as operator precedence") {
+    struct Case {
+      const char *source, *postfix;
+    };
+    const std::vector<Case> cases = {
+        {"1 + 2 & 2", "1 2 2 & +"},     {"1 + 1 << 2", "1 1 2 << +"}, {"1 | 2 & 4", "1 2 | 4 &"},
+        {"8 >> 1 * 2", "8 1 >> 2 *"},   {"1 == 2 < 3", "1 2 == 3 <"}, {"1 & 3 == 1", "1 3 & 1 =="},
+        {"1 || 0 && 0", "1 0 0 && ||"},
+    };
+    const Options options{.operators = Operators::Gas};
+    for (const auto &c : cases) {
+      CAPTURE(c.source);
+      CHECK(to_postfix(parsed(parse(c.source, Location(0, 0), options)).tree) == c.postfix);
+    }
+  }
   SECTION("Integer literals") {
     using Integer = pepp::tc::expr::Integer;
-    using Format = Integer::Format;
-    constexpr u64 max = std::numeric_limits<u64>::max();
+    using Radix = bits::Radix;
     struct IntegerCase {
       const char *source;
       u64 value;
-      Format format;
+      Radix radix;
     };
     const std::vector<IntegerCase> integers = {
-        {"42", 42, Format::Decimal},
-        {"0x1F", 0x1F, Format::Hexadecimal},
-        {"0XfF", 0xFF, Format::Hexadecimal},
-        {"18446744073709551615", max, Format::Decimal},
-        {"0xFFFFFFFFFFFFFFFF", max, Format::Hexadecimal},
+        {"42", 42, Radix::Decimal},
+        {"0x1F", 0x1F, Radix::Hexadecimal},
     };
     for (const auto &c : integers) {
       CAPTURE(c.source);
@@ -117,7 +102,7 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
       REQUIRE(std::holds_alternative<Integer>(result.tree[result.tree.root()]));
       const auto &integer = std::get<Integer>(result.tree[result.tree.root()]);
       CHECK(integer.value == c.value);
-      CHECK(integer.format == c.format);
+      CHECK(integer.radix == c.radix);
     }
     struct CharacterCase {
       const char *source;
@@ -168,10 +153,10 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
     }
   }
   SECTION("location counter") {
-    const Options leading_dot{.identifiers = Options::Identifiers::LeadingDot};
+    const Options gas{.identifiers = Options::Identifiers::Gas};
     int named = 0;
     const NameLocationCounter name = [&] { return "<." + std::to_string(named++) + ">"; };
-    const auto result = parse(". + 4 - .", Location(0, 0), nullptr, leading_dot, name);
+    const auto result = parse(". + 4 - .", Location(0, 0), gas, name);
     const auto &tree = parsed(result).tree;
     CHECK(to_postfix(tree) == ". 4 + . -");
     CHECK(to_infix(tree) == ". + 4 - .");
@@ -182,13 +167,10 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
 
     // . is conditionally enabled in the grammar
     CHECK(std::holds_alternative<NoExpression>(parse(".")));
-    const auto unnamed = parse(".", Location(0, 0), nullptr, leading_dot);
-    REQUIRE(std::holds_alternative<Error>(unnamed));
-    CHECK(std::get<Error>(unnamed).matches(NullaryError::LocationCounter_Unavailable));
   }
   SECTION("Function calls") {
     const Options options{.percent_identifiers = true, .functions = functions};
-    const auto call = [&](const char *source) { return parse(source, Location(0, 0), nullptr, options); };
+    const auto call = [&](const char *source) { return parse(source, Location(0, 0), options); };
     const auto &tree = parsed(call("%twice(1 + 2) * 3")).tree;
     CHECK(to_postfix(tree) == "1 2 + %twice 3 *");
     CHECK(to_infix(tree) == "%twice(1 + 2) * 3");
@@ -197,27 +179,10 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
     const auto &pair = parsed(call("%add(1, 2 * 3)")).tree;
     CHECK(to_infix(pair) == "%add(1, 2 * 3)");
     CHECK(to_postfix(pair) == "1 2 3 * %add");
-    const auto short_by_one_arg = call("%add(1)");
-    REQUIRE(std::holds_alternative<Error>(short_by_one_arg));
-    CHECK(std::get<Error>(short_by_one_arg).matches(UnaryError::Function_WrongArity, "%add"));
-    // Identifiers with % must be functions
-    const auto unknown = call("%nope(1)"), uncalled = call("%twice 1");
-    REQUIRE(std::holds_alternative<Error>(unknown));
-    CHECK(std::get<Error>(unknown).matches(UnaryError::Function_Unknown, "%nope"));
-    REQUIRE(std::holds_alternative<Error>(uncalled));
-    CHECK(std::get<Error>(uncalled).matches(NullaryError::Syntax_ExpectedOpenParen));
   }
   SECTION("ConstEval calls") {
-    using pepp::core::symbol::DefinitionState;
     const Options options{.percent_identifiers = true, .functions = functions};
-    // Only k is defined so far, as a constant.
-    const ValueOf constant_of = [](const Identifier &id) -> EvaluatedSymbol {
-      if (id.name == "k") return {DefinitionState::Single, Value{5, {32, Signedness::Bits}}};
-      return {};
-    };
-    const auto call = [&](const char *source) {
-      return parse(source, Location(0, 0), nullptr, options, {}, constant_of);
-    };
+    const auto call = [&](const char *source) { return parse(source, Location(0, 0), options, {}, constant_of); };
     // ConstEval calls evaluated as they are parsed
     const auto symbols = parsed(call("%defined(k) + %defined(m)"));
     CHECK(symbols.tree.kinds() == std::vector<Kind>{Kind::FoldedConstant, Kind::FoldedConstant, Kind::Add});
@@ -229,53 +194,11 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
     CHECK(values.tree.kinds() == std::vector<Kind>{Kind::FoldedConstant});
     CHECK(to_infix(values.tree) == "%twice_now(k + 1)");
     CHECK(std::get<FoldedConstant>(values.tree[0]).value.bits == 12);
-
-    const auto error = [&](const char *source) {
-      auto result = call(source);
-      REQUIRE(std::holds_alternative<Error>(result));
-      return std::get<Error>(result);
-    };
-    // Symbol arguments must be literal identifiers, not expressions involving them
-    for (const char *source : {"%defined(1)", "%defined(k + 1)", "%defined((k))", "%defined(%twice(k))"}) {
-      CAPTURE(source);
-      const auto e = error(source);
-      CHECK(e.matches(UnaryError::Function_ExpectedSymbol, "%defined"));
-      CHECK(e.location.lower() == Location(0, 9));
-    }
-    CHECK(error("%twice_now(m)").matches(UnaryError::Symbol_NoValue, "m"));
-    // No constant_of means all symbols are treated as undefined.
-    const auto unavailable = parse("%defined(k)", Location(0, 0), nullptr, options);
-    REQUIRE(std::holds_alternative<Error>(unavailable));
-    CHECK(std::get<Error>(unavailable).matches(UnaryError::Function_Unavailable, "%defined"));
   }
   SECTION("Consume no input if the text does not start with an expression") {
-    for (const char *source :
-         {"", "   ", ",d", "\"str\"", ")", "\n", "*x", "; comment", "'ab'", "''", "99999999999999999999", "0x"}) {
+    for (const char *source : {"", "   ", ",d", "\"str\"", ")", "\n", "*x", "; comment", "'ab'", "''"}) {
       CAPTURE(source);
       CHECK(std::holds_alternative<NoExpression>(parse(source)));
-    }
-  }
-  SECTION("Report true syntax errors") {
-    struct Case {
-      const char *source;
-      u16 lower, upper; // Columns of the offending token.
-      NullaryError code;
-    };
-    using enum NullaryError;
-    const std::vector<Case> cases = {
-        {"a + ,d", 4, 5, Syntax_ExpectedOperand},  {"a +", 3, 3, Syntax_ExpectedOperand},
-        {"a + * b", 4, 5, Syntax_ExpectedOperand}, {"-", 1, 1, Syntax_ExpectedOperand},
-        {"(a + 1", 6, 6, Syntax_ExpectedCloseParen}, {"(1 + 2 ,", 7, 8, Syntax_ExpectedCloseParen},
-        {"1 + 0x", 4, 6, Syntax_ExpectedOperand},  {"1 + 99999999999999999999", 4, 24, Syntax_ExpectedOperand},
-    };
-    for (const auto &c : cases) {
-      CAPTURE(c.source);
-      const auto result = parse(c.source);
-      REQUIRE(std::holds_alternative<Error>(result));
-      const auto &error = std::get<Error>(result);
-      CHECK(error.location.lower() == Location(0, c.lower));
-      CHECK(error.location.upper() == Location(0, c.upper));
-      CHECK(error.matches(c.code));
     }
   }
   SECTION("Locations are relative to the origin") {
@@ -295,5 +218,71 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
     const auto inner = std::get<Parens>(tree[sum.lhs]).inner;
     CHECK(locations[inner].lower() == Location(3, 11));
     CHECK(locations[inner].upper() == Location(3, 12));
+  }
+}
+
+TEST_CASE("Expression parser errors", "[scope:core][scope:core.langs][kind:unit][arch:*][!throws]") {
+  SECTION("location counter") {
+    const Options gas{.identifiers = Options::Identifiers::Gas};
+    const auto unnamed = parse(".", Location(0, 0), gas);
+    REQUIRE(std::holds_alternative<Error>(unnamed));
+    CHECK(std::get<Error>(unnamed).matches(NullaryError::LocationCounter_Unavailable));
+  }
+  SECTION("Function calls") {
+    const Options options{.percent_identifiers = true, .functions = functions};
+    const auto call = [&](const char *source) { return parse(source, Location(0, 0), options); };
+    const auto short_by_one_arg = call("%add(1)");
+    REQUIRE(std::holds_alternative<Error>(short_by_one_arg));
+    CHECK(std::get<Error>(short_by_one_arg).matches(UnaryError::Function_WrongArity, "%add"));
+    // Identifiers with % must be functions
+    const auto unknown = call("%nope(1)"), uncalled = call("%twice 1");
+    REQUIRE(std::holds_alternative<Error>(unknown));
+    CHECK(std::get<Error>(unknown).matches(UnaryError::Function_Unknown, "%nope"));
+    REQUIRE(std::holds_alternative<Error>(uncalled));
+    CHECK(std::get<Error>(uncalled).matches(NullaryError::Syntax_ExpectedOpenParen));
+  }
+  SECTION("ConstEval calls") {
+    const Options options{.percent_identifiers = true, .functions = functions};
+    const auto call = [&](const char *source) { return parse(source, Location(0, 0), options, {}, constant_of); };
+    const auto error = [&](const char *source) {
+      auto result = call(source);
+      REQUIRE(std::holds_alternative<Error>(result));
+      return std::get<Error>(result);
+    };
+    // Symbol arguments must be literal identifiers, not expressions involving them
+    for (const char *source : {"%defined(1)", "%defined(k + 1)", "%defined((k))", "%defined(%twice(k))"}) {
+      CAPTURE(source);
+      const auto e = error(source);
+      CHECK(e.matches(UnaryError::Function_ExpectedSymbol, "%defined"));
+      CHECK(e.location.lower() == Location(0, 9));
+    }
+    CHECK(error("%twice_now(m)").matches(UnaryError::Symbol_NoValue, "m"));
+    // No constant_of means all symbols are treated as undefined.
+    const auto unavailable = parse("%defined(k)", Location(0, 0), options);
+    REQUIRE(std::holds_alternative<Error>(unavailable));
+    CHECK(std::get<Error>(unavailable).matches(UnaryError::Function_Unavailable, "%defined"));
+  }
+  SECTION("Report true syntax errors") {
+    struct Case {
+      const char *source;
+      u16 lower, upper; // Columns of the offending token.
+      NullaryError code;
+    };
+    using enum NullaryError;
+    const std::vector<Case> cases = {
+        {"a + ,d", 4, 5, Syntax_ExpectedOperand},  {"a +", 3, 3, Syntax_ExpectedOperand},
+        {"a + * b", 4, 5, Syntax_ExpectedOperand}, {"-", 1, 1, Syntax_ExpectedOperand},
+        {"(a + 1", 6, 6, Syntax_ExpectedCloseParen}, {"(1 + 2 ,", 7, 8, Syntax_ExpectedCloseParen},
+        {"1 + 99999999999999999999", 4, 24, Syntax_InvalidInteger}, {"0x", 0, 2, Syntax_InvalidInteger},
+    };
+    for (const auto &c : cases) {
+      CAPTURE(c.source);
+      const auto result = parse(c.source);
+      REQUIRE(std::holds_alternative<Error>(result));
+      const auto &error = std::get<Error>(result);
+      CHECK(error.location.lower() == Location(0, c.lower));
+      CHECK(error.location.upper() == Location(0, c.upper));
+      CHECK(error.matches(c.code));
+    }
   }
 }

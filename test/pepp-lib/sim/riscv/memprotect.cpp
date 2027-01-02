@@ -5,7 +5,7 @@ static const std::vector<uint8_t> empty;
 static constexpr uint32_t V = 0x1000;
 static constexpr uint32_t VLEN = 16 * riscv::Page::size();
 
-TEST_CASE("RISC-V basic page protections", "[scope:sim][kind:int][arch:RV][!throws]") {
+TEST_CASE("RISC-V basic page protections", "[scope:sim][kind:int][arch:rv][!throws]") {
   riscv::Machine<uint32_t> machine{empty, {.use_memory_arena = false}};
 
   machine.memory.set_page_attr(V, VLEN, {.read = false, .write = true, .exec = false});
@@ -31,7 +31,7 @@ TEST_CASE("RISC-V basic page protections", "[scope:sim][kind:int][arch:RV][!thro
   REQUIRE_THROWS_AS([&] { machine.memory.memcpy(V, "1234", 4); }(), riscv::MachineException);
 }
 
-TEST_CASE("RISC-V trigger guard pages", "[scope:sim][kind:int][arch:RV][!throws]") {
+TEST_CASE("RISC-V trigger guard pages", "[scope:sim][kind:int][arch:rv][!throws]") {
   riscv::Machine<uint32_t> machine{empty};
 
   machine.memory.install_shared_page(0, riscv::Page::guard_page());
@@ -50,7 +50,7 @@ TEST_CASE("RISC-V trigger guard pages", "[scope:sim][kind:int][arch:RV][!throws]
   REQUIRE_THROWS_AS([&] { machine.memory.memset(V + 16 * riscv::Page::size(), 0, 4); }(), riscv::MachineException);
 }
 
-TEST_CASE("RISC-V misaligned page attributes", "[scope:sim][kind:unit][arch:RV]") {
+TEST_CASE("RISC-V misaligned page attributes", "[scope:sim][kind:unit][arch:rv]") {
   riscv::Machine<uint32_t> machine{empty};
 
   machine.memory.memset(V, 0, VLEN);
@@ -68,7 +68,7 @@ TEST_CASE("RISC-V misaligned page attributes", "[scope:sim][kind:unit][arch:RV]"
   REQUIRE(machine.memory.get_page(V + 8192).attr.read == true);
 }
 
-TEST_CASE("RISC-V page caches must be invalidated", "[scope:sim][kind:int][arch:RV][!throws]") {
+TEST_CASE("RISC-V page caches must be invalidated", "[scope:sim][kind:int][arch:rv][!throws]") {
   // Test not supported on flat read-write arena
   if constexpr (riscv::flat_readwrite_arena) return;
 

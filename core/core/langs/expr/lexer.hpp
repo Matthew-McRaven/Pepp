@@ -14,27 +14,51 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
-#include "core/compile/lex/lexer.hpp"
+#include <string>
+#include <type_traits>
+#include "core/compile/lex/lexer_base.hpp"
+#include "core/compile/lex/punct.hpp"
+#include "core/compile/lex/token_header.hpp"
 #include "core/langs/expr/options.hpp"
-
-namespace bits {
-struct ParsedInteger;
-}
+#include "core/text/numbers.hpp"
 
 namespace pepp::tc::expr {
 
-class ExpressionLexer : public lex::ALexer {
+using lex::Punct;
+
+// An expression token. Integer tokens carry the radix they were written in.
+struct Token : lex::TokenHeader {
+  constexpr Punct punct() const noexcept { return subcategory<Punct>(); }
+  constexpr bits::Radix radix() const noexcept { return subcategory<bits::Radix>(); }
+};
+
+static_assert(std::is_trivially_destructible_v<Token>);
+
+// Returns true if the ASCII character may follow the first one in a name of the identifier set.
+bool is_name_part(char c, Options::Identifiers identifiers) noexcept;
+// Returns the length of the character starting the text if it may start a name of the identifier set, or 0. Returns 0
+// for a . under Gas, where the caller decides whether it starts a name or is the location counter.
+std::size_t name_start_length(std::string_view text, Options::Identifiers identifiers) noexcept;
+// Returns the length of the character starting the text if a name of the identifier set may continue with it, or 0.
+std::size_t name_part_length(std::string_view text, Options::Identifiers identifiers) noexcept;
+
+std::string token_repr(const Token &tok);
+
+class Lexer : public lex::LexerWithArena<Token> {
 public:
-  ExpressionLexer(std::shared_ptr<std::unordered_set<std::string>> identifier_pool, support::SeekableData &&data,
-                  Options options = {});
-  bool input_remains() const override;
-  std::shared_ptr<lex::Token> next_token() override;
+  explicit Lexer(support::SeekableData &&data, Options options = {});
+  // Returns the next token, valid until release_tokens() frees it.
+  Token *next_token();
 
 private:
-  // Create tokens for various lexemes, spanning from start to _cursor.
-  std::shared_ptr<lex::Token> invalid(support::Location start) const;
-  std::shared_ptr<lex::Token> integer(support::Location start, const std::optional<bits::ParsedInteger> &parsed) const;
-  std::shared_ptr<lex::Token> name(support::Location start) const;
+  // Lexes the next token without storing it, leaving storage to next_token().
+  Token lex_token();
+  // Skip whitespace and closed block comments.
+  void skip_blanks();
+  // Create tokens that span from start to _cursor.
+  Token lex_integer(support::Location start) const noexcept;
+  Token lex_identifier(support::Location start) const noexcept;
+  Token make_punct(Punct kind, support::Location start) const noexcept;
 
   Options _options;
 };

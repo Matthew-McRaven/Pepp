@@ -15,15 +15,18 @@
  */
 
 #include "run.hpp"
+#include <QtCore>
 #include <sstream>
 #include "../basic_lazy_sink.hpp"
 #include "../shared.hpp"
 #include "core/driver/figure_build.hpp"
 #include "core/driver/sim3_image.hpp"
-#include "core/math/bitmanip/strings.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
-#include "help/builtins/figure_wrappers.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
+#include "core/text/ascii.hpp"
+#include "core/text/hex_dump.hpp"
+#include "frontend.hpp"
 #include "link_os.hpp"
 #include "sim3/cores/pep/traced_helpers.hpp"
 #include "sim3/cores/pep/traced_pep10_isa3.hpp"
@@ -40,7 +43,7 @@ auto gs = sim::api2::memory::Operation{
     .kind = sim::api2::memory::Operation::Kind::data,
 };
 
-RunTask::RunTask(int ed, std::string fname, QObject *parent) : Task(parent), _ed(ed), _objIn(fname) {
+RunTask::RunTask(int ed, std::string fname) : _ed(ed), _objIn(fname) {
   auto console_sink = std::make_shared<spdlog::sinks::stderr_sink_mt>();
   console_sink->set_level(spdlog::level::warn);
   console_sink->set_pattern("%v%");
@@ -65,7 +68,7 @@ bool RunTask::loadToElf() {
     _log.error("run only supports Pep/10 object code (--ed 6)");
     return false;
   }
-  pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
+  pepp::BuiltinRegistry books(pepp::TarFilesystemProvider::embedded());
   auto book = books.find_book(pepp::edition_name(_ed));
   if (book == nullptr) return false;
   using pepp::tc::OSKind;
@@ -85,7 +88,10 @@ bool RunTask::loadToElf() {
     _log.error("Failed to open object code: {}", _objIn);
     return false;
   }
-  const auto bytes = bits::asciiHexToByte({object_code->data(), object_code->size()});
+  // `asm` ends object code with the sentinel zz.
+  auto hex = bits::trimmed_view(*object_code);
+  if (bits::to_lower(hex).ends_with("zz")) hex.remove_suffix(2);
+  const auto bytes = bits::ascii_hex_to_byte({hex.data(), hex.size()});
   if (!bytes) {
     _log.error("Failed to parse object code: {}", _objIn);
     return false;
@@ -105,10 +111,10 @@ bool RunTask::loadToElf() {
   return true;
 }
 
-void RunTask::run() {
+int RunTask::run() {
   using namespace Qt::StringLiterals;
   if (!loadToElf())
-    return emit finished(1);
+    return 1;
   auto system = targets::isa::systemFromElf(*_elf, true);
   system->init();
 
@@ -171,12 +177,12 @@ void RunTask::run() {
     } else _log.error("Memory error: {}", e.what());
   } catch (const targets::isa::IllegalOpcode &e) {
     _log.error("Program attempted to execute an illegal opcode.\nTerminating");
-    return emit finished(12);
+    return 12;
   }
 
   if (noMMI) _log.error("Program requested data from charIn, but no data is present.");
   if (system->currentTick() >= _maxSteps) {
-    _log.error("Exceeded max number of steps. Possible infinite loop");
+    _log.error("Exceeded max number of instructions. Possible infinite loop");
   }
   if (auto charOut = system->output("charOut"); !_charOut.empty() && charOut) {
     auto charOutEndpoint = charOut->endpoint();
@@ -212,7 +218,7 @@ void RunTask::run() {
       memDump.close();
     }
   }
-  emit finished(0);
+  return 0;
 }
 
 void RunTask::setCharOut(std::string fname) { this->_charOut = fname; }

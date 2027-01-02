@@ -15,7 +15,6 @@
  */
 
 #include <algorithm>
-#include <catch.hpp>
 #include <elfio/elfio.hpp>
 #include <iterator>
 #include <optional>
@@ -24,40 +23,59 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include "core/compile/ir_linear/line_dot.hpp"
-#include "core/compile/ir_linear/line_empty.hpp"
+#include "asmb_parser.hpp"
+#include "core/arch/pepx/asmb/pep10.hpp"
+#include "core/arch/pepx/isa/pep10.hpp"
+#include "core/compile/backend/symbols.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
+#include "core/compile/ir_machine/line/directive.hpp"
+#include "core/compile/ir_machine/line/empty.hpp"
+#include "core/compile/ir_machine/line/symbol.hpp"
+#include "core/compile/symbol/entry.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/driver/executable.hpp"
 #include "core/formats/dwarf/die_cu.hpp"
 #include "core/formats/dwarf/rnglists.hpp"
 #include "core/formats/dwarf/symbols.hpp"
 #include "core/formats/elf/enums.hpp"
-#include "core/langs/asmb/debug_line.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
-#include "core/langs/asmb/listing.hpp"
-#include "core/langs/asmb_pep/codegen.hpp"
+#include "core/langs/asmb/debug/line.hpp"
+#include "core/langs/asmb/ir_program.hpp"
+#include "core/langs/asmb/macros.hpp"
+#include "core/langs/asmb/object/listing.hpp"
+#include "core/langs/asmb/streamer.hpp"
+#include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/ir_visitor.hpp"
+#include "core/langs/asmb_pep/object_code.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 #include "core/math/bitmanip/enums.hpp"
 
 namespace {
 // Numbering a listing needs no source text.
-std::string no_text(const pepp::tc::LinearIR &) { return {}; }
+std::string no_text(const pepp::tc::MachineIR &) { return {}; }
 
 // Serialize to bytes and re-read via ELFIO
-ELFIO::elfio read_back(pepp::tc::ElfResult &result) {
-  const auto bytes = pepp::tc::elf_bytes(result);
+ELFIO::elfio read_back(pepp::tc::asmb::ElfResult &result) {
+  const auto bytes = pepp::tc::asmb::elf_bytes(result);
   std::istringstream in(std::string(reinterpret_cast<const char *>(bytes.data()), bytes.size()));
   ELFIO::elfio elf;
   REQUIRE(elf.load(in));
   return elf;
 }
+// The contents of a PROGBITS section, which must exist.
+bits::span<const u8> bytes_of(ELFIO::elfio &elf, const char *name) {
+  const auto *sec = elf.sections[name];
+  REQUIRE(sec != nullptr);
+  CHECK(sec->get_type() == ELFIO::SHT_PROGBITS);
+  return bits::span<const u8>(reinterpret_cast<const u8 *>(sec->get_data()), static_cast<size_t>(sec->get_size()));
+}
+
 struct Symbol {
   std::string name;
   unsigned char bind, type;
   ELFIO::Elf_Half shndx;
   ELFIO::Elf64_Addr value;
+  bool operator==(const Symbol &) const = default;
 };
 
 std::vector<Symbol> symbols_of(ELFIO::elfio &elf) {
@@ -82,7 +100,7 @@ const Symbol &symbol_named(const std::vector<Symbol> &symbols, std::string_view 
   return *it;
 }
 
-static auto data = [](auto str) { return pepp::tc::support::SeekableData{str}; };
+using asmb_test::data;
 // First line is empty!!
 static const auto ex1 = R"(
 .SECTION ".text", "rwx"
@@ -123,61 +141,72 @@ std::vector<Rela> relocations_of(ELFIO::elfio &elf, const std::string &name, con
 
 // Every stage of assembling a Pep/10 `source`, for tests which inspect more than the ELF.
 struct Assembled {
-  std::shared_ptr<pepp::core::symbol::LeafTable> symbols;
-  pepp::tc::IRProgram code; // Flattened, in source order.
-  pepp::tc::PeppSectionAnalysisResults split;
-  pepp::tc::IRMemoryAddressTable<pepp::tc::PeppAddress> addresses;
-  pepp::tc::ProgramObjectCodeResult object_code;
-  pepp::tc::Listing listing; // Rows have no source text.
-  pepp::tc::ElfResult elf;
+  // Owns the context that the lines and tables point into, so it must outlive them. Null unless assemble() sets it.
+  std::unique_ptr<pepp::tc::asmb::Context> context;
+  std::vector<pepp::tc::MachineIR *> code; // Flattened, in source order.
+  pepp::tc::asmb_pep::SectionAnalysisResults split;
+  pepp::tc::asmb::AddressTable addresses;
+  pepp::tc::asmb::ProgramObjectCodeResult object_code;
+  pepp::tc::asmb::Listing listing; // Rows have no source text.
+  pepp::tc::asmb::ElfResult elf;
 };
 struct Options {
   bool listing = false; // Write the listing line program.
 };
 
-Assembled assemble(const char *source, Options options = {}) {
+// Assemble macro-flattened lines into an ELF.
+Assembled assemble_lines(pepp::tc::asmb::Context &ctx, pepp::tc::DiagnosticTable &diag,
+                         std::vector<pepp::tc::MachineIR *> code, Options options) {
   using namespace pepp::tc;
   using namespace pepp::bts;
-  DiagnosticTable diag;
-  auto p = parser::PepParser(support::SeekableData{source}, std::make_shared<MacroRegistry>());
-  Assembled ret{.symbols = p.symbol_table(), .code = parser::flatten_macros(p.parse(diag))};
-  ret.split = pepp_split_to_sections(diag, ret.code);
-  ret.addresses = pepp_assign_addresses(diag, ret.split.grouped_ir);
-  ret.object_code = pepp_to_object_code(diag, ret.addresses, ret.split.grouped_ir);
+  Assembled ret{.code = std::move(code)};
+  ret.split = asmb_pep::split_to_sections(diag, ret.code);
+  ret.addresses = asmb_pep::assign_addresses(diag, ret.split.sections);
+  asmb::assign_symbol_sizes(diag, ret.code, ctx.symbol_table());
+  ret.object_code = asmb_pep::to_object_code(diag, ret.addresses, ret.split.sections, ctx.symbol_table());
   std::string messages;
   for (const auto &[_, diagnostic] : diag) messages += diagnostic.message + "\n";
   INFO(messages);
   REQUIRE(diag.count() == 0);
 
-  ret.listing =
-      layout_listing(ListingKind::Assembler, pep_listing_style, "listing", ret.code, ret.addresses, no_text);
-  const auto listings = options.listing ? bits::span<const Listing>(&ret.listing, 1) : bits::span<const Listing>();
-  ret.elf = pepp_to_elf(ret.split.grouped_ir, ret.addresses, ret.object_code, *ret.symbols, ret.split.mmios, {}, {},
-                        ElfMachineType::EM_PEP10, listings);
+  ret.listing = layout_listing(asmb::ListingKind::Assembler, asmb_pep::listing_style, "listing", ret.code,
+                               ret.addresses, no_text);
+  const auto listings =
+      options.listing ? bits::span<const asmb::Listing>(&ret.listing, 1) : bits::span<const asmb::Listing>();
+  ret.elf = asmb_pep::to_elf(ret.split.sections, ret.addresses, ret.object_code, ctx.symbol_table(), ret.split.mmios,
+                             {}, {}, ElfMachineType::EM_PEP10, listings);
+  return ret;
+}
+
+Assembled assemble(const char *source, Options options = {}) {
+  using namespace pepp::tc;
+  DiagnosticTable diag;
+  auto context = std::make_unique<asmb::Context>();
+  auto &ctx = *context;
+  auto p = asmb_pep::Parser(ctx, support::SeekableData{source});
+  auto ret = assemble_lines(ctx, diag, asmb::flatten_macros(ctx, p.parse(diag)), options);
+  ret.context = std::move(context);
   return ret;
 }
 } // namespace
 
-TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
-  using Lexer = pepp::tc::lex::PepLexer;
-  using Parser = pepp::tc::parser::PepParser;
-  using SymbolTable = pepp::core::symbol::LeafTable;
-  using MR = pepp::tc::MacroRegistry;
+TEST_CASE("Pepp ASM object code elf", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
+  using Parser = pepp::tc::asmb_pep::Parser;
   using namespace pepp::tc;
   SECTION("No ORG") {
     auto a = assemble(ex1, {.listing = true});
     REQUIRE(a.code.size() == 11);
-    CHECK(std::dynamic_pointer_cast<EmptyLine>(a.code[0]));
-    CHECK(std::dynamic_pointer_cast<DotSection>(a.code[1]));
-    CHECK(std::dynamic_pointer_cast<DotSection>(a.code[3]));
-    CHECK(std::dynamic_pointer_cast<DotSection>(a.code[6]));
-    CHECK(std::dynamic_pointer_cast<DotSection>(a.code[8]));
-    const auto &sections = a.split.grouped_ir;
+    CHECK(dynamic_cast<EmptyLine *>(a.code[0]));
+    CHECK(dynamic_cast<SectionDirective *>(a.code[1]));
+    CHECK(dynamic_cast<SectionDirective *>(a.code[3]));
+    CHECK(dynamic_cast<SectionDirective *>(a.code[6]));
+    CHECK(dynamic_cast<SectionDirective *>(a.code[8]));
+    const auto &sections = a.split.sections;
     REQUIRE(sections.size() == 3);
     auto elf = read_back(a.elf);
     std::ostringstream streamed;
-    pepp::tc::write_elf(a.elf, streamed);
-    const auto bytes = pepp::tc::elf_bytes(a.elf);
+    pepp::tc::asmb::write_elf(a.elf, streamed);
+    const auto bytes = pepp::tc::asmb::elf_bytes(a.elf);
     CHECK(streamed.str() == std::string(reinterpret_cast<const char *>(bytes.data()), bytes.size()));
     for (const auto &[desc, _] : sections) {
       INFO(desc.name);
@@ -186,41 +215,35 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
       CHECK(sec->get_address() == 0);
     }
 
-    // The two line number sections each hold one DWARF 5 unit, mapping addresses back to 1-indexed lines.
-    const auto bytes_of = [&](const char *name) {
-      const auto *sec = elf.sections[name];
-      REQUIRE(sec != nullptr);
-      CHECK(sec->get_type() == ELFIO::SHT_PROGBITS);
-      return bits::span<const u8>(reinterpret_cast<const u8 *>(sec->get_data()), static_cast<size_t>(sec->get_size()));
-    };
-    const auto encoded = bytes_of(pepp::tc::debugLineSection);
+    // .debug_line holds two DWARF 5 units, each mapping addresses back to 1-indexed lines.
+    const auto encoded = bytes_of(elf, pepp::bts::debugLineSection);
     const auto source_unit = pepp::bts::parse_line_program_unit<pepp::bts::ElfEndian::be>(encoded, 0);
     REQUIRE(source_unit.has_value());
     CHECK(source_unit->header.address_size == 2);
-    CHECK(source_unit->header.files[0].path == pepp::tc::debugLineSourceFile);
+    CHECK(source_unit->header.files[0].path == pepp::tc::asmb::debugLineSourceFile);
     // The listing unit follows the source unit in the same section.
     const auto listing_unit =
         pepp::bts::parse_line_program_unit<pepp::bts::ElfEndian::be>(encoded, source_unit->next_unit);
     REQUIRE(listing_unit.has_value());
     CHECK(listing_unit->header.files[0].path == "listing");
     CHECK(listing_unit->next_unit == encoded.size());
-    const auto input = pepp::tc::to_input_elf(a.elf);
+    const auto input = pepp::tc::asmb::to_input_elf(a.elf);
     const auto tables = std::visit([](const auto &file) { return pepp::bts::read_line_tables(*file); }, input);
     REQUIRE(tables.has_value());
     REQUIRE(tables->size() == 2);
-    // Each sequence is relocated against its section, so no range is absolute.
+    // Each sequence is relocated against its section, so no row is absolute.
     const auto abs = bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS);
     for (const auto &[_, table] : *tables)
-      CHECK(std::ranges::none_of(table.ranges(), [&](const auto &range) { return range.section == abs; }));
+      CHECK(std::ranges::none_of(table.rows(), [&](const auto &row) { return row.section == abs; }));
   }
   SECTION("A leading .SECTION does not create an empty implicit section") {
     auto a = assemble(R"(
       .SECTION ".data","rwx"
       test:BR 10,i)");
-    const auto &sections = a.split.grouped_ir;
+    const auto &sections = a.split.sections;
     // The blank first line joins .data instead of forcing an empty .text into existence.
     REQUIRE(sections.size() == 1);
-    CHECK(sections[0].first.name == ".data");
+    CHECK(sections[0].descriptor.name == ".data");
     auto elf = read_back(a.elf);
     CHECK(elf.sections[".data"] != nullptr);
     CHECK(elf.sections[".text"] == nullptr);
@@ -230,19 +253,22 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
       .INPUT charIn
       .OUTPUT charOut
       charIn: .BLOCK 1
-      charOut: .BLOCK 1)");
+      charOut: .BLOCK 1
+      .SIZE charIn, 0x10000)");
     auto elf = read_back(a.elf);
-    REQUIRE(elf.sections[mmioNoteSection] != nullptr);
-    CHECK(elf.sections[mmioNoteSection]->get_type() == ELFIO::SHT_NOTE);
+    REQUIRE(elf.sections[asmb::mmioNoteSection] != nullptr);
+    CHECK(elf.sections[asmb::mmioNoteSection]->get_type() == ELFIO::SHT_NOTE);
     const auto input = to_input_elf(a.elf);
-    const auto ios = std::visit([](const auto &file) { return MMIONoteReader(*file).declarations(); }, input);
+    const auto ios = std::visit([](const auto &file) { return asmb::MMIONoteReader(*file).declarations(); }, input);
     REQUIRE(ios.size() == 2);
     CHECK(ios[0].name == "charIn");
-    CHECK(ios[0].type == IO::Type::kInput);
+    CHECK(ios[0].type == asmb::IO::Type::kInput);
     CHECK(ios[0].minOffset == 0);
+    CHECK(ios[0].maxOffset == 0xFFFF);
     CHECK(ios[1].name == "charOut");
-    CHECK(ios[1].type == IO::Type::kOutput);
+    CHECK(ios[1].type == asmb::IO::Type::kOutput);
     CHECK(ios[1].minOffset == 1);
+    CHECK(ios[1].maxOffset == 1);
   }
   SECTION("An explicitly empty section is still emitted") {
     auto a = assemble(R"(
@@ -250,7 +276,7 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
       .SECTION "scratch","rw"
       .SECTION ".data","rw"
       val:.BLOCK 2)");
-    const auto &sections = a.split.grouped_ir;
+    const auto &sections = a.split.sections;
     REQUIRE(sections.size() == 3);
     auto elf = read_back(a.elf);
     const auto *scratch = elf.sections["scratch"];
@@ -272,27 +298,27 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
 			LDWA a,i
 			LDWA d,d
 )");
-    const auto &sections = a.split.grouped_ir;
+    const auto &sections = a.split.sections;
     auto elf = read_back(a.elf);
     const auto symbols = symbols_of(elf);
     // The null symbol and a section symbol per section, then per reserved DWARF section, are local. a is global via
     // .EXPORT, while d and i are global because they are undefined.
-    const auto named = 1 + sections.size() + debugSections.size();
+    const auto named = 1 + sections.size() + pepp::bts::debugSections.size();
     REQUIRE(symbols.size() == named + 3);
     CHECK(symbols[0].name.empty());
     // Every section gets one, in order, so prog section i is symbol [1 + i]
     for (u32 it = 0; it < sections.size(); ++it) {
-      INFO(sections[it].first.name);
+      INFO(sections[it].descriptor.name);
       const auto &sym = symbols.at(1 + it);
       CHECK(sym.name.empty());
       CHECK(sym.type == ELFIO::STT_SECTION);
       CHECK(sym.bind == ELFIO::STB_LOCAL);
-      CHECK(sym.shndx == elf.sections[sections[it].first.name]->get_index());
+      CHECK(sym.shndx == elf.sections[sections[it].descriptor.name]->get_index());
     }
-    for (size_t it = 0; it < debugSections.size(); ++it) {
-      INFO(debugSections[it]);
+    for (size_t it = 0; it < pepp::bts::debugSections.size(); ++it) {
+      INFO(pepp::bts::debugSections[it]);
       CHECK(symbols.at(1 + sections.size() + it).type == ELFIO::STT_SECTION);
-      CHECK(symbols.at(1 + sections.size() + it).shndx == elf.sections[debugSections[it]]->get_index());
+      CHECK(symbols.at(1 + sections.size() + it).shndx == elf.sections[pepp::bts::debugSections[it]]->get_index());
     }
     CHECK(symbols[named].name == "a");
     CHECK(symbols[named].bind == ELFIO::STB_GLOBAL);
@@ -369,7 +395,9 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
                             {9, ".data", bits::to_underlying(R_PEP10_ABS16), 2}});
   }
   SECTION("relocations with symbol + constant") {
-    auto a = assemble(R"(
+    DiagnosticTable diag;
+    asmb::Context ctx;
+    auto p = Parser(ctx, data(R"(
 			c:.EQUATE 5
 			.BLOCK 1
 			l:.WORD 0
@@ -380,7 +408,16 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
 			LDWA l - 1,d
 			LDWA u - 2,d
 			LDWA 1 + l - 4,d
-)");
+			.WORD l + 2
+)"));
+    auto code = pepp::tc::asmb::flatten_macros(ctx, p.parse(diag));
+    // A compiler builds a reference with an addend without parsing one.
+    const asmb::SymbolReference reference{.target = {.symbol = ctx.symbol_table().reference("u"), .addend = 6},
+                                          .size = 2};
+    code.push_back(ctx.make_line<LiteralDirective>(LiteralDirective::Which::Byte2, reference));
+    const asmb::SymbolReference wide_reference{.target = reference.target, .size = 4};
+    code.push_back(ctx.make_line<LiteralDirective>(LiteralDirective::Which::Byte4, wide_reference));
+    auto a = assemble_lines(ctx, diag, std::move(code), {});
     auto elf = read_back(a.elf);
     const auto symbols = symbols_of(elf);
 
@@ -393,7 +430,10 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
                             {13, "u", bits::to_underlying(R_PEP10_ABS16), -2},
                             {16, ".text", bits::to_underlying(R_PEP10_ABS16), 1 - 1},
                             {19, "u", bits::to_underlying(R_PEP10_ABS16), -2},
-                            {22, ".text", bits::to_underlying(R_PEP10_ABS16), 1 + 1 - 4}});
+                            {22, ".text", bits::to_underlying(R_PEP10_ABS16), 1 + 1 - 4},
+                            {24, ".text", bits::to_underlying(R_PEP10_ABS16), 1 + 2},
+                            {26, "u", bits::to_underlying(R_PEP10_ABS16), 6},
+                            {28, "u", bits::to_underlying(R_PEP10_ABS32), 6}});
     const auto *text = elf.sections[".text"]->get_data();
     CHECK(static_cast<u8>(text[9]) == 0xC0); // LDWA c+1,i
     CHECK(static_cast<u8>(text[10]) == 0x00);
@@ -421,22 +461,97 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
   SECTION("operands referencing symbols must be symbol [+ constant]") {
     const auto diagnostics = [&](const char *source) {
       pepp::tc::DiagnosticTable diag;
-      auto p = Parser(data(source), std::make_shared<MR>());
+      pepp::tc::asmb::Context ctx;
+      auto p = Parser(ctx, data(source));
       auto results = p.parse(diag);
       REQUIRE(diag.count() == 0);
-      auto code = pepp::tc::parser::flatten_macros(results);
-      (void)pepp::tc::pepp_split_to_sections(diag, code);
+      auto code = pepp::tc::asmb::flatten_macros(ctx, results);
+      auto split = pepp::tc::asmb_pep::split_to_sections(diag, code);
+      const auto addresses = pepp::tc::asmb_pep::assign_addresses(diag, split.sections);
+      (void)pepp::tc::asmb_pep::to_object_code(diag, addresses, split.sections, ctx.symbol_table());
       return diag.count();
     };
-    CHECK(diagnostics("a:.BLOCK 1\nLDWA a,d\nLDWA a + 1,d\nLDWA 1 + a,d\nLDWA 1 + 2,d") == 0);
-    CHECK(diagnostics("a:.BLOCK 1\nLDWA a - 1,d\nm:.EQUATE 1 + 2") == 0);
     CHECK(diagnostics("a:.BLOCK 1\nb:.BLOCK 1\nLDWA a + b,d") == 1);
     CHECK(diagnostics("a:.BLOCK 1\nb:.BLOCK 1\nLDWA a - b,d") == 1);
-    CHECK(diagnostics("a:.BLOCK 1\nLDWA 1 - a,d") == 1); // A - S is not a valid relocation type.
-    // Constants, including equates, are gathered first, so this reduces to constant + symbol.
-    CHECK(diagnostics("k:.EQUATE 4\na:.BLOCK 1\nLDWA 1 + a - k * 3,d") == 0);
+    CHECK(diagnostics("a:.BLOCK 1\nLDWA 1 - a,d") == 1);       // A - S is not a valid relocation type.
+    CHECK(diagnostics("a:.BLOCK 1\nLDWA a + 0x10000,d") == 1); // The constant is wider than an address.
     CHECK(diagnostics("a:.BLOCK 1\nLDWA (a + 1) * 2,d") == 1); // A scaled symbol cannot be relocated.
   }
+}
+
+TEST_CASE("Pepp ASM local labels", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:pep10]") {
+  using namespace pepp::tc;
+  DiagnosticTable diag;
+  asmb::Context ctx;
+  auto source_parser = asmb_pep::Parser(ctx, data("BR 0\nBR 0\nLDWA 0,s\nBR 0"));
+  auto code = pepp::tc::asmb::flatten_macros(ctx, source_parser.parse(diag));
+  REQUIRE(code.size() == 4);
+  const auto reference = [](pepp::core::symbol::Entry *label, i64 addend = 0) {
+    return asmb::SymbolReference{.target = {.symbol = label, .addend = addend}, .size = 2};
+  };
+  const auto declare = [&ctx](pepp::core::symbol::Entry *label) {
+    return ctx.make_line<SymbolLine>(SymbolDeclaration{label});
+  };
+  auto *backward = ctx.local_symbol();
+  auto *forward = ctx.local_symbol();
+  auto *equate = ctx.local_symbol();
+  auto *dropped = ctx.local_symbol();
+  // Give the equate a value, as a parsed .EQUATE does.
+  equate->value = pepp::core::symbol::Constant{8, 2};
+  const auto operand_of = [&](std::size_t index) -> asmb::Operand & {
+    return static_cast<asmb_pep::InstructionLine &>(*code[index]).instruction.operand;
+  };
+  // Operand 3 sits on a line erased below.
+  operand_of(0) = reference(forward);
+  operand_of(1) = reference(backward);
+  operand_of(2) = reference(equate, 2);
+  operand_of(3) = reference(dropped);
+  code.insert(code.begin() + 1, declare(forward));
+  code.insert(code.begin(), declare(backward));
+  // A label declared and referenced only on erased lines leaves no .symtab entry.
+  code.push_back(declare(dropped));
+  code.erase(code.end() - 2, code.end());
+  code.push_back(ctx.make_line<EquateDirective>(SymbolDeclaration{equate}, asmb::Immediate{.value = 8, .size = 2}));
+  std::string text;
+  for (const auto &line : asmb_pep::format_source(pep::pep10::dialect(), code)) text += line + "\n";
+
+  const std::vector<u8> expected{0x24, 0x00, 0x03, 0x24, 0x00, 0x00, 0xC3, 0x00, 0x0A};
+  const auto text_bytes = [&](Assembled assembled) {
+    auto elf = read_back(assembled.elf);
+    for (const auto &symbol : symbols_of(elf)) CHECK(!symbol.name.starts_with(".L"));
+    const auto *section = elf.sections[".text"]->get_data();
+    return std::vector<u8>(section, section + expected.size());
+  };
+  CHECK(text_bytes(assemble_lines(ctx, diag, std::move(code), {})) == expected);
+  CHECK(text_bytes(assemble(text.c_str())) == expected);
+}
+
+TEST_CASE("Grouping lines into a function", "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {
+  using namespace pepp::tc;
+  asmb::Context ctx;
+  asmb::Streamer<asmb_pep::Instruction> writer(ctx);
+  const auto source = ctx.sources().find_or_add("group.c");
+  const auto location_of = [source](u32 line) {
+    return support::SourceLocation{source, {support::Location{line, 0}, support::Location{line, 4}}};
+  };
+  const asmb_pep::Instruction ret{.row = pep::row_of(pep::pep10::instructions, "RET"), .mode = pep::AddrMode::Unary};
+  writer.set_current_location(location_of(0));
+  writer.append_comment("outside");
+  writer.set_current_location(location_of(1));
+  writer.append_label(ctx.local_symbol());
+  writer.set_current_location(location_of(2));
+  writer.append_instruction(ret);
+  writer.set_current_location(location_of(3));
+  writer.append_instruction(ret);
+  const std::vector<MachineIR *> ungrouped(ctx.lines().begin(), ctx.lines().end());
+  const auto text = asmb_pep::format_source(pep::pep10::dialect(), ctx.lines());
+
+  ctx.make_function(1);
+  REQUIRE(ctx.lines().size() == 2);
+  CHECK(asmb_pep::format_source(pep::pep10::dialect(), ctx.lines()) == text);
+  const auto flat = asmb::flatten_macros(ctx, ctx.lines());
+  REQUIRE(flat == ungrouped);
+  for (u32 i = 0; i < flat.size(); ++i) CHECK(flat[i]->location == location_of(i));
 }
 
 TEST_CASE("Listings work as expected when re-opening sections",
@@ -450,8 +565,8 @@ x:       .WORD   5
 )";
   const std::string name = "reopen.pep";
   pepp::tc::ExecutableSpec spec;
-  spec.sources.push_back(
-      {name, pepp::tc::Pep10DriverConfig{}, {.listings = {pepp::tc::ListingKind::Assembler}}, source});
+  spec.sources.push_back(pepp::tc::AssemblySource{
+      name, pepp::tc::Pep10DriverOptions{}, {.listings = {pepp::tc::asmb::ListingKind::Assembler}}, source});
   spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep_user_script()}});
   auto result = pepp::tc::assemble_and_link(std::move(spec));
   REQUIRE(result.ok());
@@ -465,7 +580,7 @@ x:       .WORD   5
   const auto stops = tables->find(name)->second.find_line(6);
   REQUIRE(!stops.empty());
   const auto &stop = *stops.begin();
-  const auto &listing_name = result.assemblies[0].listings.at(pepp::tc::ListingKind::Assembler).file;
+  const auto &listing_name = result.assemblies[0].listings.at(pepp::tc::asmb::ListingKind::Assembler).file;
   REQUIRE(tables->count(listing_name) == 1);
   const auto &listing_table = tables->find(listing_name)->second;
   const auto *listed = listing_table.find_address(stop.section, stop.start);
@@ -476,7 +591,7 @@ x:       .WORD   5
 
 TEST_CASE("Listing line program rows match printout", "[scope:core][scope:core.langs][kind:int][arch:pep9]") {
   using namespace pepp::tc;
-  auto result = assemble_pep9(Pep9DriverConfig{}, {.listings = {ListingKind::Assembler}}, R"(LDWA 1,i
+  auto result = assemble_pep9(Pep9DriverOptions{}, {.listings = {asmb::ListingKind::Assembler}}, R"(LDWA 1,i
 .BLOCK 6
 .BURN 0xFFFF
 RET
@@ -485,13 +600,13 @@ RET
   const auto input = to_input_elf(*result.elf());
   const auto tables = std::visit([](const auto &file) { return read_line_tables(*file); }, input);
   REQUIRE(tables.has_value());
-  const auto &listing_name = result.listings.at(ListingKind::Assembler).file;
+  const auto &listing_name = result.listings.at(asmb::ListingKind::Assembler).file;
   REQUIRE(tables->count(listing_name) == 1);
-  const auto rows = tables->find(listing_name)->second.ranges();
+  const auto rows = tables->find(listing_name)->second.rows();
   // Lines before .BURN keep their addresses but do not print object code, so they have no length or continuation rows.
-  const u16 text = SectionDescriptor::section_base_index;
-  CHECK(std::vector<pepp::bts::LineRange>(rows.begin(), rows.end()) ==
-        std::vector<pepp::bts::LineRange>{{1, text, 0, 0}, {2, text, 3, 3}, {4, text, 9, 10}});
+  const u16 text = asmb::SectionDescriptor::section_base_index;
+  CHECK(std::vector<pepp::bts::LineRow>(rows.begin(), rows.end()) ==
+        std::vector<pepp::bts::LineRow>{{1, text, 0, 0}, {2, text, 3, 3}, {4, text, 9, 10}});
   const auto listing = result.listing();
   REQUIRE(listing.has_value());
   REQUIRE(listing->size() >= 4);
@@ -500,9 +615,10 @@ RET
 
 TEST_CASE("Hex and binary listings", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
   using namespace pepp::tc;
-  const FormattingConfig formatting{.listings = {ListingKind::Assembler, ListingKind::Hex, ListingKind::Binary}};
-  auto result = assemble_pep10(Pep10DriverConfig{}, formatting,
-                               "LDWA 1,i ;Load one\n;Only a comment\n\nRET\n.BLOCK 5 ;five\n");
+  const FormattingOptions formatting{
+      .listings = {asmb::ListingKind::Assembler, asmb::ListingKind::Hex, asmb::ListingKind::Binary}};
+  auto result =
+      assemble_pep10(Pep10DriverOptions{}, formatting, "LDWA 1,i ;Load one\n;Only a comment\n\nRET\n.BLOCK 5 ;five\n");
   REQUIRE(result.ok());
   // Each listing has its own line table, named after the source.
   const auto tables =
@@ -511,14 +627,14 @@ TEST_CASE("Hex and binary listings", "[scope:core][scope:core.langs][kind:int][a
   for (const auto *name : {"source", "source.pepl", "source.peph", "source.pepb"}) CHECK(tables->count(name) == 1);
   for (const auto &[kind, listing] : result.listings)
     if (const auto it = tables->find(listing.file); it != tables->end())
-      CHECK(std::ranges::equal(it->second.ranges(), listing.rows));
+      CHECK(std::ranges::equal(it->second.rows(), listing.rows));
   // The hex and binary listings omit the line holding only a comment, but keep the blank line. Continuation rows keep
   // their padding.
-  const auto hex = result.listing(ListingKind::Hex);
+  const auto hex = result.listing(asmb::ListingKind::Hex);
   REQUIRE(hex.has_value());
   CHECK(*hex == std::vector<std::string>{"0000     C00001 ;Load one", "", "0003     01", "0004     000000 ;five",
                                          "         0000  "});
-  const auto binary = result.listing(ListingKind::Binary);
+  const auto binary = result.listing(asmb::ListingKind::Binary);
   REQUIRE(binary.has_value());
   CHECK(*binary == std::vector<std::string>{"0000     1100 0000 0000 0000 0000 0001", "", "0003     0000 0001",
                                             "0004     0000 0000 0000 0000 0000 0000",
@@ -551,7 +667,8 @@ TEST_CASE("Relocatable assembler output", "[scope:core][scope:core.langs][kind:i
   const auto rel = ElfFileType::ET_REL;
 
   SECTION("Pep/10") {
-    auto result = assemble_pep10(Pep10DriverConfig{}, {.listings = {ListingKind::Assembler}}, R"(.SECTION ".text","rx"
+    auto result =
+        assemble_pep10(Pep10DriverOptions{}, {.listings = {asmb::ListingKind::Assembler}}, R"(.SECTION ".text","rx"
 main:LDWA 1,i
 mid:
 loop:BR loop
@@ -612,6 +729,9 @@ x:.WORD loop
                                                    static_cast<size_t>(abbrev_section->get_size()));
     const CompileUnitReader<ElfEndian::be> units(info_bytes, abbrev_bytes);
     const auto listing_unit = std::next(units.begin()).offset();
+    const auto listing_header = parse_compile_unit_header<ElfEndian::be>(info_bytes, listing_unit);
+    REQUIRE(listing_header.has_value());
+    const u32 listing_abbrev_offset = listing_header->first.debug_abbrev_offset;
     using Addend = decltype(Rela::addend);
     auto info_relocations = relocations_of(elf, ".rela.debug_info", symbols);
     REQUIRE(info_relocations.size() == 10);
@@ -626,7 +746,7 @@ x:.WORD loop
                             {0, ".text", abs16, 3},
                             {0, ".text", abs16, 3},
                             {0, ".data", abs16, 2},
-                            {listing_unit + 8, debugAbbrevSection, abs32, 0},
+                            {listing_unit + 8, debugAbbrevSection, abs32, static_cast<Addend>(listing_abbrev_offset)},
                             {listing_unit + 13, debugLineSection, abs32, static_cast<Addend>(source_unit->next_unit)}});
     // The macro unit's debug_line_offset follows its version and flags.
     CHECK(relocations_of(elf, ".rela.debug_macro", symbols) == std::vector<Rela>{{3, debugLineSection, abs32, 0}});
@@ -635,24 +755,52 @@ x:.WORD loop
     const auto input = to_input_elf(*result.elf());
     const auto tables = std::visit([](const auto &file) { return read_line_tables(*file); }, input);
     REQUIRE(tables.has_value());
-    const auto &listing_name = result.listings.at(ListingKind::Assembler).file;
+    const auto &listing_name = result.listings.at(asmb::ListingKind::Assembler).file;
     REQUIRE(tables->count(listing_name) == 1);
-    const auto rows = tables->find(listing_name)->second.ranges();
-    CHECK(std::vector<LineRange>(rows.begin(), rows.end()) == std::vector<LineRange>{{2, text, 0, 3},
-                                                                                     {3, text, 3, 3},
-                                                                                     {4, text, 3, 6},
-                                                                                     {5, text, 6, 9},
-                                                                                     {7, data_section, 0, 2},
-                                                                                     {8, data_section, 2, 4}});
-    REQUIRE(tables->count(debugLineSourceFile) == 1);
-    const auto words = tables->find(debugLineSourceFile)->second.find_line(8);
+    const auto rows = tables->find(listing_name)->second.rows();
+    CHECK(std::vector<LineRow>(rows.begin(), rows.end()) == std::vector<LineRow>{{2, text, 0, 3},
+                                                                                 {3, text, 3, 3},
+                                                                                 {4, text, 3, 6},
+                                                                                 {5, text, 6, 9},
+                                                                                 {7, data_section, 0, 2},
+                                                                                 {8, data_section, 2, 4}});
+    REQUIRE(tables->count(asmb::debugLineSourceFile) == 1);
+    const auto words = tables->find(asmb::debugLineSourceFile)->second.find_line(8);
     REQUIRE(!words.empty());
     CHECK((*words.begin()).section == data_section);
     CHECK((*words.begin()).start == 2);
   }
+  SECTION("Pep/10 from streamed lines") {
+    auto context = std::make_unique<asmb::Context>();
+    asmb::Streamer<asmb_pep::Instruction> streamer{*context};
+    context->symbol_table().define("long_function_name");
+    backend::append_label(streamer, pep10_data_layout(), "long_function_name", tac::Linkage::External);
+    const auto row = [](std::string_view name) { return pep::row_of(pep::pep10::instructions, name); };
+    streamer.append_instruction({.row = row("ASLA"), .mode = pep::AddrMode::Unary});
+    const auto callee = backend::symbol_reference(*context, pep10_data_layout(), "callee", 0);
+    streamer.append_instruction({.row = row("CALL"), .mode = pep::AddrMode::I, .operand = callee});
+    streamer.append_instruction({.row = row("RET"), .mode = pep::AddrMode::Unary});
+
+    auto built = assemble_pep10({}, {.source = true}, std::move(context));
+    auto parsed = assemble_pep10({}, {.source = true}, R"(.EXPORT long_function_name
+long_function_name:
+ASLA
+CALL callee,i
+RET
+)");
+    REQUIRE(built.ok());
+    REQUIRE(parsed.ok());
+    CHECK(built.formatted_source == parsed.formatted_source);
+    auto built_elf = read_back(*built.elf()), parsed_elf = read_back(*parsed.elf());
+    CHECK(std::ranges::equal(bytes_of(built_elf, ".text"), bytes_of(parsed_elf, ".text")));
+    const auto built_symbols = symbols_of(built_elf), parsed_symbols = symbols_of(parsed_elf);
+    CHECK(built_symbols == parsed_symbols);
+    CHECK(relocations_of(built_elf, ".rela.text", built_symbols) ==
+          relocations_of(parsed_elf, ".rela.text", parsed_symbols));
+  }
   // RISC-V shares the writer. Validate that the output type is respected.
   SECTION("RISC-V") {
-    auto rv = assemble_riscv(RISCVDriverConfig{}, {}, R"(.SECTION ".text", "rx"
+    auto rv = assemble_riscv(RISCVDriverOptions{}, {}, R"(.SECTION ".text", "rx"
 addi x0, x0, 0
 .SECTION ".data", "rw"
 y: .word 1
@@ -666,7 +814,7 @@ y: .word 1
   // Absolute placement cannot be expressed in an ET_REL yet.
   SECTION("Allow .ORG and .BURN") {
     // .ORG pads its section with zeros up to an offset.
-    auto org = assemble_pep10(Pep10DriverConfig{}, {}, ".ORG 0x0004\nLDWA 1,i\n");
+    auto org = assemble_pep10(Pep10DriverOptions{}, {}, ".ORG 0x0004\nLDWA 1,i\n");
     REQUIRE(org.ok());
     auto org_elf = read_back(*org.elf());
     const auto *org_text = org_elf.sections[".text"];
@@ -675,7 +823,7 @@ y: .word 1
     CHECK(std::vector<u8>(org_text->get_data(), org_text->get_data() + 4) == std::vector<u8>{0, 0, 0, 0});
     CHECK(static_cast<u8>(org_text->get_data()[4]) == 0xC0);
     // A linker script reads the burn address from the absolute .BURN symbol.
-    auto burned = assemble_pep9(Pep9DriverConfig{}, {}, "LDWA 1,i\n.BURN 0xFFFF\nRET\n");
+    auto burned = assemble_pep9(Pep9DriverOptions{}, {}, "LDWA 1,i\n.BURN 0xFFFF\nRET\n");
     REQUIRE(burned.ok());
     auto burned_elf = read_back(*burned.elf());
     const auto burned_symbols = symbols_of(burned_elf);
@@ -683,7 +831,7 @@ y: .word 1
     CHECK(burn.shndx == ELFIO::SHN_ABS);
     CHECK(burn.bind == ELFIO::STB_GLOBAL);
     CHECK(burn.value == 0xFFFF);
-    auto rv_org = assemble_riscv(RISCVDriverConfig{}, {}, ".ORG 0x8\naddi x0, x0, 0\n");
+    auto rv_org = assemble_riscv(RISCVDriverOptions{}, {}, ".ORG 0x8\naddi x0, x0, 0\n");
     REQUIRE(rv_org.ok());
     auto rv_org_elf = read_back(*rv_org.elf());
     REQUIRE(rv_org_elf.sections[".text"] != nullptr);

@@ -17,6 +17,7 @@
 #include <deque>
 #include "helpdata.hpp"
 #include "core/resources/figures/registry_toolchains.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 #include "figure_wrappers.hpp"
 #include "settings/settings.hpp"
 
@@ -34,7 +35,7 @@ void HelpEntry::addChildren(QList<QSharedPointer<HelpEntry>> children) {
 HelpModel::HelpModel(QObject *parent) : QAbstractItemModel{parent} {
   auto set = pepp::settings::AppSettings();
   auto figDirectory = set.general()->figureDirectory();
-  _reg = pepp::registry_with_toolchains(builtins::QtFilesystemProvider::create(figDirectory));
+  _reg = pepp::registry_with_toolchains(pepp::make_figure_filesystem(figDirectory.toStdString()));
 
   // If you update the following array, YOU MUST UPDATE THE INDEX OF VARIABLE TOO!!!
   auto ex = examples_root(*_reg);
@@ -47,6 +48,8 @@ HelpModel::HelpModel(QObject *parent) : QAbstractItemModel{parent} {
   };
   _indexOfFigs = 5;
   _indexOfMacros = 11;
+  if (!figDirectory.isEmpty())
+    for (int i = _indexOfFigs; i <= _indexOfMacros; ++i) _roots[i]->isExternal = true;
 
   for (auto &root : _roots) addToIndex(root);
   auto favs = pepp::settings::detail::AppSettingsData::getInstance()->favorites();

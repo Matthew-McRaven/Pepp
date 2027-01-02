@@ -55,6 +55,7 @@ struct ExpresionEvalutionVisitor {
     return values[parens.inner];
   }
   std::expected<ScriptValue, expr::EvaluationError> operator()(const expr::Identifier &identifier) const {
+    if (identifier.name == "SIZEOF_HEADERS") return ScriptValue{Number, context.sizeof_headers};
     if (context.absolute_symbol)
       if (const auto value = context.absolute_symbol(identifier.name)) return ScriptValue{Absolute, *value};
     return std::unexpected(expr::EvaluationError(id, expr::UnaryError::Symbol_NoValue, identifier.name));
@@ -106,15 +107,22 @@ struct ExpresionEvalutionVisitor {
     if (const auto section = section_argument(call); !section) return std::unexpected(section.error());
     else return ScriptValue{Number, *section ? context.memory_of(*section).size : 0};
   }
-  // The first argument of a call must be an identifier. Return the associated output section or a falsy ID if not
-  // present.
+  std::expected<ScriptValue, expr::EvaluationError> call_constant(const expr::Call &call) const {
+    const auto name = symbol_argument(call);
+    if (!name) return std::unexpected(name.error());
+    else if (*name == "MAXPAGESIZE") return ScriptValue{Number, context.max_page_size};
+    return std::unexpected(expr::EvaluationError(id, expr::UnaryError::Constant_Unknown, *name));
+  }
+  // Returns the output section identified by the first argument, or a falsey ID if the script has no such section.
   std::expected<pepp::link::OutputSectionID, expr::EvaluationError> section_argument(const expr::Call &call) const {
+    return symbol_argument(call).transform(context.find_section);
+  }
+  // Returns the first argument, which must be an identifier.
+  std::expected<std::string_view, expr::EvaluationError> symbol_argument(const expr::Call &call) const {
     const auto argument = call.arguments.front();
-    const auto *identifier = std::get_if<expr::Identifier>(&tree[argument]);
-    if (!identifier)
-      return std::unexpected(
-          expr::EvaluationError(argument, expr::UnaryError::Function_ExpectedSymbol, call.function->name));
-    return context.find_section(identifier->name);
+    if (const auto *identifier = std::get_if<expr::Identifier>(&tree[argument])) return identifier->name;
+    return std::unexpected(
+        expr::EvaluationError(argument, expr::UnaryError::Function_ExpectedSymbol, call.function->name));
   }
 };
 
@@ -124,6 +132,7 @@ using CallHandler =
 const std::unordered_map<std::string_view, CallHandler> call_handlers{
     {"ADDR", &ExpresionEvalutionVisitor::call_addr},
     {"ALIGN", &ExpresionEvalutionVisitor::call_align},
+    {"CONSTANT", &ExpresionEvalutionVisitor::call_constant},
     {"SIZEOF", &ExpresionEvalutionVisitor::call_sizeof},
 };
 
@@ -154,10 +163,9 @@ pepp::link::combine(tc::expr::BinaryOp op, ScriptValue lhs, ScriptValue rhs, con
     if (!result) return std::unexpected(result.error());
     return result->bits;
   };
-  // Comparisons and logical operators produce numbers.
-  const bool number_result = op == expr::BinaryOp::LogicalAnd || op == expr::BinaryOp::LogicalOr ||
-                             (op >= expr::BinaryOp::Less && op <= expr::BinaryOp::NotEqual);
-  // Operations on offsets within a section, or on an offset and a number, remain offsets.
+  const bool number_result = expr::is_logical_op(op) || expr::is_comparison_op(op);
+  // Arithmetic on an offset and a number gives an offset. On two offsets within a section, it gives a number inside an
+  // output section description, and an absolute value elsewhere.
   if (lhs.kind == Relative && (rhs.kind == Number || (rhs.kind == Relative && rhs.section == lhs.section))) {
     if (const auto value = apply(lhs.value, rhs.value); !value) return std::unexpected(value.error());
     else if (number_result || rhs.kind == Relative) return ScriptValue{context.current ? Number : Absolute, *value};

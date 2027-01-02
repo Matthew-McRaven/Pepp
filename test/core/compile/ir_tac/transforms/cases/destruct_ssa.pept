@@ -1,0 +1,61 @@
+; RUN: tac --passes=destruct_ssa
+form ssa
+; The copies go at the end of ^start, at the top of ^done, and on the edge from the brif back to ^loop.
+define @f(%n: i32) -> i32 {
+^start:
+  jump ^loop(0, %n)
+
+^loop(%i: i32, %k: i32):
+  nop : () -> ()
+  %j = add %i, %k : (i32, i32) -> i32
+  brif %j, ^loop(%j, %k), ^done(%j)
+
+^done(%r: i32):
+  ret %r
+}
+
+; The brif has two edges into ^join and the switch two into ^other, and each edge needs its own copy.
+define @g(%c: i32) -> i32 {
+^start:
+  brif %c, ^join(1), ^join(2)
+
+^join(%v: i32):
+  switch %v, ^done, [1: ^other(10), 2: ^other(20)]
+
+^other(%w: i32):
+  switch %w, ^last(%w), []
+
+^last(%y: i32):
+  ret %y
+
+^done:
+  ret 0
+}
+
+; %read stays in its block, since ^returns also reads it.
+define @h(%a: i16, %b: i16) -> i16 {
+^start:
+  %moved = cmp.slt %a, %b : (i16, i16) -> i16
+  brif %moved, ^read, ^followed
+
+^read:
+  %read = cmp.eq %a, 0 : (i16, i16) -> i16
+  brif %read, ^returns, ^followed
+
+^returns:
+  ret %read
+
+^followed:
+  %followed = cmp.ne %a, %b : (i16, i16) -> i16
+  %sum = add %a, %b : (i16, i16) -> i16
+  brif %followed, ^compared, ^done
+
+^compared:
+  brif %a, ^done, ^sum
+
+^sum:
+  ret %sum
+
+^done:
+  ret %a
+}

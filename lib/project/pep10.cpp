@@ -17,13 +17,15 @@
 #include <QQmlEngine>
 #include <elfio/elfio.hpp>
 #include "core/arch/pep/isa/pep10.hpp"
-#include "core/langs/ucode/pep_parser.hpp"
-#include "core/langs/ucode/pep_str.hpp"
+#include "core/langs/ucode/parser.hpp"
+#include "core/langs/ucode/str.hpp"
 #include "core/math/bitmanip/enums.hpp"
-#include "core/math/bitmanip/strings.hpp"
 #include "core/resources/figures/book.hpp"
+#include "core/resources/figures/builtin_registry.hpp"
 #include "core/resources/figures/figure.hpp"
 #include "core/resources/figures/fragment.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
+#include "core/text/hex_dump.hpp"
 #include "cpu/formats.hpp"
 #include "help/builtins/figure_wrappers.hpp"
 #include "settings/settings.hpp"
@@ -216,8 +218,9 @@ template <typename CPU, typename ISA> FlagModel *flag_model(targets::isa::System
 
 Pep_ISA::Pep_ISA(project::Environment env, QObject *parent, bool initializeSystem)
     : QObject(parent), _env(env), _tb(QSharedPointer<sim::trace2::InfiniteBuffer>::create()), _memory(nullptr),
-      _registers(nullptr), _flags(nullptr), _books(std::make_shared<pepp::BuiltinRegistry>(
-          builtins::QtFilesystemProvider::create(pepp::settings::AppSettings().general()->figureDirectory()))) {
+      _registers(nullptr), _flags(nullptr),
+      _books(std::make_shared<pepp::BuiltinRegistry>(
+          pepp::make_figure_filesystem(pepp::settings::AppSettings().general()->figureDirectory().toStdString()))) {
   _system.clear();
   assert(_system.isNull());
   _dbg = QSharedPointer<pepp::debug::Debugger>::create(this);
@@ -483,7 +486,7 @@ bool Pep_ISA::onLoadObject() {
   // Only enable trace while running the program to prevent spurious changed highlights.
   _system->bus()->trace(false);
   std::string objText = utils.format(objectCodeText(), false).toStdString();
-  auto bytes = bits::asciiHexToByte({objText.data(), objText.size()});
+  auto bytes = bits::ascii_hex_to_byte({objText.data(), objText.size()});
   if (!bytes) {
     qWarning() << "Invalid object code, probably invalid hex characters.";
     return false;

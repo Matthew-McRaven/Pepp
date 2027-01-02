@@ -56,6 +56,7 @@ template <ElfBits B = ElfBits::b32, ElfEndian E = ElfEndian::le> PackedGrowableE
   if (symbols.size() == 0) return elf;
   const auto symtab = add_named_symtab(elf, ".symtab", add_named_section(elf, ".strtab", SectionTypes::SHT_STRTAB));
   PackedSymbolWriter<B, E> writer(elf, symtab);
+  StringTableBuilder names;
   for (const auto &symbol : symbols) {
     PackedElfSymbol<B, E> sym;
     sym.set_bind(symbol.bind);
@@ -63,9 +64,11 @@ template <ElfBits B = ElfBits::b32, ElfEndian E = ElfEndian::le> PackedGrowableE
     sym.set_visibility(symbol.visibility);
     sym.st_size = symbol.size;
     sym.st_value = symbol.value;
-    const u16 section = symbol.common ? bits::to_underlying(SectionIndices::SHN_COMMON) : symbol.defined ? text : 0;
-    writer.add_symbol(std::move(sym), symbol.name, section);
+    sym.st_shndx = symbol.common ? bits::to_underlying(SectionIndices::SHN_COMMON) : symbol.defined ? text : 0;
+    sym.st_name = names.add(symbol.name);
+    writer.add_symbol(std::move(sym));
   }
+  writer.finalize_names(names);
   writer.arrange_local_symbols();
   return elf;
 }
@@ -125,12 +128,16 @@ inline AnyInputElf object_with(std::initializer_list<SectionSpec> specs, std::in
   const auto strtab = add_named_section(elf, ".strtab", SectionTypes::SHT_STRTAB);
   const auto symtab = add_named_symtab(elf, ".symtab", strtab);
   PackedSymbolWriter<ElfBits::b32, ElfEndian::le> writer(elf, symtab);
+  StringTableBuilder names;
   for (const auto &spec : symbols) {
     PackedElfSymbol<ElfBits::b32, ElfEndian::le> symbol;
     symbol.set_bind(SymbolBinding::STB_GLOBAL);
     symbol.st_value = spec.value;
-    writer.add_symbol(std::move(symbol), spec.name, spec.section);
+    symbol.st_shndx = spec.section;
+    symbol.st_name = names.add(spec.name);
+    writer.add_symbol(std::move(symbol));
   }
+  writer.finalize_names(names);
   writer.arrange_local_symbols();
   for (const auto &spec : relocations) {
     const auto name = ".rela" + std::string(section_name(elf, spec.target));

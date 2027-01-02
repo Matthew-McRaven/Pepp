@@ -58,7 +58,7 @@ template <riscv::AddressType address_t> void execute(uint64_t max_mem, bits::spa
 }
 } // namespace
 
-TEST_CASE("RV32 Crashes", "[scope:sim][kind:int][arch:RV][!throws]") {
+TEST_CASE("RV32 Crashes", "[scope:sim][kind:int][arch:rv][!throws]") {
   SECTION("crash_f6999f60cd85cb2a4b567e2e9783c63001de98f0") {
     execute<uint32_t>(65536ul, crash_f6999f60cd85cb2a4b567e2e9783c63001de98f0);
     execute<uint64_t>(65536ul, crash_f6999f60cd85cb2a4b567e2e9783c63001de98f0);

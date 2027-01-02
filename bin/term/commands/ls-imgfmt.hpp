@@ -20,8 +20,8 @@
 
 class ListImageFormatsTask : public Task {
 public:
-  ListImageFormatsTask(QObject *parent = nullptr);
-  void run() override;
+  ListImageFormatsTask();
+  int run() override;
 };
 
 void registerListImageFormats(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
@@ -29,6 +29,6 @@ void registerListImageFormats(auto &app, task_factory_t &task, detail::SharedFla
   list_imgfmt->group("");
   list_imgfmt->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;
-    task = [&](QObject *parent) { return new ListImageFormatsTask(parent); };
+    task = [&]() { return std::make_unique<ListImageFormatsTask>(); };
   });
 }

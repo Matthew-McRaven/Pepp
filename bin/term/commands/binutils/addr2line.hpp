@@ -22,13 +22,13 @@
 class Addr2LineTask : public Task {
 public:
   struct Options {
-    // If non-empty, the file whose line table to search, even if its compile unit has no addresses.
+    // If non-empty, the file whose line table to search, even if its compilation unit has no addresses.
     std::string listing;
     std::vector<int> addresses;
     std::string elffile;
   };
-  Addr2LineTask(Options &opts, QObject *parent = nullptr);
-  void run() override;
+  Addr2LineTask(Options &opts);
+  int run() override;
 
 private:
   Options &_opts;
@@ -57,6 +57,6 @@ void registerAddr2Line(auto &app, task_factory_t &task, detail::SharedFlags &fla
 
   addr2line->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;
-    task = [&](QObject *parent) { return new Addr2LineTask(opts, parent); };
+    task = [&]() { return std::make_unique<Addr2LineTask>(opts); };
   });
 }

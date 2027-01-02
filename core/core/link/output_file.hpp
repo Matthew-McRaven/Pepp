@@ -19,11 +19,13 @@
 #pragma once
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <limits>
 #include <memory>
 #include <optional>
 #include <random>
 #include <stdexcept>
+#include <system_error>
 #include <variant>
 #include <vector>
 #include <fmt/format.h>
@@ -35,6 +37,7 @@
 #include "core/link/link_view.hpp"
 #include "core/link/section_relocations.hpp"
 #include "core/link/symtab.hpp"
+#include "core/math/bitmanip/span.hpp"
 
 namespace pepp::link {
 
@@ -89,30 +92,41 @@ bool fits_output_class(Diagnostics &diagnostics, const tc::ldscript::Sections &s
   return ret;
 }
 
-// Returns path with a random suffix (e.g., a.out.3fa9c1.pld), so that concurrent links to one output write different
-// files.
-inline std::filesystem::path temporary_output(const std::filesystem::path &path) {
+// Returns the output's path with a random suffix (e.g., a.out.3fa9c1.pld), so that concurrent links write different
+// files. Returns nullopt for a device or pipe, since a rename would replace the device.
+inline std::optional<std::filesystem::path> temporary_output(const std::filesystem::path &path) {
+  std::error_code error;
+  if (std::filesystem::is_other(path, error)) return std::nullopt;
   auto ret = path;
   ret += fmt::format(".{:06x}.pld", std::random_device{}() & 0xFFFFFF);
   return ret;
 }
 
+// Writes the output into a device or pipe. Returns false if the write fails.
+inline bool copy_output(const bts::MappedFile &output, const std::filesystem::path &path) {
+  const auto image = output.slice(0, output.size());
+  const auto bytes = image->get();
+  std::ofstream file(path, std::ios::binary);
+  file << bits::as_string_view(bytes);
+  file.close();
+  return !file.fail();
+}
+
 // Write an ET_EXEC with a section for each output section that has contents, in script order, a PT_LOAD for each run
 // of allocated sections, and a symbol table. The data of each output section is a mapping of temporary_output(path),
 // so members are copied once and relocated in place. If path is nullopt, the mapping is anonymous. Returns nullptr if
-// the output cannot be mapped.
+// the output cannot be written.
 template <ElfBits B, ElfEndian E>
-std::shared_ptr<bts::MappedFile> create_executable_output(Diagnostics &diagnostics, const LinkView<B, E> &link,
-                                                          tc::ldscript::Sections &sections, u64 entry,
-                                                          const std::optional<std::filesystem::path> &path) {
+std::shared_ptr<bts::MappedFile>
+create_executable_output(Diagnostics &diagnostics, const LinkView<B, E> &link, tc::ldscript::Sections &sections,
+                         u64 entry, u64 max_page_size, const std::optional<std::filesystem::path> &path) {
   using namespace bts;
   using enum SectionTypes;
   if (!fits_output_class<B>(diagnostics, sections, entry)) return nullptr;
-  // The first file decided the group's machine, so it decides the output's too.
   const auto &first = link.group.file(ElfFileID(1)).header;
-  auto elf = std::make_unique<PackedGrowableElfFile<B, E>>(
-      ElfFileType::ET_EXEC, static_cast<ElfMachineType>(u16(first.e_machine)), first.ei_osabi());
-  elf->header.e_flags = first.e_flags;
+  auto elf =
+      std::make_unique<PackedGrowableElfFile<B, E>>(ElfFileType::ET_EXEC, machine_of(link.group), first.ei_osabi());
+  elf->header.e_flags = link.e_flags;
   elf->header.e_entry = static_cast<word<B>>(entry);
   ensure_section_header_table(*elf);
 
@@ -141,15 +155,17 @@ std::shared_ptr<bts::MappedFile> create_executable_output(Diagnostics &diagnosti
   // Compute the minimum set of segments to cover allocated sections.
   std::vector<SegmentLayoutConstraint> segments;
   const auto to = static_cast<u16>(elf->section_headers.size());
-  for (const auto &[flags, constraint] : group_load_segments(*elf, from, to)) {
+  for (const auto &[flags, constraint] : group_load_segments(*elf, from, to, max_page_size)) {
     elf->add_segment(SegmentType::PT_LOAD, flags);
     segments.push_back(constraint);
   }
+  if (!segments.empty()) segments.front().sizeof_headers = sections.sizeof_headers;
 
   // linker-synthesized sections, such as string tables and symbol tables have non-null data need updated sh_size.
   write_symtab(*elf, link);
+  if (!link.riscv_attributes.empty()) add_riscv_attributes(*elf, link.riscv_attributes);
   update_section_sizes(*elf);
-  const ScriptMessage at{path ? path->string() : std::string()};
+  const ScriptMessage at{link.output_path};
   u64 size = 0;
   try {
     size = assign_file_offsets(*elf, &segments);

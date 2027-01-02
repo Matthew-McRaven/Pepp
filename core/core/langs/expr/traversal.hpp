@@ -17,7 +17,7 @@
 #include <optional>
 #include <variant>
 #include <vector>
-#include "core/langs/expr/ir.hpp"
+#include "core/langs/expr/tree.hpp"
 
 namespace pepp::tc::expr {
 
@@ -33,6 +33,12 @@ template <typename F> Node map_operands(const Node &node, F &&f) {
     return ret;
   }
   return node;
+}
+
+// Returns the ID of the node inside any parentheses.
+inline NodeId skip_parens(const Tree &tree, NodeId id) {
+  while (const auto *parens = std::get_if<Parens>(&tree[id])) id = parens->inner;
+  return id;
 }
 
 // Call f on each of the node's operands, left to right.
@@ -61,44 +67,41 @@ template <typename T, typename F> void for_each_node(const Tree &tree, F &&f) {
 
 // An operator which is associative and commutative under wrapping arithmetic, the operator which undoes it (if any), and
 // the value which leaves an operand unchanged. For example, + is undone by - and has an identity of 0.
-struct Group {
+struct AssociativeOp {
   BinaryOp op;
   std::optional<BinaryOp> inverse;
   u64 identity;
 
-  // The kinds of the nodes which form a chain of this group.
+  // Returns the kinds of the nodes in a chain of this operator or its inverse.
   constexpr Kind kinds() const {
     using namespace bits;
     return inverse ? kind(op) | kind(*inverse) : kind(op);
   }
 };
 
-/*
- * Helpers to perform term-rewriting. Known as linearization in LLVM, this is a helper to turn our binary tree
- * effectively into an n-ary tree combined with the same operation. e.g., converting the tree a + (b + c) to + (a b c)
- * This pass is required for constant folding to be effective.
- */
-// An operand of a chain, and whether it is combined using the group's inverse (e.g., subtracted).
+// An operand of a chain, and whether it is combined using the inverse operator (e.g., subtracted).
 struct ChainOperand {
   NodeId id;
   bool inverted;
 };
 
 namespace detail {
-inline void flatten(const Tree &tree, NodeId id, const Group &group, bool inverted, std::vector<ChainOperand> &out) {
+inline void linearize(const Tree &tree, NodeId id, const AssociativeOp &op, bool inverted,
+                      std::vector<ChainOperand> &out) {
   using namespace bits;
-  if (none(tree.kinds()[id] & group.kinds())) return out.push_back({id, inverted});
+  id = skip_parens(tree, id);
+  if (none(tree.kinds()[id] & op.kinds())) return out.push_back({id, inverted});
   const auto &binary = std::get<Binary>(tree[id]);
-  flatten(tree, binary.lhs, group, inverted, out);
-  flatten(tree, binary.rhs, group, inverted != (binary.op == group.inverse), out);
+  linearize(tree, binary.lhs, op, inverted, out);
+  linearize(tree, binary.rhs, op, inverted != (binary.op == op.inverse), out);
 }
 } // namespace detail
 
-// The operands of the chain of group's operators rooted at id, left to right. The right operand of the inverse flips
-// inversion, so for + and -, a - (b - c) gives a, inverted b, and c.
-inline std::vector<ChainOperand> flatten(const Tree &tree, NodeId id, const Group &group) {
+// Returns the operands of the chain rooted at a node, left to right and without Parens, as in LLVM's Reassociate. The
+// inverse operator flips its right operand, so a - (b - c) gives a, inverted b, and c.
+inline std::vector<ChainOperand> linearize(const Tree &tree, NodeId id, const AssociativeOp &op) {
   std::vector<ChainOperand> ret;
-  detail::flatten(tree, id, group, false, ret);
+  detail::linearize(tree, id, op, false, ret);
   return ret;
 }
 

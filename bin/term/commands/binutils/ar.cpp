@@ -25,13 +25,14 @@
 #include <iostream>
 #include <optional>
 #include <string>
+#include <system_error>
 #include <vector>
 #include "core/formats/ar/extract_symbols.hpp"
 #include "core/formats/ar/packed_archive.hpp"
 #include "core/formats/elf/packed_access_headers.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_io.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/math/bitmanip/span.hpp"
 
 namespace {
 using namespace pepp::bts;
@@ -204,8 +205,8 @@ std::expected<fs::path, std::string> write_entries(const fs::path &path, const s
   return tmp;
 }
 
-// Handle d, q, r, and s. All modify the archive in-place. Returns the path of a temporary file containing the rebuilt
-// archive. Callers should replace the input file with that temporary by renaming it.
+// Handle d, q, r, and s. Returns the path of a temporary file containing the rebuilt archive. Callers should replace
+// the input file with that temporary by renaming it.
 std::expected<fs::path, std::string> modify(const Command &command, const fs::path &path,
                                             const std::vector<std::string> &files) {
   std::error_code ec;
@@ -282,9 +283,9 @@ int execute(const Command &command) {
 }
 } // namespace
 
-ArTask::ArTask(Command &command, QObject *parent) : Task(parent), _command(command) {}
+ArTask::ArTask(Command &command) : _command(command) {}
 
-void ArTask::run() {
-  if (!_command.operation) return emit finished(fail("no operation specified; see ar --help"));
-  return emit finished(execute(_command));
+int ArTask::run() {
+  if (!_command.operation) return fail("no operation specified; see ar --help");
+  return execute(_command);
 }

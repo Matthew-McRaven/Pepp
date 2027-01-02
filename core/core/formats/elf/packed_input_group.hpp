@@ -35,7 +35,7 @@
 
 namespace pepp::bts {
 // Identifies one file within a PackedInputElfGroup. IDs are dense from 1, so a default-constructed ID is invalid.
-using ElfFileID = pepp::OpaqueHandle<struct ElfFileTag, u32>;
+using ElfFileID = OpaqueHandle<struct ElfFileTag, u32>;
 
 // Identifies a section or segment within a PackedInputElfGroup by its file and its index within that file.
 // Files are only ever appended to a group, so a handle stays valid for the group's lifetime.
@@ -53,7 +53,7 @@ using InputElfSegmentHandle = InputElfItemHandle<struct InputElfSegmentTag>;
 using InputElfSymbolHandle = InputElfItemHandle<struct InputElfSymbolTag>;
 
 // Identifies one archive within a PackedInputElfGroup. IDs are dense from 1. A default-constructed ID is invalid.
-using ElfArchiveID = pepp::OpaqueHandle<struct ElfArchiveTag, u32>;
+using ElfArchiveID = OpaqueHandle<struct ElfArchiveTag, u32>;
 
 struct InputGroupError {
   enum class Code : u8 {
@@ -89,11 +89,11 @@ using ElfProvenance = std::variant<ElfInMemory, ElfFromPath, ElfFromArchive>;
 namespace detail {
 struct DetectedInput {
   enum class Format : u8 { Elf, Archive } format = Format::Elf;
-  std::shared_ptr<const AElfSource> source;
+  std::shared_ptr<const AMemorySource> source;
 };
 // Maps path and identifies its format by its magic.
 std::expected<DetectedInput, InputGroupError> detect_input(const std::filesystem::path &path);
-std::expected<AnyInputElf, InputGroupError> open_elf(std::shared_ptr<const AElfSource> source);
+std::expected<AnyInputElf, InputGroupError> open_elf(std::shared_ptr<const AMemorySource> source);
 std::expected<AnyInputElf, InputGroupError> open_member(const PackedInputArchive &archive,
                                                         const PackedArMember &member);
 } // namespace detail
@@ -118,7 +118,7 @@ public:
   Result<ElfFileID> add(AnyInputElf elf);
   // Like add(elf), but records that elf was opened from fs path.
   Result<ElfFileID> add(AnyInputElf elf, std::filesystem::path path);
-  // Adds an archive to the group, whose members cant be extracted manually via add_member.
+  // Adds an archive to the group, whose members must be extracted via add_member.
   Result<ElfArchiveID> add(PackedInputArchive archive);
   // Open a file or archive as determined by its file magic.
   Result<Input> add(const std::filesystem::path &path);
@@ -128,6 +128,8 @@ public:
   std::size_t size() const noexcept { return _files.size() - 1; }
   std::size_t archive_count() const noexcept { return _archives.size() - 1; }
   const File &file(ElfFileID id) const;
+  // Callers may add sections. Input bytes are read-only, so copy a section's data before writing to it.
+  File &file(ElfFileID id) { return const_cast<File &>(std::as_const(*this).file(id)); }
   const ElfProvenance &provenance(ElfFileID id) const;
   // Throws std::out_of_range if no archive has this ID.
   const PackedInputArchive &archive(ElfArchiveID id) const;
@@ -290,6 +292,11 @@ loadable_segments(const PackedInputElfGroup<B, E> &group) {
     }
   }
   return ret;
+}
+
+// Returns the machine of the first file, which every other file must match.
+template <ElfBits B, ElfEndian E> ElfMachineType machine_of(const PackedInputElfGroup<B, E> &group) {
+  return static_cast<ElfMachineType>(u16(group.file(ElfFileID(1)).header.e_machine));
 }
 
 } // namespace pepp::bts

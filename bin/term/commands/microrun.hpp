@@ -22,10 +22,10 @@
 class MicroRunTask : public Task {
   // Task interface
 public:
-  MicroRunTask(int ed, std::string fname, int busWidth, QObject *parent);
+  MicroRunTask(int ed, std::string fname, int busWidth);
   void setUnitTests(std::string fname);
   void setErrName(std::string fname);
-  void run() override;
+  int run() override;
 
 private:
   int _ed, _busWidth;
@@ -47,8 +47,8 @@ void registerMicroRun(auto &app, task_factory_t &task, detail::SharedFlags &flag
                            ->default_val(1);
   microrunSC->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;
-    task = [&](QObject *parent) {
-      auto ret = new MicroRunTask(flags.edValue, pepcpuIn, busWidth, parent);
+    task = [&]() {
+      auto ret = std::make_unique<MicroRunTask>(flags.edValue, pepcpuIn, busWidth);
       if (*testOpt) ret->setUnitTests(testIn);
       if (*errOpt) ret->setErrName(errName);
       return ret;

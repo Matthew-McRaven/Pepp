@@ -24,16 +24,16 @@
 #include "core/formats/elf/enums_eheader.hpp"
 #include "core/formats/elf/enums_sections.hpp"
 #include "core/integers.h"
-#include "core/langs/expr/ir.hpp"
+#include "core/langs/expr/tree.hpp"
 
 // IR for GNU ld linker scripts.
 namespace pepp::tc::ldscript {
 
 // Identifies one output section. Numbered from 1 in output section allocation order.
-using OutputSectionID = pepp::OpaqueHandle<struct OutputSectionTag, u32>;
+using OutputSectionID = bts::OpaqueHandle<struct OutputSectionTag, u32>;
 // Identifies one input section match, such as `*(.text)` in a linker script and used to order input sections within an
 // output section.
-using InputSectionDescriptionID = pepp::OpaqueHandle<struct InputSectionDescriptionTag, u32>;
+using InputSectionDescriptionID = bts::OpaqueHandle<struct InputSectionDescriptionTag, u32>;
 
 // Symbol whose address is the program's entry point (e.g., ENTRY(_start)).
 struct Entry {
@@ -141,7 +141,7 @@ struct OutputSectionDescription {
   bool empty = false;
   // Input sections assigned to this section (/DISCARD/) shall not be placed in the output file. Set during layout.
   bool discard = false;
-  // The section header index in the output file. 0 if not included in thr output.
+  // The section header index in the output file. 0 if not included in the output.
   u16 shndx = 0;
 };
 
@@ -150,7 +150,11 @@ struct Sections {
   using Command = std::variant<Assignment, OutputSectionDescription>;
   std::vector<Command> commands;
   support::LocationInterval source_interval;
+  // The value of SIZEOF_HEADERS, or 0 if no expression uses it. Set by the linker.
+  u64 sizeof_headers = 0;
 };
+
+bool uses_sizeof_headers(const Sections &sections);
 
 // A parsed or built-in linker script.
 struct Script {

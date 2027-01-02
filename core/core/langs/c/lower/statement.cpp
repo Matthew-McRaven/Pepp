@@ -1,0 +1,252 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "core/langs/c/lower/statement.hpp"
+#include <stdexcept>
+#include <utility>
+#include <variant>
+#include "core/compile/ir_tac/value_class.hpp"
+#include "core/langs/c/lower/condition.hpp"
+#include "core/langs/c/lower/debug_location.hpp"
+#include "core/langs/c/lower/declaration.hpp"
+#include "core/langs/c/lower/expression.hpp"
+#include "core/langs/c/lower/types.hpp"
+#include "core/langs/c/lower/variably_modified_type.hpp"
+#include "core/langs/c/types/integer_value.hpp"
+
+namespace pepp::tc::c {
+
+namespace {
+// Sets a ret, with a value unless the statement is 'return;', which the parser rejects outside a void function
+// (C23 6.8.6.4p1).
+void lower_return(FunctionState &state, const ReturnStatement &returned) {
+  if (!returned.value) {
+    state.builder.set_terminator({tac::TerminatorOp::Ret});
+    return;
+  }
+  const auto value = lower_any_expression(state, *returned.value);
+  state.builder.set_terminator({tac::TerminatorOp::Ret, value});
+}
+
+void lower_declaration_statement(FunctionState &state, const DeclarationStatement &statement) {
+  // Evaluate the typeof operand once per declarator, as GCC does. C23 6.7.2.5p4 gives no count.
+  for (const TypeRef type : statement.typedef_types)
+    lower_variably_modified_type(state, type, statement.typeof_operand);
+  for (const Declaration &declaration : statement.declarations) {
+    if (statement.typeof_operand) lower_any_expression(state, *statement.typeof_operand);
+    lower_local_declaration(state, declaration);
+  }
+}
+
+void lower_expression_statement(FunctionState &state, const ExpressionStatement &statement) {
+  // The parser leaves a discarded lvalue unconverted, so lower_any_expression loads a scalar lvalue.
+  if (statement.expression) lower_any_expression(state, *statement.expression);
+}
+
+// Sets a jump if a block is current. No source statement causes the jump, so it has no location.
+void branch_to(FunctionState &state, tac::Block *block) {
+  const ApplyDebugLocation no_location(state, {});
+  if (state.builder.current()) state.builder.set_jump(block);
+}
+
+// Jump from the current block, if any, to a block, then make that block current.
+void enter_block(FunctionState &state, tac::Block *block) {
+  branch_to(state, block);
+  state.builder.switch_to_block(block);
+}
+
+// Lower a condition that jumps to one of two blocks.
+void branch_on(FunctionState &state, const Expression &condition, tac::Block *on_true, tac::Block *on_false) {
+  lower_condition(state, condition, tac::BlockCall{on_true}, tac::BlockCall{on_false});
+}
+
+// Without an 'else', a false condition branches to the end block (C23 6.8.4.1p2).
+void lower_if(FunctionState &state, const IfStatement &statement) {
+  tac::Block *then_block = state.fn.new_block({});
+  tac::Block *end_block = state.fn.new_block({});
+  tac::Block *else_block = statement.when_false ? state.fn.new_block({}) : end_block;
+  branch_on(state, statement.condition, then_block, else_block);
+  enter_block(state, then_block);
+  lower_statement(state, *statement.when_true);
+  branch_to(state, end_block);
+  if (statement.when_false) {
+    enter_block(state, else_block);
+    lower_statement(state, *statement.when_false);
+    branch_to(state, end_block);
+  }
+  enter_block(state, end_block);
+}
+
+// Lower the body of a loop or switch, with 'break' and 'continue' jumping to the targets.
+void lower_break_continue_body(FunctionState &state, const Statement &body, const BreakContinue &targets) {
+  state.break_continue_stack.push_back(targets);
+  lower_statement(state, body);
+  state.break_continue_stack.pop_back();
+}
+
+// 'continue' and the end of the body jump to the header block, which tests the controlling expression (C23 6.8.5.1p1,
+// 6.8.6.2p2).
+void lower_while(FunctionState &state, const WhileStatement &statement) {
+  tac::Block *header_block = state.fn.new_block({});
+  tac::Block *end_block = state.fn.new_block({});
+  tac::Block *body_block = state.fn.new_block({});
+  enter_block(state, header_block);
+  branch_on(state, statement.condition, body_block, end_block);
+  enter_block(state, body_block);
+  lower_break_continue_body(state, *statement.body, {end_block, header_block});
+  branch_to(state, header_block);
+  enter_block(state, end_block);
+}
+
+// 'continue' jumps to the condition block, which tests the controlling expression after the body (C23 6.8.5.2p1,
+// 6.8.6.2p2).
+void lower_do(FunctionState &state, const DoStatement &statement) {
+  tac::Block *body_block = state.fn.new_block({});
+  tac::Block *condition_block = state.fn.new_block({});
+  tac::Block *end_block = state.fn.new_block({});
+  enter_block(state, body_block);
+  lower_break_continue_body(state, *statement.body, {end_block, condition_block});
+  enter_block(state, condition_block);
+  branch_on(state, statement.condition, body_block, end_block);
+  enter_block(state, end_block);
+}
+
+// 'continue' jumps to the increment block (C23 6.8.6.2p2, 6.8.5.3p1), or to the header block without an increment.
+// Without a condition, the body starts in the header block (C23 6.8.5.3p2).
+void lower_for(FunctionState &state, const ForStatement &statement) {
+  const LexicalScope scope(state, {statement.init, statement.init ? 1u : 0u});
+  if (statement.init) lower_statement(state, *statement.init);
+  tac::Block *header_block = state.fn.new_block({});
+  tac::Block *end_block = state.fn.new_block({});
+  tac::Block *increment_block = statement.increment ? state.fn.new_block({}) : nullptr;
+  enter_block(state, header_block);
+  if (statement.condition) {
+    tac::Block *body_block = state.fn.new_block({});
+    branch_on(state, *statement.condition, body_block, end_block);
+    enter_block(state, body_block);
+  }
+  const BreakContinue targets{end_block, increment_block ? increment_block : header_block};
+  lower_break_continue_body(state, *statement.body, targets);
+  if (increment_block) {
+    enter_block(state, increment_block);
+    lower_any_expression(state, *statement.increment);
+  }
+  branch_to(state, header_block);
+  enter_block(state, end_block);
+}
+
+// Returns the block of a label. The first goto or label to use it creates the block.
+tac::Block *label_block(FunctionState &state, IdentID label) {
+  const auto [entry, inserted] = state.labels.try_emplace(label);
+  if (inserted) entry->second = state.fn.new_block(state.module_state.intern_name(label));
+  return entry->second;
+}
+
+// Returns the new block of a case or default label, after making it a target of the enclosing switch (C23 6.8.4.2p4).
+tac::Block *switch_label_block(FunctionState &state, const Label &label) {
+  if (!state.switch_block) throw std::logic_error("lower_statement: a case or default label outside a switch");
+  const auto *case_label = std::get_if<CaseLabel>(&label);
+  tac::Block *block = state.fn.new_block(state.module_state.module.names.intern(case_label ? "sw.bb" : "sw.default"));
+  if (case_label) state.builder.append_case(state.switch_block, as_signed(case_label->value), block);
+  else state.builder.set_default_target(state.switch_block, block);
+  return block;
+}
+
+// Enters the block of a label, then lowers the statement the label prefixes, since control continues across a label
+// (C23 6.8.1p4).
+void lower_labeled_statement(FunctionState &state, const LabeledStatement &labeled) {
+  const auto *label = std::get_if<IdentID>(&labeled.label);
+  enter_block(state, label ? label_block(state, *label) : switch_label_block(state, labeled.label));
+  if (labeled.substatement) lower_statement(state, *labeled.substatement);
+}
+
+// Replace the switch ending a block with a jump to the successor selected by a constant value (C23 6.8.4.2p5).
+void fold_constant_switch(FunctionState &state, tac::Block *switch_block, tac::Ref value, tac::ValueClass cls) {
+  const auto constant = tac::integer_constant(state.fn, value);
+  if (!constant) throw std::logic_error("lower_switch: a constant switch value is not an integer");
+  tac::fold_terminator(switch_block->terminator, static_cast<u64>(*constant), cls);
+}
+
+// Sets a switch with the end block as its default target. The labels in the body then add or replace targets
+// (C23 6.8.4.2p5). 'break' jumps to the end block (C23 6.8.6.3p2), and 'continue' jumps to the enclosing loop.
+void lower_switch(FunctionState &state, const SwitchStatement &statement) {
+  const auto cls = value_class_of(statement.condition.type.type, state.layout()).value();
+  const auto value = lower_condition_value(state, statement.condition);
+  tac::Block *switch_block = state.builder.current();
+  tac::Block *end_block = state.fn.new_block(state.module_state.module.names.intern("sw.epilog"));
+  state.builder.set_terminator({tac::TerminatorOp::Switch, value, {tac::BlockCall{end_block}}});
+  tac::Block *const enclosing_switch_block = std::exchange(state.switch_block, switch_block);
+  tac::Block *const outer_continue =
+      state.break_continue_stack.empty() ? nullptr : state.break_continue_stack.back().continue_block;
+  lower_break_continue_body(state, *statement.body, {end_block, outer_continue});
+  state.switch_block = enclosing_switch_block;
+  if (value.kind == tac::RefKind::Con) fold_constant_switch(state, switch_block, value, cls);
+  enter_block(state, end_block);
+}
+
+// Returns the targets of the innermost loop or switch. The parser rejects a 'continue' outside a loop and a 'break'
+// outside a loop or switch.
+const BreakContinue &innermost_break_continue(const FunctionState &state) {
+  if (state.break_continue_stack.empty())
+    throw std::logic_error("lower_statement: 'break' or 'continue' outside a loop or switch");
+  return state.break_continue_stack.back();
+}
+} // namespace
+
+void lower_statement(FunctionState &state, const Statement &statement) {
+  const ApplyDebugLocation location(state, statement.site);
+  // A label or compound statement needs no block of its own, so it comes before the guard below.
+  if (const auto *labeled = std::get_if<LabeledStatement>(&statement.node))
+    return lower_labeled_statement(state, *labeled);
+  else if (const auto *compound = std::get_if<CompoundStatement>(&statement.node)) {
+    const LexicalScope scope(state, compound->statements);
+    return lower_compound_statement(state, *compound);
+  }
+  // Code after a jump is unreachable, so open a block that lower_function() removes.
+  if (!state.builder.current()) state.builder.switch_to_block(state.fn.new_block({}));
+  if (const auto *returned = std::get_if<ReturnStatement>(&statement.node))
+    return lower_return(state, *returned);
+  else if (const auto *declarations = std::get_if<DeclarationStatement>(&statement.node))
+    return lower_declaration_statement(state, *declarations);
+  else if (const auto *expression = std::get_if<ExpressionStatement>(&statement.node))
+    return lower_expression_statement(state, *expression);
+  else if (const auto *if_statement = std::get_if<IfStatement>(&statement.node)) return lower_if(state, *if_statement);
+  else if (const auto *while_statement = std::get_if<WhileStatement>(&statement.node))
+    return lower_while(state, *while_statement);
+  else if (const auto *do_statement = std::get_if<DoStatement>(&statement.node)) return lower_do(state, *do_statement);
+  else if (const auto *for_statement = std::get_if<ForStatement>(&statement.node))
+    return lower_for(state, *for_statement);
+  else if (std::holds_alternative<BreakStatement>(statement.node)) {
+    state.builder.set_jump(innermost_break_continue(state).break_block);
+    return;
+  } else if (std::holds_alternative<ContinueStatement>(statement.node)) {
+    state.builder.set_jump(innermost_break_continue(state).continue_block);
+    return;
+  } else if (const auto *switch_statement = std::get_if<SwitchStatement>(&statement.node))
+    return lower_switch(state, *switch_statement);
+  else if (const auto *go_to = std::get_if<GotoStatement>(&statement.node)) {
+    // A goto jumps to the statement prefixed by its label (C23 6.8.6.1p2).
+    state.builder.set_jump(label_block(state, go_to->label));
+    return;
+  } else throw std::logic_error("lower_statement: the statement has an unknown kind");
+}
+
+void lower_compound_statement(FunctionState &state, const CompoundStatement &compound) {
+  for (const Statement &statement : compound.statements) lower_statement(state, statement);
+}
+
+} // namespace pepp::tc::c

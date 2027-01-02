@@ -15,6 +15,7 @@
  */
 
 #pragma once
+#include <limits>
 #include <type_traits>
 #include "core/integers.h"
 #include "core/math/geom/interval.hpp"
@@ -23,17 +24,17 @@ namespace pepp::tc::support {
 // Represent a point (i.e., a single character) within a text file.
 struct Location {
   Location() = default;
-  Location(u16 r, u16 c);
+  Location(u32 r, u32 c);
   static Location invalid() { return Location(); }
   // A location is considered invalid if either its row or column is INVALID.
   bool valid() const;
   auto operator<=>(const Location &other) const = default;
   bool operator==(const Location &other) const = default;
 
-  static constexpr u16 INVALID = -1;
-  static constexpr u16 MAX = -2;
-  u16 row = INVALID;
-  u16 column = INVALID;
+  static constexpr u32 INVALID = std::numeric_limits<u32>::max();
+  static constexpr u32 MAX = INVALID - 1;
+  u32 row = INVALID;
+  u32 column = INVALID;
 };
 
 // Represents a range of characters in a text file.

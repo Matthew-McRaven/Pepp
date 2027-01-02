@@ -1,0 +1,40 @@
+/*
+ * Copyright (c) 2025-2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+#include <type_traits>
+#include "core/compile/lex/token_header.hpp"
+#include "core/text/numbers.hpp"
+
+namespace pep::ucode {
+
+// The kinds of token specific to microcode.
+enum class MicroCategory : u8 {
+  // A line number (e.g., 12.), stored in value.
+  LineNumber = static_cast<u8>(pepp::tc::lex::TokenCategory::FirstUser),
+  UnitPre,
+  UnitPost,
+  SymbolDeclaration,
+};
+
+// A token of microcode. A symbol declaration omits its colon, and a comment keeps its //.
+struct MicroToken : pepp::tc::lex::TokenHeader {
+  constexpr bits::Radix radix() const noexcept { return subcategory<bits::Radix>(); }
+};
+
+static_assert(std::is_trivially_destructible_v<MicroToken>);
+
+} // namespace pep::ucode

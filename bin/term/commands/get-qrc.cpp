@@ -15,11 +15,12 @@
  */
 
 #include "get-qrc.hpp"
+#include <QtCore>
 #include <iostream>
 
-GetQRCTask::GetQRCTask(QString source, QString dest, QObject *parent) : Task(parent), _src(source), _dst(dest) {}
+GetQRCTask::GetQRCTask(QString source, QString dest) : _src(source), _dst(dest) {}
 
-void GetQRCTask::run() {
+int GetQRCTask::run() {
   QString adjusted = _src;
   if (!_src.startsWith(":/")) adjusted = ":/" + _src;
   QFileInfo src_info(adjusted);
@@ -28,10 +29,10 @@ void GetQRCTask::run() {
   if (!dst_info.isAbsolute()) dst_info = QFileInfo(QDir::current(), _dst);
 
   if (!QFile::copy(src_info.absoluteFilePath(), dst_info.absoluteFilePath())) {
-    std::cerr << "Error copying file: " << src_info.absoluteFilePath().toStdString() << " to "
+    std::cerr << "error: cannot copy " << src_info.absoluteFilePath().toStdString() << " to "
               << dst_info.absoluteFilePath().toStdString() << std::endl;
-    return emit finished(1);
+    return 1;
   }
   std::cout.flush();
-  return emit finished(0);
+  return 0;
 }

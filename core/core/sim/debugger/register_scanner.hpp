@@ -17,7 +17,7 @@
 // opt-in increment found by ADL. We need to ensure that this tag is visible before first use as a template argument,
 // which is inside of the body of RegisterScan.
 struct RegisterID;
-consteval void allow_opaque_handle_increment(pepp::OpaqueHandle<RegisterID, u16>);
+consteval void allow_opaque_handle_increment(pepp::bts::OpaqueHandle<RegisterID, u16>);
 
 // Corresponds to an AddressSpan in some Target.
 
@@ -27,7 +27,7 @@ consteval void allow_opaque_handle_increment(pepp::OpaqueHandle<RegisterID, u16>
 class RegisterScan {
 public:
   struct Register {
-    using ID = pepp::OpaqueHandle<struct RegisterID, u16>;
+    using ID = pepp::bts::OpaqueHandle<struct RegisterID, u16>;
     // Operations allowed on a register or field.
     enum class Access : u8 { None = 0, Read = 1 << 0, Write = 1 << 1 };
     // Describe reset behavior of this register and how it is updated over the duration of a simulation.
@@ -57,7 +57,7 @@ public:
         static_cast<Access>(static_cast<u8>(Access::Read) | static_cast<u8>(Access::Write));
     struct Field {
       // Starts from 1, not 0! 0 is a reserved value.
-      using ID = pepp::OpaqueHandle<struct FieldID, u16>;
+      using ID = pepp::bts::OpaqueHandle<struct FieldID, u16>;
       Access guest_access = ReadWrite;
       Access host_access = ReadWrite;
       u8 bit_offset = 0;
@@ -121,7 +121,7 @@ public:
 
   // Accept a name of the form "/device/name:register_name", ":register_name", or "registername". The part before the
   // colon will be interpreted as the name of the device scope. If empty or not present, the scope will be 0. If
-  // present, but no such device exists, it will throw. Delegates to find(std::string_view, Device::ID).
+  // present, but no such device exists, returns nullopt. Delegates to find(std::string_view, Device::ID).
   std::optional<RegisterRef> find(std::string_view name);
   // If id is non-0, match that device or any of its descendants. The device's own registers take precedence, so a
   // descendant which exposes the same name cannot hide them. If ID==0, match against all devices.
@@ -226,7 +226,7 @@ private:
   Register::ID next{static_cast<u16>(1)};
   std::unordered_map<Device::ID, std::list<Register::ID>> _exposed;
   // Store Registers in a unique_ptr to avoid invalidating pointers on re-hash.
-  std::unordered_map<Register::ID, std::unique_ptr<Register>, pepp::handle_hash<Register::ID>> _regs;
+  std::unordered_map<Register::ID, std::unique_ptr<Register>, pepp::bts::handle_hash<Register::ID>> _regs;
   // Group all registers by name so that find() can be O(# of registers with that name) which should be roughly O(1).
   std::unordered_multimap<std::string, RegisterRef, pepp::bts::cs_hash, pepp::bts::cs_eq> _by_name;
 };

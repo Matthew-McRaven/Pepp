@@ -15,8 +15,8 @@
  */
 #include "core/sim/debugger/trace_recorder.hpp"
 #include <array>
-#include <vector>
 #include <catch.hpp>
+#include <vector>
 #include "core/sim/api/trace.hpp"
 #include "core/sim/debugger/trace_device.hpp"
 #include "core/sim/debugger/tvm_apply_backend.hpp"
@@ -25,34 +25,7 @@
 #include "core/sim/memory/ram/dense.hpp"
 #include "core/sim/memory/ram/sparse.hpp"
 #include "core/sim/system.hpp"
-
-namespace {
-
-// A system with nothing in it but one RAM. The recorder does not need a CPU -- it only needs a traced Target to aim
-// replayed writes at, and an initiator ID to file them under.
-auto make_system() {
-  System::Configuration root_cfg{{.basename = "/", .compatible = System::compatible}};
-  Dense::Configuration mem_cfg{
-      Device::Configuration{.basename = "memory", .compatible = Dense::compatible},
-      0x00,
-      AddressSpan(0x0000, 0xffff),
-  };
-  auto system = std::make_unique<System>(root_cfg);
-  auto *mem = system->make_device<Dense>(mem_cfg);
-  system->initialize();
-  return std::make_tuple(std::move(system), mem);
-}
-
-const Operation app(Operation::Type::Application, Operation::Kind::data);
-
-// Read straight out of the target, bypassing anything that might itself be traced.
-u16 peek(Target *mem, Address at) { return mem->read<u16, bits::host_is_le>(at, app).second; }
-void poke(Target *mem, Address at, u16 v) { mem->write<u16, bits::host_is_le>(at, v, app); }
-// The same, for a target laid out the other way round -- a RISC-V core rather than a Pep one.
-u16 peek_le(Target *mem, Address at) { return mem->read<u16, !bits::host_is_le>(at, app).second; }
-void poke_le(Target *mem, Address at, u16 v) { mem->write<u16, !bits::host_is_le>(at, v, app); }
-
-} // namespace
+#include "helpers.hpp"
 
 TEST_CASE("trace::Recorder: emit_write()", "[scope:core][scope:core.dbg][kind:unit][arch:pep10]") {
   auto [sys, mem] = make_system();
@@ -71,7 +44,7 @@ TEST_CASE("trace::Recorder: emit_write()", "[scope:core][scope:core.dbg][kind:un
 
   SECTION("A recorded write replays forward, then undoes itself") {
     // This is the property the whole XOR encoding exists for: one record, replayed twice, lands back where it started.
-    poke(mem, ADDR, OLD);
+    poke_be(mem, ADDR, OLD);
 
     tb.begin(CPU);
     rec.emit_write(emit_write_op, ADDR, old_bytes, new_bytes);
@@ -82,16 +55,16 @@ TEST_CASE("trace::Recorder: emit_write()", "[scope:core][scope:core.dbg][kind:un
     blaster->run(loc);
     CHECK(blaster->stop_cause() == tvm::StopCause::None);
     CHECK(blaster->csrs().F == 0);
-    CHECK(peek(mem, ADDR) == NEW); // forward: old -> new
+    CHECK(peek_be(mem, ADDR) == NEW); // forward: old -> new
 
     blaster->run(loc);
-    CHECK(peek(mem, ADDR) == OLD); // and back again, from the same bytes
+    CHECK(peek_be(mem, ADDR) == OLD); // and back again, from the same bytes
   }
 
   SECTION("Prefer INCDP when crossing buffer boundaries") {
     constexpr Address SECOND = ADDR + 4;
-    poke(mem, ADDR, OLD);
-    poke(mem, SECOND, OLD);
+    poke_be(mem, ADDR, OLD);
+    poke_be(mem, SECOND, OLD);
 
     // An earlier record fills all but three bytes of the data buffer, so the record under test starts near its end.
     tb.begin(CPU);
@@ -109,19 +82,19 @@ TEST_CASE("trace::Recorder: emit_write()", "[scope:core][scope:core.dbg][kind:un
     tvm::Interpreter blaster(mgr, std::make_unique<tvm::TraceApplyBackend>(mgr, sys.get(), &tb));
     blaster.run(loc);
     CHECK(blaster.stop_cause() == tvm::StopCause::None);
-    CHECK(peek(mem, ADDR) == NEW);
-    CHECK(peek(mem, SECOND) == NEW);
+    CHECK(peek_be(mem, ADDR) == NEW);
+    CHECK(peek_be(mem, SECOND) == NEW);
     // Re-running it takes us back to the beginning state
     blaster.run(loc);
-    CHECK(peek(mem, ADDR) == OLD);
-    CHECK(peek(mem, SECOND) == OLD);
+    CHECK(peek_be(mem, ADDR) == OLD);
+    CHECK(peek_be(mem, SECOND) == OLD);
   }
 
   SECTION("Fall back to LDP if the chain's tail is not the current buffer's successor") {
 
     constexpr Address SECOND = ADDR + 4;
-    poke(mem, ADDR, OLD);
-    poke(mem, SECOND, OLD);
+    poke_be(mem, ADDR, OLD);
+    poke_be(mem, SECOND, OLD);
 
     // Emit data to page #1
     tb.begin(CPU);
@@ -138,27 +111,27 @@ TEST_CASE("trace::Recorder: emit_write()", "[scope:core][scope:core.dbg][kind:un
     tvm::Interpreter blaster(mgr, std::make_unique<tvm::TraceApplyBackend>(mgr, sys.get(), &tb));
     blaster.run(loc);
     CHECK(blaster.stop_cause() == tvm::StopCause::None);
-    CHECK(peek(mem, ADDR) == NEW);
-    CHECK(peek(mem, SECOND) == NEW);
+    CHECK(peek_be(mem, ADDR) == NEW);
+    CHECK(peek_be(mem, SECOND) == NEW);
   }
 
   SECTION("Only the recorded address moves") {
-    poke(mem, ADDR, OLD);
-    poke(mem, ADDR + 2, 0x9999);
+    poke_be(mem, ADDR, OLD);
+    poke_be(mem, ADDR + 2, 0x9999);
 
     tb.begin(CPU);
     rec.emit_write(emit_write_op, ADDR, old_bytes, new_bytes);
     auto loc = tb.commit(CPU);
 
     sys->make_trace_interpreter()->run(loc);
-    CHECK(peek(mem, ADDR) == NEW);
-    CHECK(peek(mem, ADDR + 2) == 0x9999);
+    CHECK(peek_be(mem, ADDR) == NEW);
+    CHECK(peek_be(mem, ADDR + 2) == 0x9999);
   }
 
   SECTION("Several writes in one recording all replay") {
     constexpr Address SECOND = 0x2000;
-    poke(mem, ADDR, OLD);
-    poke(mem, SECOND, 0x1111);
+    poke_be(mem, ADDR, OLD);
+    poke_be(mem, SECOND, 0x1111);
     const std::array<u8, 2> second_old{0x11, 0x11}, second_new{0x22, 0x22};
 
     tb.begin(CPU);
@@ -168,26 +141,26 @@ TEST_CASE("trace::Recorder: emit_write()", "[scope:core][scope:core.dbg][kind:un
 
     auto blaster = sys->make_trace_interpreter();
     blaster->run(loc);
-    CHECK(peek(mem, ADDR) == NEW);
-    CHECK(peek(mem, SECOND) == 0x2222);
+    CHECK(peek_be(mem, ADDR) == NEW);
+    CHECK(peek_be(mem, SECOND) == 0x2222);
 
     // Both undo together -- one instruction's worth of writes is one unit of history.
     blaster->run(loc);
-    CHECK(peek(mem, ADDR) == OLD);
-    CHECK(peek(mem, SECOND) == 0x1111);
+    CHECK(peek_be(mem, ADDR) == OLD);
+    CHECK(peek_be(mem, SECOND) == 0x1111);
   }
 
   SECTION("An untraced device records nothing") {
     tb.trace(mem->id(), false);
     CHECK_FALSE(rec.traced());
-    poke(mem, ADDR, OLD);
+    poke_be(mem, ADDR, OLD);
 
     tb.begin(CPU);
     rec.emit_write(emit_write_op, ADDR, old_bytes, new_bytes);
     auto loc = tb.commit(CPU);
 
     sys->make_trace_interpreter()->run(loc);
-    CHECK(peek(mem, ADDR) == OLD); // the program was just a HALT
+    CHECK(peek_be(mem, ADDR) == OLD); // the program was just a HALT
   }
 
   SECTION("A default-constructed recorder is inert") {
@@ -197,9 +170,9 @@ TEST_CASE("trace::Recorder: emit_write()", "[scope:core][scope:core.dbg][kind:un
     inert.emit_write(emit_write_op, ADDR, old_bytes, new_bytes); // must not dereference a null buffer
     auto loc = tb.commit(CPU);
 
-    poke(mem, ADDR, OLD);
+    poke_be(mem, ADDR, OLD);
     sys->make_trace_interpreter()->run(loc);
-    CHECK(peek(mem, ADDR) == OLD);
+    CHECK(peek_be(mem, ADDR) == OLD);
   }
 
   SECTION("The enable bit lives on the buffer, not the recorder") {
@@ -223,7 +196,7 @@ TEST_CASE("trace::Recorder: emit_write()", "[scope:core][scope:core.dbg][kind:un
 
   SECTION("BufferInternal accesses are not recorded") {
     // Replay writes come back through the same Target::write. Recording them would append the trace to itself.
-    poke(mem, ADDR, OLD);
+    poke_be(mem, ADDR, OLD);
     const Operation internal(Operation::Type::BufferInternal, Operation::Kind::data, CPU);
 
     tb.begin(CPU);
@@ -231,7 +204,7 @@ TEST_CASE("trace::Recorder: emit_write()", "[scope:core][scope:core.dbg][kind:un
     auto loc = tb.commit(CPU);
 
     sys->make_trace_interpreter()->run(loc);
-    CHECK(peek(mem, ADDR) == OLD);
+    CHECK(peek_be(mem, ADDR) == OLD);
   }
 
   SECTION("A write with no recording open is dropped, not asserted") {
@@ -240,18 +213,18 @@ TEST_CASE("trace::Recorder: emit_write()", "[scope:core][scope:core.dbg][kind:un
     rec.emit_write(emit_write_op, ADDR, old_bytes, new_bytes);
 
     // And the recorder still works afterwards, so the dropped write left no half-built state behind.
-    poke(mem, ADDR, OLD);
+    poke_be(mem, ADDR, OLD);
     tb.begin(CPU);
     rec.emit_write(emit_write_op, ADDR, old_bytes, new_bytes);
     auto loc = tb.commit(CPU);
     sys->make_trace_interpreter()->run(loc);
-    CHECK(peek(mem, ADDR) == NEW);
+    CHECK(peek_be(mem, ADDR) == NEW);
   }
 
   SECTION("A write whose initiator has no recording open is dropped") {
     // CPU is recording, but this access came from a different initiator.
     constexpr Device::ID OTHER{2};
-    poke(mem, ADDR, OLD);
+    poke_be(mem, ADDR, OLD);
     const Operation from_other(Operation::Type::Standard, Operation::Kind::data, OTHER);
 
     tb.begin(CPU);
@@ -259,11 +232,11 @@ TEST_CASE("trace::Recorder: emit_write()", "[scope:core][scope:core.dbg][kind:un
     auto loc = tb.commit(CPU);
 
     sys->make_trace_interpreter()->run(loc);
-    CHECK(peek(mem, ADDR) == OLD);
+    CHECK(peek_be(mem, ADDR) == OLD);
   }
 
   SECTION("Mismatched span lengths use the shorter one") {
-    poke(mem, ADDR, OLD);
+    poke_be(mem, ADDR, OLD);
     const std::array<u8, 1> just_one{0x56};
 
     tb.begin(CPU);
@@ -273,17 +246,17 @@ TEST_CASE("trace::Recorder: emit_write()", "[scope:core][scope:core.dbg][kind:un
     sys->make_trace_interpreter()->run(loc);
     // Only the first byte was folded; the second keeps its old value. Memory is big-endian here, so the high byte is
     // the one that moved.
-    CHECK(peek(mem, ADDR) == 0x56AA);
+    CHECK(peek_be(mem, ADDR) == 0x56AA);
   }
 
   SECTION("An empty write is a no-op") {
-    poke(mem, ADDR, OLD);
+    poke_be(mem, ADDR, OLD);
     tb.begin(CPU);
     rec.emit_write(emit_write_op, ADDR, {}, {});
     auto loc = tb.commit(CPU);
 
     sys->make_trace_interpreter()->run(loc);
-    CHECK(peek(mem, ADDR) == OLD);
+    CHECK(peek_be(mem, ADDR) == OLD);
   }
 }
 
@@ -303,7 +276,7 @@ TEST_CASE("trace::Recorder: emit_write_increment()", "[scope:core][scope:core.db
   const Operation emit_op(Operation::Type::Standard, Operation::Kind::data, CPU);
 
   SECTION("A recorded step replays forward, then undoes itself") {
-    poke(mem, ADDR, FIRST);
+    poke_be(mem, ADDR, FIRST);
 
     tb.begin(CPU);
     rec.emit_write_increment(emit_op, ADDR, first_bytes, second_bytes, bits::Order::BigEndian);
@@ -312,13 +285,13 @@ TEST_CASE("trace::Recorder: emit_write_increment()", "[scope:core][scope:core.db
     auto blaster = sys->make_trace_interpreter();
     blaster->run(loc);
     CHECK(blaster->stop_cause() == tvm::StopCause::None);
-    CHECK(peek(mem, ADDR) == SECOND);
+    CHECK(peek_be(mem, ADDR) == SECOND);
 
     // Addition is not its own inverse, so undoing this one means replaying it the other way rather than running it
     // a second time the way the XOR form does.
     blaster->backend().set_direction(tvm::Direction::Backward);
     blaster->run(loc);
-    CHECK(peek(mem, ADDR) == FIRST);
+    CHECK(peek_be(mem, ADDR) == FIRST);
   }
 
   SECTION("The record carries nothing in the data chain") {
@@ -338,8 +311,8 @@ TEST_CASE("trace::Recorder: emit_write_increment()", "[scope:core][scope:core.db
     // The risk of leaving DP alone is the record after it: emit_write steps DP from the last payload written, and a
     // step in between must not have disturbed that anchor.
     constexpr Address OTHER_ADDR = 0x2000;
-    poke(mem, ADDR, FIRST);
-    poke(mem, OTHER_ADDR, 0x1111);
+    poke_be(mem, ADDR, FIRST);
+    poke_be(mem, OTHER_ADDR, 0x1111);
     const std::array<u8, 2> other_old{0x11, 0x11}, other_new{0x22, 0x22};
 
     tb.begin(CPU);
@@ -348,8 +321,8 @@ TEST_CASE("trace::Recorder: emit_write_increment()", "[scope:core][scope:core.db
     auto loc = tb.commit(CPU);
 
     sys->make_trace_interpreter()->run(loc);
-    CHECK(peek(mem, ADDR) == SECOND);
-    CHECK(peek(mem, OTHER_ADDR) == 0x2222);
+    CHECK(peek_be(mem, ADDR) == SECOND);
+    CHECK(peek_be(mem, OTHER_ADDR) == 0x2222);
   }
 
   SECTION("Two steps of the same size are one stencil") {
@@ -588,20 +561,8 @@ TEST_CASE("trace::Recorder: emit_incr_register()", "[scope:core][scope:core.dbg]
 }
 
 TEST_CASE("trace::BufferDevice: discovery and binding", "[scope:core][scope:core.dbg][kind:unit][arch:pep10]") {
-  // Build a system that contains a trace buffer device, so binding happens through System::initialize() rather than
-  // by handing a buffer to bind_recorders() by hand.
-  System::Configuration root_cfg{{.basename = "/", .compatible = System::compatible}};
-  Dense::Configuration mem_cfg{
-      Device::Configuration{.basename = "memory", .compatible = Dense::compatible},
-      0x00,
-      AddressSpan(0x0000, 0xffff),
-  };
-  trace::BufferDevice::Configuration tb_cfg{Device::Configuration{.basename = "trace"}, 4};
-
-  auto sys = std::make_unique<System>(root_cfg);
-  auto *mem = sys->make_device<Dense>(mem_cfg);
-  auto *tbdev = sys->make_device<trace::BufferDevice>(tb_cfg);
-  sys->initialize();
+  // System::initialize() must bind the recorders, so never call bind_recorders() here.
+  auto [sys, mem, tbdev] = make_traced_system(4);
 
   constexpr Device::ID CPU{1};
   constexpr Address ADDR = 0x1234;
@@ -630,7 +591,7 @@ TEST_CASE("trace::BufferDevice: discovery and binding", "[scope:core][scope:core
     found->trace(mem->id(), true);
     CHECK(found->traced(mem->id()));
 
-    poke(mem, ADDR, OLD);
+    poke_be(mem, ADDR, OLD);
 
     auto &tb = tbdev->buffer();
     tb.begin(CPU);
@@ -638,24 +599,24 @@ TEST_CASE("trace::BufferDevice: discovery and binding", "[scope:core][scope:core
     ((Target *)mem)
         ->write<u16, bits::host_is_le>(ADDR, NEW, Operation(Operation::Type::Standard, Operation::Kind::data, CPU));
     auto loc = tb.commit(CPU);
-    CHECK(peek(mem, ADDR) == NEW);
+    CHECK(peek_be(mem, ADDR) == NEW);
 
     // Replaying the recorded program undoes the write, which is only possible if the device really recorded it.
     sys->make_trace_interpreter()->run(loc);
-    CHECK(peek(mem, ADDR) == OLD);
+    CHECK(peek_be(mem, ADDR) == OLD);
   }
 
   SECTION("An untraced device's writes are not recorded") {
     auto &tb = tbdev->buffer();
-    poke(mem, ADDR, OLD);
+    poke_be(mem, ADDR, OLD);
     tb.begin(CPU);
     ((Target *)mem)
         ->write<u16, bits::host_is_le>(ADDR, NEW, Operation(Operation::Type::Standard, Operation::Kind::data, CPU));
     auto loc = tb.commit(CPU);
-    CHECK(peek(mem, ADDR) == NEW);
+    CHECK(peek_be(mem, ADDR) == NEW);
 
     sys->make_trace_interpreter()->run(loc);
-    CHECK(peek(mem, ADDR) == NEW); // nothing to undo
+    CHECK(peek_be(mem, ADDR) == NEW); // nothing to undo
   }
 }
 
@@ -685,65 +646,54 @@ TEST_CASE("trace::Recorder: devices whose prior bytes must be fetched",
   const Operation emit_write_op(Operation::Type::Standard, Operation::Kind::data, CPU);
 
   SECTION("A paged write replays forward and undoes itself") {
-    poke((Target *)mem, ADDR, OLD);
+    poke_be(mem, ADDR, OLD);
 
     tb.begin(CPU);
     ((Target *)mem)->write<u16, bits::host_is_le>(ADDR, NEW, emit_write_op);
     auto loc = tb.commit(CPU);
-    CHECK(peek((Target *)mem, ADDR) == NEW);
+    CHECK(peek_be(mem, ADDR) == NEW);
 
     auto blaster = sys->make_trace_interpreter();
     blaster->run(loc);
-    CHECK(peek((Target *)mem, ADDR) == OLD);
+    CHECK(peek_be(mem, ADDR) == OLD);
     blaster->run(loc);
-    CHECK(peek((Target *)mem, ADDR) == NEW);
+    CHECK(peek_be(mem, ADDR) == NEW);
   }
 
   SECTION("Undo of a write to a never-touched page restores the fill value") {
     // The prior bytes come from a page that was never allocated, so the pool reads back the configured fill. That is
     // the correct thing to restore -- anything else would invent state the machine never had.
     constexpr Address VIRGIN = 0x8000;
-    CHECK(peek((Target *)mem, VIRGIN) == 0xCCCC);
+    CHECK(peek_be(mem, VIRGIN) == 0xCCCC);
 
     tb.begin(CPU);
     ((Target *)mem)->write<u16, bits::host_is_le>(VIRGIN, NEW, emit_write_op);
     auto loc = tb.commit(CPU);
-    CHECK(peek((Target *)mem, VIRGIN) == NEW);
+    CHECK(peek_be(mem, VIRGIN) == NEW);
 
     sys->make_trace_interpreter()->run(loc);
-    CHECK(peek((Target *)mem, VIRGIN) == 0xCCCC);
+    CHECK(peek_be(mem, VIRGIN) == 0xCCCC);
   }
 
   SECTION("An untraced Sparse never pays for the prior-byte read") {
     // The callback is only invoked once every filter has passed, so switching the device off skips the pool read
     // entirely rather than reading and discarding.
     tb.trace(mem->id(), false);
-    poke((Target *)mem, ADDR, OLD);
+    poke_be(mem, ADDR, OLD);
 
     tb.begin(CPU);
     ((Target *)mem)->write<u16, bits::host_is_le>(ADDR, NEW, emit_write_op);
     auto loc = tb.commit(CPU);
 
     sys->make_trace_interpreter()->run(loc);
-    CHECK(peek((Target *)mem, ADDR) == NEW); // nothing was recorded, so nothing to undo
+    CHECK(peek_be(mem, ADDR) == NEW); // nothing was recorded, so nothing to undo
   }
 }
 
 TEST_CASE("trace::Recorder: repeated writes de-duplicate", "[scope:core][scope:core.dbg][kind:unit][arch:pep10]") {
   // The point of keeping absolute DP setup in the prefix: bodies carry no per-instance addresses, so an instruction
   // that writes the same places the same way produces a byte-identical body and collapses into a CALL.
-  System::Configuration root_cfg{{.basename = "/", .compatible = System::compatible}};
-  Dense::Configuration mem_cfg{
-      Device::Configuration{.basename = "memory", .compatible = Dense::compatible},
-      0x00,
-      AddressSpan(0x0000, 0xffff),
-  };
-  trace::BufferDevice::Configuration tb_cfg{Device::Configuration{.basename = "trace"}, 4};
-
-  auto sys = std::make_unique<System>(root_cfg);
-  auto *mem = sys->make_device<Dense>(mem_cfg);
-  auto *tbdev = sys->make_device<trace::BufferDevice>(tb_cfg);
-  sys->initialize();
+  auto [sys, mem, tbdev] = make_traced_system(4);
 
   auto &tb = tbdev->buffer();
   tb.trace(mem->id(), true);
@@ -777,22 +727,22 @@ TEST_CASE("trace::Recorder: repeated writes de-duplicate", "[scope:core][scope:c
 
   SECTION("Stenciled programs still replay correctly") {
     // The body became a CALL, so this also checks the prefix anchors DP correctly for a body it no longer contains.
-    poke((Target *)mem, 0x10, 0xAAAA);
-    poke((Target *)mem, 0x20, 0xBBBB);
+    poke_be(mem, 0x10, 0xAAAA);
+    poke_be(mem, 0x20, 0xBBBB);
     one_instruction(0x1111, 0x2222);
 
-    poke((Target *)mem, 0x10, 0xCCCC);
-    poke((Target *)mem, 0x20, 0xDDDD);
+    poke_be(mem, 0x10, 0xCCCC);
+    poke_be(mem, 0x20, 0xDDDD);
     auto loc = one_instruction(0x1111, 0x2222);
     REQUIRE(tb.stencil_count() == 1); // this one really did go through the stencil path
 
-    CHECK(peek((Target *)mem, 0x10) == 0x1111);
-    CHECK(peek((Target *)mem, 0x20) == 0x2222);
+    CHECK(peek_be(mem, 0x10) == 0x1111);
+    CHECK(peek_be(mem, 0x20) == 0x2222);
 
     auto blaster = sys->make_trace_interpreter();
     blaster->run(loc);
-    CHECK(peek((Target *)mem, 0x10) == 0xCCCC); // undone to the values from just before this instruction
-    CHECK(peek((Target *)mem, 0x20) == 0xDDDD);
+    CHECK(peek_be(mem, 0x10) == 0xCCCC); // undone to the values from just before this instruction
+    CHECK(peek_be(mem, 0x20) == 0xDDDD);
   }
 
   SECTION("Writes to different addresses do not collide") {
@@ -892,18 +842,13 @@ TEST_CASE("System::initialize: at most one trace buffer, wherever it sits",
   // initialized after the buffer, because the duplicate check tested the wrong pointer -- and it went unnoticed
   // because every existing test happens to create its buffer last.
   System::Configuration root_cfg{{.basename = "/", .compatible = System::compatible}};
-  Dense::Configuration mem_cfg{
-      Device::Configuration{.basename = "memory", .compatible = Dense::compatible},
-      0x00,
-      AddressSpan(0x0000, 0xffff),
-  };
 
   SECTION("A buffer followed by other devices initializes") {
     auto sys = std::make_unique<System>(root_cfg);
     // Buffer first, then a device after it. This is the ordering that used to throw.
     auto *tbdev = sys->make_device<trace::BufferDevice>(
         trace::BufferDevice::Configuration{Device::Configuration{.basename = "trace"}, 4});
-    auto *mem = sys->make_device<Dense>(mem_cfg);
+    auto *mem = sys->make_device<Dense>(ram_configuration());
     REQUIRE_NOTHROW(sys->initialize());
 
     // The buffer was adopted, not merely tolerated. Enabling tracing for the RAM only reaches it if initialize()
@@ -920,7 +865,7 @@ TEST_CASE("System::initialize: at most one trace buffer, wherever it sits",
     // buffer with anything in between slipped through.
     sys->make_device<trace::BufferDevice>(
         trace::BufferDevice::Configuration{Device::Configuration{.basename = "trace0"}, 4});
-    sys->make_device<Dense>(mem_cfg);
+    sys->make_device<Dense>(ram_configuration());
     sys->make_device<trace::BufferDevice>(
         trace::BufferDevice::Configuration{Device::Configuration{.basename = "trace1"}, 4});
     CHECK_THROWS_AS(sys->initialize(), std::logic_error);

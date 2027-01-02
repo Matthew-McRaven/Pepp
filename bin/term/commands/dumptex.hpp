@@ -15,16 +15,17 @@
  */
 
 #pragma once
+#include <string>
 #include "../shared.hpp"
 #include "../task.hpp"
 
 class DumpTexTask : public Task {
 public:
-  explicit DumpTexTask(QString dir, QObject *parent = nullptr);
-  void run() override;
+  explicit DumpTexTask(std::string dir);
+  int run() override;
 
 private:
-  QString _dir;
+  std::string _dir;
 };
 
 void registerDumpTex(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
@@ -35,6 +36,6 @@ void registerDumpTex(auto &app, task_factory_t &task, detail::SharedFlags &flags
   tex->group("");
   tex->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;
-    task = [&](QObject *parent) { return new DumpTexTask(QString::fromStdString(dirName), parent); };
+    task = [&]() { return std::make_unique<DumpTexTask>(dirName); };
   });
 }

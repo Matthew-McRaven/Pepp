@@ -17,7 +17,7 @@
 #include <memory>
 #include <string>
 #include <vector>
-#include "core/compile/macro/macro_registry.hpp"
+#include "core/compile/macro/macro_table.hpp"
 
 namespace {
 using pepp::tc::MacroDefinition;
@@ -103,7 +103,7 @@ MacroDefinition li() {
 .ELSEIF %bitwidth(\imm) > 32
 .ERROR "li requires a value which fits in 32 bits"
 .ELSEIF (((\imm) + 0x800) & 0xFFFFF000) == 0
-addi \rd, x0, \imm
+addi \rd, x0, %lo(\imm)
 .ELSEIF ((\imm) & 0xFFF) == 0
 lui \rd, %hi(\imm)
 .ELSE
@@ -143,8 +143,7 @@ std::vector<MacroDefinition> definitions() {
 }
 } // namespace
 
-void pepp::tc::riscv_insert_pseudo_instructions(MacroRegistry &registry) {
+void pepp::tc::asmb_riscv::insert_pseudo_instructions(MacroTable &table) {
   // Fails, keeping the existing macro, if the name is already defined.
-  for (const auto &definition : definitions())
-    (void)registry.insert(std::make_shared<MacroDefinition>(definition));
+  for (const auto &definition : definitions()) (void)table.insert(std::make_shared<MacroDefinition>(definition));
 }

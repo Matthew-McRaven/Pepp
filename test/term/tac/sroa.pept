@@ -1,0 +1,104 @@
+; Checks that sroa preserves a program's results. @main traps on a bad result, and otherwise returns 0.
+@g = global <{ i16 10, i16 20, i16 30, i16 40 }>
+@out = global <{ i16 0, i16 0, i16 0, i16 0 }>
+
+define @main() -> i16 {
+^start:
+  %a = alloc 8 {align = 2} : (i16) -> i16
+  %b = alloc 8 {align = 2} : (i16) -> i16
+  %c = alloc 4 {align = 2} : (i16) -> i16
+  %d = alloc 4 {align = 2} : (i16) -> i16
+  %e = alloc 4 {align = 2} : (i16) -> i16
+  %f = alloc 4 {align = 2} : (i16) -> i16
+  %h = alloc 4 {align = 2} : (i16) -> i16
+  %k = alloc 4 {align = 2} : (i16) -> i16
+
+  ; Loads and stores touch only bytes 2 and 3 of %a and bytes 6 and 7 of %b, so smaller blits copy the other bytes. The
+  ; last blit leaves 10, 21, 30 and 100 in @out.
+  blit @g, %a {size = 8} : (i16, i16) -> ()
+  %a2 = add %a, 2 : (i16, i16) -> i16
+  %y = load %a2 : (i16) -> i16
+  %y1 = add %y, 1 : (i16, i16) -> i16
+  store %y1, %a2 : (i16, i16) -> ()
+  blit %a, %b {size = 8} : (i16, i16) -> ()
+  %b6 = add %b, 6 : (i16, i16) -> i16
+  store 100, %b6 : (i16, i16) -> ()
+  blit %b, @out {size = 8} : (i16, i16) -> ()
+  %last = load %b6 : (i16) -> i16
+
+  ; The s8 and u8 loads check that a narrow load of a split slot still extends.
+  store.i8 255, %c : (i16, i16) -> ()
+  %c2 = add %c, 2 : (i16, i16) -> i16
+  store 7, %c2 : (i16, i16) -> ()
+  blit %c, %d {size = 4} : (i16, i16) -> ()
+  %signed = load.s8 %d : (i16) -> i16
+  %unsigned = load.u8 %d : (i16) -> i16
+  %d2 = add %d, 2 : (i16, i16) -> i16
+  %word = load %d2 : (i16) -> i16
+
+  ; Nothing stores to bytes 2 and 3 of %e, so those of %f are undefined until the store of 6.
+  store 5, %e : (i16, i16) -> ()
+  blit %e, %f {size = 4} : (i16, i16) -> ()
+  %f2 = add %f, 2 : (i16, i16) -> i16
+  store 6, %f2 : (i16, i16) -> ()
+  %first = load %f : (i16) -> i16
+  %second = load %f2 : (i16) -> i16
+
+  ; sroa splits %h, which the loop updates and copies to %k.
+  store 0, %h : (i16, i16) -> ()
+  %h2 = add %h, 2 : (i16, i16) -> i16
+  store 0, %h2 : (i16, i16) -> ()
+  jump ^loop(0)
+
+^loop(%i: i16):
+  %sum = load %h : (i16) -> i16
+  %sum1 = add %sum, %i : (i16, i16) -> i16
+  store %sum1, %h : (i16, i16) -> ()
+  %count = load %h2 : (i16) -> i16
+  %count1 = add %count, 1 : (i16, i16) -> i16
+  store %count1, %h2 : (i16, i16) -> ()
+  blit %h, %k {size = 4} : (i16, i16) -> ()
+  %next = add %i, 1 : (i16, i16) -> i16
+  %more = cmp.slt %next, 4 : (i16, i16) -> i16
+  brif %more, ^loop(%next), ^check
+
+^check:
+  %bad1 = cmp.ne %last, 100 : (i16, i16) -> i16
+  %o0 = load @out : (i16) -> i16
+  %bad2 = cmp.ne %o0, 10 : (i16, i16) -> i16
+  %o2 = load @out+2 : (i16) -> i16
+  %bad3 = cmp.ne %o2, 21 : (i16, i16) -> i16
+  %o4 = load @out+4 : (i16) -> i16
+  %bad4 = cmp.ne %o4, 30 : (i16, i16) -> i16
+  %o6 = load @out+6 : (i16) -> i16
+  %bad5 = cmp.ne %o6, 100 : (i16, i16) -> i16
+  %bad6 = cmp.ne %signed, -1 : (i16, i16) -> i16
+  %bad7 = cmp.ne %unsigned, 255 : (i16, i16) -> i16
+  %bad8 = cmp.ne %word, 7 : (i16, i16) -> i16
+  %bad9 = cmp.ne %first, 5 : (i16, i16) -> i16
+  %bad10 = cmp.ne %second, 6 : (i16, i16) -> i16
+  ; The loop runs for %i from 0 to 3, so %ksum is 0 + 1 + 2 + 3 = 6 and %kcount is 4.
+  %ksum = load %k : (i16) -> i16
+  %bad11 = cmp.ne %ksum, 6 : (i16, i16) -> i16
+  %k2 = add %k, 2 : (i16, i16) -> i16
+  %kcount = load %k2 : (i16) -> i16
+  %bad12 = cmp.ne %kcount, 4 : (i16, i16) -> i16
+  %any1 = or %bad1, %bad2 : (i16, i16) -> i16
+  %any2 = or %any1, %bad3 : (i16, i16) -> i16
+  %any3 = or %any2, %bad4 : (i16, i16) -> i16
+  %any4 = or %any3, %bad5 : (i16, i16) -> i16
+  %any5 = or %any4, %bad6 : (i16, i16) -> i16
+  %any6 = or %any5, %bad7 : (i16, i16) -> i16
+  %any7 = or %any6, %bad8 : (i16, i16) -> i16
+  %any8 = or %any7, %bad9 : (i16, i16) -> i16
+  %any9 = or %any8, %bad10 : (i16, i16) -> i16
+  %any10 = or %any9, %bad11 : (i16, i16) -> i16
+  %any11 = or %any10, %bad12 : (i16, i16) -> i16
+  brif %any11, ^wrong, ^right
+
+^wrong:
+  trap
+
+^right:
+  ret 0
+}

@@ -26,7 +26,7 @@ void collect_errors(ExecutableResult &result, QList<QPair<int, QString>> &errors
 const std::string user_source_name = "user.pep";
 
 // Map the 0-based line of each row to its start address. rows must contain post-link memory addresses.
-std::vector<std::pair<int, u32>> line_addresses(const std::vector<pepp::bts::LineRange> &rows) {
+std::vector<std::pair<int, u32>> line_addresses(const std::vector<pepp::bts::LineRow> &rows) {
   std::vector<std::pair<int, u32>> ret;
   ret.reserve(rows.size());
   for (const auto &row : rows) ret.emplace_back(static_cast<int>(row.line) - 1, static_cast<u32>(row.start));
@@ -38,7 +38,7 @@ std::vector<std::pair<int, u32>> line_addresses(const std::vector<pepp::bts::Lin
 Lines2Addresses line_maps(ExecutableResult &result) {
   const auto *object = result.assemblies[0].elf();
   const auto &listings = result.assemblies[0].listings;
-  const auto listing = listings.find(ListingKind::Assembler);
+  const auto listing = listings.find(asmb::ListingKind::Assembler);
   if (object == nullptr || listing == listings.end()) return {};
   const auto source = result.linked_rows(0, object->source_lines);
   const auto listed = result.linked_rows(0, listing->second.rows);
@@ -70,7 +70,7 @@ bool helpers::AsmHelper::assemble() {
 
   auto formatting = default_formatting(_linkedOS.arch);
   formatting.source = true;
-  formatting.listings = {ListingKind::Assembler};
+  formatting.listings = {asmb::ListingKind::Assembler};
   _linkedUser = link_pep_user(user_source_name, _user->toStdString(), _linkedOS, formatting);
   collect_errors(*_linkedUser, _userErrors);
   return _linkedUser->ok();

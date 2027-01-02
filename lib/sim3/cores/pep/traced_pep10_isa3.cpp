@@ -526,7 +526,7 @@ sim::api2::tick::Result targets::pep10::isa::CPU::nonunaryDispatch(u8 is, u16 os
 
   case mn::CPWA:
     // Perform bitwise negation at u16, but addition at u32 so that all we have to do is test bit [16].
-    tmp = tmp_ext = 1_u32 + u32(a) + u32(~operand) & 0xFFFF;
+    tmp = tmp_ext = 1_u32 + u32(a) + u16(~operand);
     // Is negative if high order bit is 1.
     n = tmp & 0x8000;
     // Is zero if all bits are 0's.
@@ -535,7 +535,7 @@ sim::api2::tick::Result targets::pep10::isa::CPU::nonunaryDispatch(u8 is, u16 os
     // and operand are the same, and one input & the output differ in sign.
     // >> Shifts in 0's (unsigned shorts), so after shift, only high order
     // bit remain.
-    v = (~(a ^ (~operand + 1)) & (a ^ tmp)) >> 15;
+    v = (~(a ^ u16(~operand)) & (a ^ tmp)) >> 15;
     // Carry out when the result[16] is 1.
     c = tmp_ext & 0x1'0000;
     // Invert N bit if there was signed overflow.
@@ -544,7 +544,7 @@ sim::api2::tick::Result targets::pep10::isa::CPU::nonunaryDispatch(u8 is, u16 os
     break;
   case mn::CPWX:
     // Perform bitwise negation at u16, but addition at u32 so that all we have to do is test bit [16].
-    tmp = tmp_ext = 1_u32 + u32(x) + u32(~operand) & 0xFFFF;
+    tmp = tmp_ext = 1_u32 + u32(x) + u16(~operand);
     // Is negative if high order bit is 1.
     n = tmp & 0x8000;
     // Is zero if all bits are 0's.
@@ -553,7 +553,7 @@ sim::api2::tick::Result targets::pep10::isa::CPU::nonunaryDispatch(u8 is, u16 os
     // and operand are the same, and one input & the output differ in sign.
     // >> Shifts in 0's (unsigned shorts), so after shift, only high order
     // bit remain.
-    v = (~(x ^ (~operand + 1)) & (x ^ tmp)) >> 15;
+    v = (~(x ^ u16(~operand)) & (x ^ tmp)) >> 15;
     // Carry out when the result[16] is 1.
     c = tmp_ext & 0x1'0000;
     // Invert N bit if there was signed overflow.
@@ -631,7 +631,7 @@ sim::api2::tick::Result targets::pep10::isa::CPU::nonunaryDispatch(u8 is, u16 os
     // and operand are the same, and one input & the output differ in sign.
     // >> Shifts in 0's (unsigned shorts), so after shift, only high order
     // bit remain.
-    v = (~(a ^ (~operand + 1)) & (a ^ tmp)) >> 15;
+    v = (~(a ^ u16(~operand)) & (a ^ tmp)) >> 15;
     // Carry out when the result[16] is 1.
     c = tmp_ext & 0x1'0000;
     writePackedCSR(targets::isa::packCSR<ISA>(n, z, v, c));
@@ -646,7 +646,7 @@ sim::api2::tick::Result targets::pep10::isa::CPU::nonunaryDispatch(u8 is, u16 os
     z = tmp == 0x0000;
     // There is a signed overflow iff the high order bits of the register
     // and operand are the same, and one input & the output differ in sign.
-    v = (~(x ^ (~operand + 1)) & (x ^ tmp)) >> 15;
+    v = (~(x ^ u16(~operand)) & (x ^ tmp)) >> 15;
     // Carry out when the result[16] is 1.
     c = tmp_ext & 0x1'0000;
     writePackedCSR(targets::isa::packCSR<ISA>(n, z, v, c));

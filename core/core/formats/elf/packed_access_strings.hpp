@@ -31,11 +31,12 @@ public:
   // Returns the index of the first null-terminated copy of needle, possibly the tail of a longer string. needle may end
   // with a null terminator. Returns 0 if there ae no matches, needle is empty, or if needle is \0.
   word<B> find(std::string_view needle) const noexcept;
-  // Append str unless a string in the table already ends with it. Returns the index of str.
+  // Returns the index of str, appending it if no string ends with it. Scans the whole table, unlike StringTableBuilder.
   word<B> add_string(std::span<const char> str);
   word<B> add_string(const char *str);
   word<B> add_string(std::string_view str);
-  word<B> add_string(const std::string &str);
+  // The table must start with a null character.
+  void replace_table(std::vector<char> &&table);
 
 private:
   Shdr &shdr;
@@ -109,8 +110,9 @@ word<B> PackedStringAccessor<B, E, Const>::add_string(std::string_view str) {
 }
 
 template <ElfBits B, ElfEndian E, bool Const>
-word<B> PackedStringAccessor<B, E, Const>::add_string(const std::string &str) {
-  return add_string(std::span{str});
+void PackedStringAccessor<B, E, Const>::replace_table(std::vector<char> &&table) {
+  strtab = std::make_shared<BlockStorage>(std::move(table));
+  shdr.sh_size = strtab->size();
 }
 
 } // namespace pepp::bts

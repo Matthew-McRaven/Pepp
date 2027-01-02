@@ -14,8 +14,14 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "./read.hpp"
+#include "core/resources/about/about.hpp"
 
 std::optional<QString> about::detail::readFile(QString fname) {
+  if (fname.startsWith(":/about/")) {
+    if (const auto text = pepp::about::read_resource(fname.toStdString())) return QString::fromStdString(*text);
+    qWarning() << "Failed to open: " << fname << ".\n";
+    return std::nullopt;
+  }
   QFile file(fname);
   QString fileText;
   if (file.open(QFile::ReadOnly)) fileText = file.readAll();

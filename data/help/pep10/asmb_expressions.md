@@ -8,7 +8,7 @@ An expression combines the following operands with the operators listed under Op
 
 * **Integers** — Decimal integers (e.g., `10`) and hexadecimal integers (e.g., `0x1F`).
 * **Character constants** — A single character in single quotes (e.g., `'A'`, `'\n'`, `'\x41'`).
-* **Symbols** — Any symbol in your program.
+* **Symbols** — Any symbol in your program. A symbol starts with a letter, `_`, or `$` and may continue with letters, digits, `_`, `$`, or `.`. Letters include accented letters and letters of other alphabets (e.g., `é`, `π`).
 * **Location counter** — The character `.`, which stands for the address of the current statement.
 
 ## Constant and Non-Constant Expressions
@@ -28,6 +28,7 @@ An instruction operand may be any constant expression, or a non-constant express
 The `.EQUATE`, `.BLOCK`, and `.ALIGN` pseudo-ops require constant expressions.
 A `.EQUATE` defines a constant, so its value cannot depend on where the program is in memory.
 A `.BLOCK` or `.ALIGN` reserves bytes, so a non-constant argument would make its size vary with its own location in memory.
+The argument of `.ALIGN` must be a power of two from 1 to 32768.
 
 An instruction operand may use an equate defined on a later line.
 However, a `.EQUATE` may only use equates defined before it.

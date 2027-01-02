@@ -21,9 +21,11 @@
 #include <fstream>
 #include <iterator>
 #include <optional>
+#include <span>
 #include <string>
+#include <system_error>
 #include <variant>
-#include "core/langs/asmb/diagnostic_table.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/langs/ldscript/parser.hpp"
 #include "core/link/linker_passes.hpp"
 
@@ -46,21 +48,34 @@ std::optional<pepp::tc::ldscript::Script> read_script(pepp::link::Diagnostics &d
   auto ret = tc::ldscript::parse(table, text);
   for (auto it = table.cbegin(); it != table.cend(); ++it)
     diagnostics.add(
-        {it->second.severity, LinkCode::BadScript, ScriptMessage{path.string(), it->first, it->second.message}});
+        {it->second.severity, LinkCode::BadScript, ScriptMessage{path.string(), it->first.span, it->second.message}});
   if (table.count() > 0) return std::nullopt;
   return ret;
 }
 
+// Returns the first file matching a namespec in the directories, or nullopt if there is none.
+std::optional<std::filesystem::path> search_library(const std::string &namespec,
+                                                    std::span<const std::filesystem::path> library_path) {
+  const auto filename = namespec.starts_with(':') ? namespec.substr(1) : "lib" + namespec + ".a";
+  std::error_code error;
+  for (const auto &directory : library_path)
+    if (auto file = directory / filename; std::filesystem::exists(file, error)) return file;
+  return std::nullopt;
+}
+
 // Open a path input and replace it with the opened file, so that later passes need not open it again. Leave a path that
 // cannot be opened alone so populate() reports a more specific error.
-void open_path(pepp::link::LinkInput &input) {
+void open_path(pepp::link::LinkInput &input, std::span<const std::filesystem::path> library_path) {
   const auto *path = std::get_if<std::filesystem::path>(&input.source);
   if (!path) return;
-  auto opened = pepp::bts::open_input(*path);
-  if (opened) input.source = pepp::link::LinkInput::Opened{*path, std::move(*opened)};
+  std::optional<std::filesystem::path> file = *path;
+  if (const auto text = path->string(); text.starts_with("-l")) file = search_library(text.substr(2), library_path);
+  if (!file) return;
+  auto opened = pepp::bts::open_input(*file);
+  if (opened) input.source = pepp::link::LinkInput::Opened{*file, std::move(*opened)};
   // Treat a file that is neither an ELF file nor an archive as a linker script.
   else if (opened.error().code == pepp::bts::InputGroupError::Code::UnknownFormat)
-    input.source = pepp::link::LinkInput::Script{*path};
+    input.source = pepp::link::LinkInput::Script{*file};
 }
 struct LinkInputWithDepth {
   LinkInputWithDepth(LinkInput input, int depth = 0) : input(std::move(input)), depth(depth) {}
@@ -70,15 +85,10 @@ struct LinkInputWithDepth {
 } // namespace
 
 static constexpr int MAX_DEPTH = 10;
-pepp::link::ParsedScripts pepp::link::parse_scripts(Diagnostics &diagnostics, std::vector<LinkInput> inputs) {
+pepp::link::ParsedScripts pepp::link::parse_scripts(Diagnostics &diagnostics, std::vector<LinkInput> inputs,
+                                                    std::span<const std::filesystem::path> library_path) {
 
   ParsedScripts ret;
-  // Unless -T provided a linker script (LinkInput::Script), insert a default script at the front of the inputs. A
-  // script given positionally as a file name does not replace the default script.
-  // TODO: on closer inspect of ld manual, I think this is wrong and default script should be last?
-  const auto is_script = [](const LinkInput &input) { return std::holds_alternative<LinkInput::Script>(input.source); };
-  if (std::ranges::none_of(inputs, is_script))
-    inputs.insert(inputs.begin(), LinkInput{.source = LinkInput::Script{default_pep_script()}});
   // Parsing a script pushes the files of its INPUT/GROUP commands to the front, which preserves input order.
   std::deque<LinkInputWithDepth> pending(std::make_move_iterator(inputs.begin()),
                                          std::make_move_iterator(inputs.end()));
@@ -91,7 +101,7 @@ pepp::link::ParsedScripts pepp::link::parse_scripts(Diagnostics &diagnostics, st
     }
     auto &next = p.input;
     pending.pop_front();
-    open_path(next);
+    open_path(next, library_path);
     // If not a script, treat it as normal linker input.
     if (const auto *script_src = std::get_if<LinkInput::Script>(&next.source); !script_src)
       ret.inputs.push_back(std::move(next));

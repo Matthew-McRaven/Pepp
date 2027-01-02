@@ -1,0 +1,8 @@
+; promote turns the slot's store and load into copies, so each temporary has one assignment and ssa renames nothing.
+define @f(%n: i16) -> i16 {
+^start:
+  %s = alloc 2 {align = 2} : (i16) -> i16
+  store %n, %s : (i16, i16) -> ()
+  %a = load %s : (i16) -> i16
+  ret %a
+}

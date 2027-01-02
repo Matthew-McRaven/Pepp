@@ -297,6 +297,20 @@ enum class ElfMachineType : u16 {
   EM_S12Z = 0x4DEF,              // Freescale S12Z
 };
 
+// Bits of e_flags, from the RISC-V ELF psABI.
+enum class RISCVFlags : u32 {
+  EF_RISCV_RVC = 0x1,
+  EF_RISCV_FLOAT_ABI_SOFT = 0x0,
+  EF_RISCV_FLOAT_ABI_SINGLE = 0x2,
+  EF_RISCV_FLOAT_ABI_DOUBLE = 0x4,
+  EF_RISCV_FLOAT_ABI_QUAD = 0x6,
+  // The mask of the float ABI.
+  EF_RISCV_FLOAT_ABI = 0x6,
+  EF_RISCV_RVE = 0x8,
+  EF_RISCV_TSO = 0x10,
+};
+consteval void is_bitflags(RISCVFlags);
+
 // The effective number of bits in a machine's address. Usually the width of the ELF class, but 16 for Pep.
 constexpr u8 address_bits(ElfMachineType machine, ElfBits bits) {
   switch (machine) {
@@ -306,6 +320,12 @@ constexpr u8 address_bits(ElfMachineType machine, ElfBits bits) {
   default: return bits == ElfBits::b32 ? 32 : 64;
   }
 }
+
+// Returns GNU ld's default for -z max-page-size on RISC-V, and 1 for other machines.
+constexpr u64 max_page_size(ElfMachineType machine) { return machine == ElfMachineType::EM_RISCV ? 0x1000 : 1; }
+
+// Returns IALIGN in bytes (RISC-V ISA manual, Volume I, 1.5), or 1 for Pep. TODO: the C extension lowers IALIGN to 2.
+constexpr u16 min_instruction_alignment(ElfMachineType machine) { return machine == ElfMachineType::EM_RISCV ? 4 : 1; }
 
 enum class ElfVersion : u8 { EV_NONE = 0, EV_CURRENT = 1 };
 

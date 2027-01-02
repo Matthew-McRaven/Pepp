@@ -18,40 +18,47 @@
 #pragma once
 
 namespace pepp::tc {
-struct LinearIR;
+struct MachineIR;
 struct EmptyLine;
 struct CommentLine;
 struct SymbolLine;
-struct MonadicInstruction;
-struct DyadicInstruction;
-struct DotAlign;
-struct DotLiteral;
-struct DotBlock;
-struct DotEquate;
-struct DotSection;
-struct DotAnnotate;
-struct DotOrg;
-struct DotConditional;
+struct AlignDirective;
+struct LiteralDirective;
+struct BlockDirective;
+struct EquateDirective;
+struct SectionDirective;
+struct OrgDirective;
+struct ConditionalDirective;
+struct FileDirective;
+struct LocDirective;
+struct SizeDirective;
 struct InlineMacroDefinition;
 struct MacroInstantiation;
-struct PepIRVisitor {
+} // namespace pepp::tc
+
+namespace pepp::tc::asmb_pep {
+struct InstructionLine;
+struct AnnotateDirective;
+struct IRVisitor {
   virtual void visit(const EmptyLine *) = 0;
   virtual void visit(const CommentLine *) = 0;
   virtual void visit(const SymbolLine *) = 0;
-  virtual void visit(const MonadicInstruction *) = 0;
-  virtual void visit(const DyadicInstruction *) = 0;
-  virtual void visit(const DotAlign *) = 0;
-  virtual void visit(const DotLiteral *) = 0;
-  virtual void visit(const DotBlock *) = 0;
-  virtual void visit(const DotEquate *) = 0;
-  virtual void visit(const DotSection *) = 0;
-  virtual void visit(const DotAnnotate *) = 0;
-  virtual void visit(const DotOrg *) = 0;
-  virtual void visit(const DotConditional *) = 0;
+  virtual void visit(const InstructionLine *) = 0;
+  virtual void visit(const AlignDirective *) = 0;
+  virtual void visit(const LiteralDirective *) = 0;
+  virtual void visit(const BlockDirective *) = 0;
+  virtual void visit(const EquateDirective *) = 0;
+  virtual void visit(const SectionDirective *) = 0;
+  virtual void visit(const AnnotateDirective *) = 0;
+  virtual void visit(const OrgDirective *) = 0;
+  virtual void visit(const ConditionalDirective *) = 0;
+  virtual void visit(const FileDirective *) = 0;
+  virtual void visit(const LocDirective *) = 0;
+  virtual void visit(const SizeDirective *) = 0;
   virtual void visit(const InlineMacroDefinition *) = 0;
   virtual void visit(const MacroInstantiation *) = 0;
-  void accept(const LinearIR *line);
+  void accept(const MachineIR *line);
 };
-void accept(PepIRVisitor &visitor, const LinearIR *line);
+void accept(IRVisitor &visitor, const MachineIR *line);
 
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb_pep

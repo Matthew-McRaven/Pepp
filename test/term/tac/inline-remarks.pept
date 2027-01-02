@@ -1,0 +1,41 @@
+; %p has two definitions, so it is not a slot and the stores in @wide count toward its cost.
+define @main() {
+^start:
+  call @once() {loc = ["f.c", 1, 1]} : () -> ()
+  call @small() {loc = ["f.c", 2, 1]} : () -> ()
+  call @wide() {loc = ["f.c", 3, 1]} : () -> ()
+  ret
+}
+
+define internal @once() {
+^start:
+  ret
+}
+
+define @small() {
+^start:
+  ret
+}
+
+define @wide() {
+^start:
+  %p = alloc 2 {align = 2} : (i16) -> i16
+  %p = alloc 2 {align = 2} : (i16) -> i16
+  store 1, %p : (i16, i16) -> ()
+  store 1, %p : (i16, i16) -> ()
+  store 1, %p : (i16, i16) -> ()
+  store 1, %p : (i16, i16) -> ()
+  store 1, %p : (i16, i16) -> ()
+  store 1, %p : (i16, i16) -> ()
+  store 1, %p : (i16, i16) -> ()
+  store 1, %p : (i16, i16) -> ()
+  store 1, %p : (i16, i16) -> ()
+  store 1, %p : (i16, i16) -> ()
+  store 1, %p : (i16, i16) -> ()
+  store 1, %p : (i16, i16) -> ()
+  store 1, %p : (i16, i16) -> ()
+  store 1, %p : (i16, i16) -> ()
+  store 1, %p : (i16, i16) -> ()
+  store 1, %p : (i16, i16) -> ()
+  ret
+}

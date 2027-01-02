@@ -24,7 +24,7 @@ class Loader;
 struct Target;
 
 // A unique identifier for one of the segments amongst all of the files currently in the Loader.
-using SegmentHandle = pepp::OpaqueHandle<struct SegmentTag, u32>;
+using SegmentHandle = pepp::bts::OpaqueHandle<struct SegmentTag, u32>;
 
 struct Loadable {
   static constexpr Device::Type TypeMask = Device::Type::Loadable;

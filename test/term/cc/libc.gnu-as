@@ -1,0 +1,20 @@
+#name: QEMU runs a C library program assembled by GNU as
+#run: cc -march=rv32i -O0 -S -o libc.s libc.c
+#run: riscv-as -march=rv32i -mabi=ilp32 -mno-relax -o libc.o libc.s
+#run: cc -march=rv32i -o libc libc.o
+#run: qemu-riscv32 -march=rv32i libc
+#run: cc -march=rv32i -O1 -S -o libc.s libc.c
+#run: riscv-as -march=rv32i -mabi=ilp32 -mno-relax -o libc.o libc.s
+#run: cc -march=rv32i -o libc libc.o
+#run: qemu-riscv32 -march=rv32i libc
+#run: cc -march=rv32i -O2 -S -o libc.s libc.c
+#run: riscv-as -march=rv32i -mabi=ilp32 -mno-relax -o libc.o libc.s
+#run: cc -march=rv32i -o libc libc.o
+#run: qemu-riscv32 -march=rv32i libc
+
+A3yyyy out
+ 7
+A3yyyy out
+ 7
+A3yyyy out
+ 7

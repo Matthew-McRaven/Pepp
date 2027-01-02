@@ -31,10 +31,8 @@ namespace pep {
 // A complete description of a single assembly-language mnemonic.
 struct MnemonicDescriptor {
   enum class OperandType : u8 { None, Value, AddressingMode };
-  // The byte for the first opcode of this mnemonic.
-  u8 base_opcode = 0;
-  // How many opcodes are used by this mnemonic, based on the number of low-bits used for the addressing mode.
-  LowBitSpecifiers low_bits = LowBitSpecifiers::None;
+  // Set by make_mnemonics to point into the rows it is given. Those rows must outlive the MnemonicMap.
+  const InstructionDefinition *row = nullptr;
   // Legal addressing modes.
   AddrModeMask modes = 0;
   // The mnemonic's default addressing mode if one is not provided.
@@ -45,8 +43,6 @@ struct MnemonicDescriptor {
 
   constexpr std::span<const OperandType> operands() const;
   constexpr bool allows(AddrMode mode) const;
-  // The instruction specifier with mode packed into its low bits.
-  constexpr u8 encode(AddrMode mode) const;
   constexpr bool operator==(const MnemonicDescriptor &) const = default;
 };
 
@@ -71,15 +67,4 @@ constexpr std::span<const MnemonicDescriptor::OperandType> MnemonicDescriptor::o
 }
 
 constexpr bool MnemonicDescriptor::allows(AddrMode mode) const { return (modes & mask_of(mode)) != 0; }
-
-constexpr u8 MnemonicDescriptor::encode(AddrMode mode) const {
-  switch (low_bits) {
-  case LowBitSpecifiers::None: return base_opcode;
-  case LowBitSpecifiers::A: return base_opcode | (mode == AddrMode::X ? 1 : 0);
-  case LowBitSpecifiers::AAA: [[fallthrough]];
-  case LowBitSpecifiers::RAAA: return base_opcode | (static_cast<u8>(mode) - static_cast<u8>(AddrMode::I));
-  case LowBitSpecifiers::NNN: break;
-  }
-  throw std::logic_error("Low bits do not hold an addressing mode");
-}
 } // namespace pep

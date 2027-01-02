@@ -164,9 +164,9 @@ auto make_riscv(bool use_sparse, bool traced) {
   return std::make_tuple(std::move(system), mem, cpu, tbdev);
 }
 
-ThroughputTask::ThroughputTask(WhichVersion ver, QObject *parent) : Task(parent), _version(ver) {}
+ThroughputTask::ThroughputTask(WhichVersion ver) : _version(ver) {}
 
-void ThroughputTask::run() {
+int ThroughputTask::run() {
   using namespace Qt::StringLiterals;
 
   std::chrono::high_resolution_clock::time_point start;
@@ -185,13 +185,13 @@ void ThroughputTask::run() {
   std::cout << fmt::format(locale, "Instructions: {:L}\n", maxInstr);
   std::cout << fmt::format(locale, "Throughput: {:L} instructions/second\n", (i32)(dt * maxInstr));
 
-  emit finished(0);
+  return 0;
 }
 
 std::vector<u8> ThroughputTask::pep_program(TestProgram prog) const {
   // Infinite looping branch to 0.
   static constexpr std::array<u8, 3> SelfBranch{static_cast<u8>(isa::Pep10::Mnemonic::BR), 0x00, 0x00};
-  // Program that calculates fib(n/3) in A, truncated to 16 bits of
+  // Program that doubles A in each iteration, storing a copy in the first instruction's operand.
   // clang-format off
   static constexpr std::array<u8, 12> RMW{
       // Loop preamble
@@ -269,7 +269,7 @@ std::chrono::high_resolution_clock::time_point ThroughputTask::do_sim3() {
   auto bp = p.compile("10 + 2");
   if (bp == nullptr) {
     std::cerr << "Failed to compile breakpoint expression.\n";
-    emit finished(1);
+    return 1;
     return;
   }*/
   // debugger->bps->addBP(0 /*, bp.get()*/);

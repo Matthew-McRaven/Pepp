@@ -35,14 +35,14 @@ template <class Group> struct Describe {
 
   std::string_view code() const { return to_string(diagnostic.code); }
   bool is(SymbolCode code) const { return diagnostic.code == DiagnosticCode{code}; }
-  std::string file_of(InputSymbolID id) const { return file_name(*group, context.inputs.file_of(id)); }
+  std::string file_of(InputSymbolID id) const { return file_name(*group, context.input_symbols.file_of(id)); }
   std::string_view name_of(InputSymbolID id) const { return context.symbols.name(context.symbols.of(id)); }
 
   std::string operator()(std::monostate) const { return std::string(code()); }
-  std::string operator()(ConfigInputID input) const {
+  std::string operator()(LinkInputID input) const {
     return fmt::format("{}: {}", context.input_names.at(input.value), code());
   }
-  std::string operator()(const ConfigInputOffset &at) const {
+  std::string operator()(const LinkInputOffset &at) const {
     return fmt::format("{} at offset {}: {}", context.input_names.at(at.input.value), at.offset, code());
   }
   std::string operator()(const ScriptMessage &at) const {
@@ -91,15 +91,15 @@ template <class Group> struct Describe {
     return fmt::format("{} {}; defaulting to {:#x}", code(), entry.symbol, entry.address);
   }
   std::string operator()(const SymbolConflict &pair) const {
-    const auto &inputs = context.inputs;
+    const auto &input_symbols = context.input_symbols;
     if (!group) return std::string(code());
     else if (is(SymbolCode::MultipleDefinition))
       return fmt::format("{}: multiple definition of `{}'; {}: first defined here", file_of(pair.symbol),
                          name_of(pair.symbol), file_of(pair.first));
     else if (is(SymbolCode::TlsMismatch)) {
       auto tls = pair.first, other = pair.symbol;
-      if (!inputs.attributes(tls).tls) std::swap(tls, other);
-      const auto kind = [&](InputSymbolID id) { return inputs.undefined(id) ? "reference" : "definition"; };
+      if (!input_symbols.attributes(tls).tls) std::swap(tls, other);
+      const auto kind = [&](InputSymbolID id) { return input_symbols.undefined(id) ? "reference" : "definition"; };
       return fmt::format("{}: TLS {} in {} mismatches non-TLS {} in {}", name_of(tls), kind(tls), file_of(tls),
                          kind(other), file_of(other));
     }

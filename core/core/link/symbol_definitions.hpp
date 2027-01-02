@@ -27,13 +27,12 @@ namespace pepp::link {
 
 // Return the symbol definition in the output file for a given input definition.
 // False if undefined, common, or if its' containing section is discarded.
-// TODO: common symbols have no address until they are allocated in .bss.
 template <ElfBits B, ElfEndian E>
 OutputSymbolDefinition input_symbol_definition(const LinkView<B, E> &link, bts::ElfFileID file,
                                                const bts::PackedElfSymbol<B, E> &symbol) {
   if (const u64 value = symbol.st_value; symbol.is_abs()) return {.address = value, .absolute = true};
   else if (symbol.is_undef() || symbol.st_shndx >= bits::to_underlying(bts::SectionIndices::SHN_LORESERVE)) return {};
-  else if (link.files[file.value] == Liveness::JustSymbols) return {.address = value, .absolute = true};
+  else if (link.liveness[file.value] == Liveness::JustSymbols) return {.address = value, .absolute = true};
   // Symbol's file is not live.
   else if (const auto pos = link.placements.sections().position({file, symbol.st_shndx}); !pos) return {};
   // Symbol's section was not assigned to an output section.
@@ -75,8 +74,8 @@ std::vector<OutputSymbolDefinition> resolved_symbol_definitions(const LinkView<B
   for (u32 it = 1; it < link.symbols.size(); ++it) {
     const auto owner = link.symbols.symbol(SymbolID(it)).owner;
     if (!owner) continue;
-    const auto at = link.inputs.handle_of(owner);
-    const bts::PackedSymbolReader<B, E> symtab(link.group.file(at.file), link.inputs.symtab_of(at.file));
+    const auto at = link.input_symbols.handle_of(owner);
+    const bts::PackedSymbolReader<B, E> symtab(link.group.file(at.file), link.input_symbols.symtab_of(at.file));
     ret[it] = input_symbol_definition(link, at.file, symtab.get_symbol(at.index));
   }
   return ret;

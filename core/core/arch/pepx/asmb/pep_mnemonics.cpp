@@ -22,7 +22,7 @@ pep::MnemonicMap pep::make_mnemonics(std::span<const InstructionDefinition> rows
   MnemonicMap ret;
   for (const auto &row : rows) {
     const std::string name{row.mnemonic};
-    const MnemonicDescriptor base{.base_opcode = row.base, .low_bits = row.low_bits};
+    const MnemonicDescriptor base{.row = &row};
     const auto with_mode = [&](AddrModeMask modes) {
       auto mn = base;
       mn.modes = modes;
@@ -32,13 +32,13 @@ pep::MnemonicMap pep::make_mnemonics(std::span<const InstructionDefinition> rows
     switch (row.low_bits) {
     case LowBitSpecifiers::None: {
       auto unary = base;
-      unary.default_addr = Unary;
+      unary.default_addr = default_addr(row.low_bits);
       ret.emplace(name, unary);
       break;
     }
     case LowBitSpecifiers::A: {
       auto implied = base;
-      implied.default_addr = I;
+      implied.default_addr = default_addr(row.low_bits);
       implied._operands = {MnemonicDescriptor::OperandType::Value};
       ret.emplace(name, implied);
       ret.emplace(name, with_mode(mask_of(I) | mask_of(X)));

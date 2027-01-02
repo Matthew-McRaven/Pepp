@@ -32,7 +32,7 @@
 #include <string_view>
 #include <utility>
 #include <vector>
-#include "core/ds/glob/aho_corasick.hpp"
+#include "core/ds/aho_corasick.hpp"
 #include "core/integers.h"
 
 // This file implements the glob matcher used for symbol name patterns.
@@ -105,5 +105,5 @@ private:
   std::vector<Pattern> patterns;        // "foo*bar"
 
   Nfa nfa;
-  AhoCorasick aho_corasick;
+  pepp::bts::AhoCorasick aho_corasick;
 };

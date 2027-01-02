@@ -1,0 +1,101 @@
+TranslationUnit
+|-Declaration <2:28> 'a' #1 'const unsigned long' static linkage=internal duration=static tentative definition
+|-Declaration <2:31> 'b' #2 'const unsigned long' static linkage=internal duration=static tentative definition
+|-Declaration <3:32> 'c' #3 'const unsigned long' static linkage=internal duration=static tentative definition
+|-Declaration <4:29> 'd' #4 'volatile long double' extern linkage=external duration=static declaration
+|-Declaration <5:6> 'e' #5 'char' linkage=external duration=static tentative definition
+|-Declaration <6:14> 'f' #6 'signed char' linkage=external duration=static tentative definition
+|-Declaration <9:16> 'g' #9 'volatile Fixed':'const volatile unsigned long' linkage=external duration=static tentative definition
+|-Declaration <12:11> 'cx' #10 'const int' linkage=external duration=static definition
+| `-IntegerConstant <12:16> 'int' 1
+|-Declaration <13:5> 'arr' #11 'int[3]' linkage=external duration=static tentative definition
+|-Declaration <14:19> 'names' #12 'const char *const[2]' linkage=external duration=static tentative definition
+|-Declaration <15:12> 'kept' #13 'const int' linkage=external duration=static tentative definition
+|-Declaration <16:19> 'stripped' #14 'int' linkage=external duration=static tentative definition
+|-Declaration <17:15> 'from_type_name' #15 'int *' linkage=external duration=static tentative definition
+|-Declaration <18:13> 'array' #16 'int[3]' linkage=external duration=static tentative definition
+|-Declaration <19:22> 'pointers' #17 'const char *[2]' linkage=external duration=static tentative definition
+|-Declaration <20:27> 'added' #18 'const volatile int' linkage=external duration=static tentative definition
+|-Declaration <21:20> 'from_sum' #19 'long' linkage=external duration=static tentative definition
+|-Declaration <24:5> 'one' #20 'int (void)' linkage=external declaration
+|-Declaration <25:6> 'i1' #21 'double' linkage=external duration=static definition
+| `-FloatingConstant <25:11> 'double' 3.5
+|-Declaration <26:13> 'i2' #22 'int' static linkage=internal duration=static definition
+| `-IntegerConstant <26:18> 'int' 1
+|-Declaration <27:12> 'i3' #23 'const int' linkage=external duration=static definition
+| `-IntegerConstant <27:17> 'int' 120
+|-Declaration <28:6> 'i4' #24 'char *' linkage=external duration=static definition
+| `-Conversion <28:11> 'char *' <decay>
+|   `-StringLiteral <28:11> 'char[3]' lvalue "hi\000" unit='char'
+|-Declaration <29:6> 'i5' #25 'int (*)(void)' linkage=external duration=static definition
+| `-Conversion <29:11> 'int (*)(void)' <decay>
+|   `-IdentifierReference <29:11> 'int (void)' function designator 'one' #20
+|-Declaration <30:16> 'i6' #26 'const int' linkage=internal duration=static definition
+| `-IntegerConstant <30:21> 'int' 2
+|-Declaration <31:15> 'i7' #27 'int *restrict' linkage=external duration=static definition
+| `-AddressOfExpression <31:20> 'int *'
+|   `-IdentifierReference <31:21> 'int' lvalue 'i2' #22
+|-Declaration <32:13> 'i8' #28 'int' extern linkage=external duration=static definition
+| `-IntegerConstant <32:18> 'int' 1
+|-Declaration <33:6> 'i9' #29 'int' linkage=external duration=static definition
+| `-IntegerConstant <33:12> 'int' 1
+|-Declaration <34:6> 'braces' #30 'int' linkage=external duration=static definition
+| `-IntegerConstant <34:16> 'int' 1
+|-Declaration <35:6> 'trailing_comma' #31 'int' linkage=external duration=static definition
+| `-IntegerConstant <36:5> 'int' 2
+|-Declaration <38:6> 'string_in_braces' #32 'char *' linkage=external duration=static definition
+| `-Conversion <38:26> 'char *' <decay>
+|   `-StringLiteral <38:26> 'char[3]' lvalue "ab\000" unit='char'
+|-Declaration <39:8> 'dx' #33 'double' linkage=external duration=static tentative definition
+|-Declaration <40:6> 'locals' #34 'void (void)' linkage=external definition
+| `-CompoundStatement
+|   |-DeclarationStatement <41:3>
+|   | `-Declaration <41:8> 'dx' #35 'int' linkage=none duration=automatic definition
+|   |   `-IntegerConstant <41:13> 'int' 1
+|   |-DeclarationStatement <42:3>
+|   | `-Declaration <42:8> 'n' #36 'nullptr_t' linkage=none duration=automatic definition
+|   |   `-NullptrConstant <42:12> 'nullptr_t'
+|   |-DeclarationStatement <43:3>
+|   | `-Declaration <43:14> 'hides_double' #37 'int' linkage=none duration=automatic definition
+|   |-DeclarationStatement <44:3>
+|   | `-Declaration <44:8> 'unqualified' #38 'int' linkage=none duration=automatic definition
+|   |   `-Conversion <44:22> 'int' <implicit>
+|   |     `-IdentifierReference <44:22> 'const int' lvalue 'i3' #23
+|   |-DeclarationStatement <45:3>
+|   | `-Declaration <45:28> 't' #39 'int' static linkage=none duration=thread definition
+|   |   `-IntegerConstant <45:32> 'int' 1
+|   `-DeclarationStatement <46:3>
+|     `-Declaration <46:17> 'r' #40 'int' register linkage=none duration=automatic definition
+|       `-IntegerConstant <46:21> 'int' 1
+|-Declaration <49:12> 'ba' #41 '_BitInt(3)' linkage=external duration=static tentative definition
+|-Declaration <49:17> 'bb' #42 '_BitInt(3) *' linkage=external duration=static tentative definition
+|-Declaration <50:36> 'bc' #43 'unsigned _BitInt(32)' linkage=external duration=static tentative definition
+|-Declaration <51:25> 'bd' #44 'const _BitInt(5)' linkage=external duration=static tentative definition
+|-Declaration <52:21> 'be' #45 'unsigned _BitInt(2)' linkage=external duration=static tentative definition
+|-Declaration <54:6> 'bf' #47 'Word':'_BitInt(7)' linkage=external duration=static tentative definition
+|-Declaration <55:13> 'bi' #48 '_BitInt(64)' linkage=external duration=static tentative definition
+|-Declaration <56:10> 'nine_bits' #49 'unsigned int' linkage=external duration=static definition
+| `-SizeofAlignofExpression <56:22> 'unsigned int' sizeof '_BitInt(9)' 2
+|-tentative_definition: Declaration <2:28> 'a' #1 'const unsigned long' linkage=internal duration=static definition
+|-tentative_definition: Declaration <2:31> 'b' #2 'const unsigned long' linkage=internal duration=static definition
+|-tentative_definition: Declaration <3:32> 'c' #3 'const unsigned long' linkage=internal duration=static definition
+|-tentative_definition: Declaration <5:6> 'e' #5 'char' linkage=external duration=static definition
+|-tentative_definition: Declaration <6:14> 'f' #6 'signed char' linkage=external duration=static definition
+|-tentative_definition: Declaration <9:16> 'g' #9 'volatile Fixed':'const volatile unsigned long' linkage=external duration=static definition
+|-tentative_definition: Declaration <13:5> 'arr' #11 'int[3]' linkage=external duration=static definition
+|-tentative_definition: Declaration <14:19> 'names' #12 'const char *const[2]' linkage=external duration=static definition
+|-tentative_definition: Declaration <15:12> 'kept' #13 'const int' linkage=external duration=static definition
+|-tentative_definition: Declaration <16:19> 'stripped' #14 'int' linkage=external duration=static definition
+|-tentative_definition: Declaration <17:15> 'from_type_name' #15 'int *' linkage=external duration=static definition
+|-tentative_definition: Declaration <18:13> 'array' #16 'int[3]' linkage=external duration=static definition
+|-tentative_definition: Declaration <19:22> 'pointers' #17 'const char *[2]' linkage=external duration=static definition
+|-tentative_definition: Declaration <20:27> 'added' #18 'const volatile int' linkage=external duration=static definition
+|-tentative_definition: Declaration <21:20> 'from_sum' #19 'long' linkage=external duration=static definition
+|-tentative_definition: Declaration <39:8> 'dx' #33 'double' linkage=external duration=static definition
+|-tentative_definition: Declaration <49:12> 'ba' #41 '_BitInt(3)' linkage=external duration=static definition
+|-tentative_definition: Declaration <49:17> 'bb' #42 '_BitInt(3) *' linkage=external duration=static definition
+|-tentative_definition: Declaration <50:36> 'bc' #43 'unsigned _BitInt(32)' linkage=external duration=static definition
+|-tentative_definition: Declaration <51:25> 'bd' #44 'const _BitInt(5)' linkage=external duration=static definition
+|-tentative_definition: Declaration <52:21> 'be' #45 'unsigned _BitInt(2)' linkage=external duration=static definition
+|-tentative_definition: Declaration <54:6> 'bf' #47 'Word':'_BitInt(7)' linkage=external duration=static definition
+`-tentative_definition: Declaration <55:13> 'bi' #48 '_BitInt(64)' linkage=external duration=static definition

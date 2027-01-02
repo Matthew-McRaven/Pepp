@@ -38,7 +38,7 @@ std::string text_of(const std::shared_ptr<AStorage> &data) {
 }
 } // namespace
 
-TEST_CASE("ELF sources overflow checks", "[scope:core][scope:core.formats][kind:unit][arch:*]") {
+TEST_CASE("ELF sources overflow checks", "[scope:core][scope:core.formats][kind:unit][arch:*][!throws]") {
   SECTION("MappedFile") { CHECK(write_file("elf_source_file.bin")->size() == contents.size()); }
 
   SECTION("BufferSource") {

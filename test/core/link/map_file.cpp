@@ -25,9 +25,9 @@
 #include <vector>
 #include <fmt/ranges.h>
 #include "./helpers.hpp"
-#include "core/langs/asmb/debug_sections.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/driver/executable.hpp"
+#include "core/formats/dwarf/sections.hpp"
 #include "core/langs/ldscript/parser.hpp"
 #include "core/link/linker_passes.hpp"
 #include "spdlog/spdlog.h"
@@ -50,13 +50,13 @@ TEST_CASE("Link a program with its OS", "[scope:core][scope:core.link][kind:e2e]
 })");
   REQUIRE(diag.count() == 0);
   ExecutableSpec spec;
-  const FormattingConfig formatting{.listings = {ListingKind::Assembler}};
-  spec.sources.push_back({"program.o", Pep10DriverConfig{}, formatting, R"(.SECTION ".text","rx"
+  const FormattingOptions formatting{.listings = {asmb::ListingKind::Assembler}};
+  spec.sources.push_back(AssemblySource{"program.o", Pep10DriverOptions{}, formatting, R"(.SECTION ".text","rx"
 LDBA charIn,d
 STBA charOut,d
 RET
 )"});
-  spec.sources.push_back({"os.o", Pep10DriverConfig{}, {}, R"(.SECTION ".os","rw"
+  spec.sources.push_back(AssemblySource{"os.o", Pep10DriverOptions{}, {}, R"(.SECTION ".os","rw"
 .EXPORT charIn
 .EXPORT charOut
 charIn:.BLOCK 1
@@ -75,7 +75,7 @@ charOut:.BLOCK 1
 
   // Bytes 1-2 and 4-5 are the operands of LDBA and STBA. The opcodes and RET do not change.
   const auto text_of = [](const auto &elf) {
-    const auto text = section_bytes(elf, find_named_section(elf, ".text"));
+    const auto text = section_bytes(elf, ".text");
     return std::vector<u8>(text.begin(), text.end());
   };
   const auto before = text_of(unlinked), after = text_of(linked);

@@ -1,0 +1,270 @@
+TranslationUnit
+|-Declaration <2:5> 'sum' #1 'int' linkage=external duration=static definition
+| `-BinaryExpression <2:13> 'int' '+'
+|   |-IntegerConstant <2:11> 'int' 1
+|   `-BinaryExpression <2:17> 'int' '*'
+|     |-IntegerConstant <2:15> 'int' 2
+|     `-IntegerConstant <2:19> 'int' 3
+|-Declaration <2:22> 'difference' #2 'int' linkage=external duration=static definition
+| `-BinaryExpression <2:41> 'int' '-'
+|   |-BinaryExpression <2:37> 'int' '-'
+|   | |-IntegerConstant <2:35> 'int' 8
+|   | `-IntegerConstant <2:39> 'int' 3
+|   `-IntegerConstant <2:43> 'int' 2
+|-Declaration <4:5> 'flipped' #3 'int' linkage=external duration=static definition
+| `-Conversion <4:15> 'int' <implicit>
+|   `-UnaryExpression <4:15> 'unsigned int' '~'
+|     `-IntegerConstant <4:16> 'unsigned int' 1
+|-Declaration <4:20> 'negated' #4 'int' linkage=external duration=static definition
+| `-UnaryExpression <4:30> 'int' '!'
+|   `-IntegerConstant <4:31> 'long' 2
+|-Declaration <4:35> 'mixed' #5 'int' linkage=external duration=static definition
+| `-BinaryExpression <4:46> 'int' '+'
+|   |-UnaryExpression <4:43> 'int' '-'
+|   | `-IntegerConstant <4:44> 'int' 1
+|   `-IntegerConstant <4:48> 'int' 2
+|-Declaration <7:5> 'nested' #6 'int' linkage=external duration=static definition
+| `-ConditionalExpression <7:16> 'int'
+|   |-IntegerConstant <7:14> 'int' 1
+|   |-IntegerConstant <7:18> 'int' 2
+|   `-ConditionalExpression <7:24> 'int'
+|     |-IntegerConstant <7:22> 'int' 3
+|     |-IntegerConstant <7:26> 'int' 4
+|     `-IntegerConstant <7:30> 'int' 5
+|-Declaration <7:33> 'inside' #7 'int' linkage=external duration=static definition
+| `-ConditionalExpression <7:44> 'int'
+|   |-IntegerConstant <7:42> 'int' 1
+|   |-ConditionalExpression <7:48> 'int'
+|   | |-IntegerConstant <7:46> 'int' 2
+|   | |-IntegerConstant <7:50> 'int' 3
+|   | `-IntegerConstant <7:54> 'int' 4
+|   `-IntegerConstant <7:58> 'int' 5
+|-Declaration <17:3> 's' #8 'struct P' linkage=external duration=static tentative definition
+|-Declaration <17:6> 'make' #9 'struct P (void)' linkage=external declaration
+|-Declaration <18:16> 't' #10 'const struct P' linkage=external duration=static tentative definition
+|-Declaration <19:5> 'fn' #11 'int (void)' linkage=external declaration
+|-Declaration <22:6> 'reads' #14 'void (int, const struct P *)' linkage=external definition
+| |-Parameter <22:22> 'cn' #12 'const int'
+| |-Parameter <22:42> 'cp' #13 'const struct P *'
+| `-CompoundStatement
+|   |-ExpressionStatement <23:3>
+|   | `-UnaryExpression <23:3> 'int' '-'
+|   |   `-Conversion <23:4> 'int' <implicit>
+|   |     `-IdentifierReference <23:4> 'const int' lvalue 'cn' #12
+|   |-ExpressionStatement <24:3>
+|   | `-MemberAccessExpression <24:4> 'int' lvalue 'x'
+|   |   `-IdentifierReference <24:3> 'struct P' lvalue 's' #8
+|   |-ExpressionStatement <25:3>
+|   | `-MemberAccessExpression <25:5> 'const long' lvalue 'deep'
+|   |   `-MemberAccessExpression <25:5> 'const union (unnamed)' lvalue (unnamed)
+|   |     `-MemberAccessExpression <25:5> 'const struct (unnamed)' lvalue (unnamed)
+|   |       `-IndirectionExpression <25:5> 'const struct P' lvalue
+|   |         `-Conversion <25:3> 'const struct P *' <implicit>
+|   |           `-IdentifierReference <25:3> 'const struct P *' lvalue 'cp' #13
+|   `-ExpressionStatement <26:3>
+|     `-MemberAccessExpression <26:9> 'int' 'x'
+|       `-CallExpression <26:7> 'struct P'
+|         `-Conversion <26:3> 'struct P (*)(void)' <decay>
+|           `-IdentifierReference <26:3> 'struct P (void)' function designator 'make' #9
+|-Declaration <30:6> 'conditionals' #18 'void (int *, int (*)(void), nullptr_t)' linkage=external definition
+| |-Parameter <30:24> 'ip' #15 'int *'
+| |-Parameter <30:34> 'fp' #16 'int (*)(void)'
+| |-Parameter <30:61> 'n' #17 'nullptr_t'
+| `-CompoundStatement
+|   |-ExpressionStatement <31:3>
+|   | `-ConditionalExpression <31:5> 'long'
+|   |   |-IntegerConstant <31:3> 'int' 0
+|   |   |-Conversion <31:7> 'long' <implicit>
+|   |   | `-IntegerConstant <31:7> 'int' 1
+|   |   `-IntegerConstant <31:11> 'long' 2
+|   |-ExpressionStatement <32:3>
+|   | `-ConditionalExpression <32:5> 'int *'
+|   |   |-IntegerConstant <32:3> 'int' 1
+|   |   |-Conversion <32:7> 'int *' <implicit>
+|   |   | `-IdentifierReference <32:7> 'int *' lvalue 'ip' #15
+|   |   `-Conversion <32:12> 'int *' <implicit>
+|   |     `-IntegerConstant <32:12> 'int' 0
+|   |-ExpressionStatement <33:3>
+|   | `-ConditionalExpression <33:5> 'int *'
+|   |   |-IntegerConstant <33:3> 'int' 1
+|   |   |-Conversion <33:7> 'int *' <implicit>
+|   |   | `-Conversion <33:7> 'void *' <explicit>
+|   |   |   `-IntegerConstant <33:15> 'int' 0
+|   |   `-Conversion <33:19> 'int *' <implicit>
+|   |     `-IdentifierReference <33:19> 'int *' lvalue 'ip' #15
+|   |-ExpressionStatement <34:3>
+|   | `-ConditionalExpression <34:5> 'int (*)(void)'
+|   |   |-IntegerConstant <34:3> 'int' 1
+|   |   |-Conversion <34:7> 'int (*)(void)' <implicit>
+|   |   | `-IdentifierReference <34:7> 'int (*)(void)' lvalue 'fp' #16
+|   |   `-Conversion <34:12> 'int (*)(void)' <implicit>
+|   |     `-Conversion <34:12> 'void *' <explicit>
+|   |       `-IntegerConstant <34:20> 'int' 0
+|   |-ExpressionStatement <35:3>
+|   | `-ConditionalExpression <35:5> 'int (*)(void)'
+|   |   |-IntegerConstant <35:3> 'int' 1
+|   |   |-Conversion <35:7> 'int (*)(void)' <decay>
+|   |   | `-IdentifierReference <35:7> 'int (void)' function designator 'fn' #11
+|   |   `-Conversion <35:12> 'int (*)(void)' <implicit>
+|   |     `-IdentifierReference <35:12> 'int (*)(void)' lvalue 'fp' #16
+|   |-ExpressionStatement <36:3>
+|   | `-ConditionalExpression <36:5> 'struct P'
+|   |   |-IntegerConstant <36:3> 'int' 1
+|   |   |-Conversion <36:7> 'struct P' <implicit>
+|   |   | `-IdentifierReference <36:7> 'struct P' lvalue 's' #8
+|   |   `-Conversion <36:11> 'struct P' <implicit>
+|   |     `-IdentifierReference <36:11> 'const struct P' lvalue 't' #10
+|   |-ExpressionStatement <37:3>
+|   | `-ConditionalExpression <37:5> 'int *'
+|   |   |-IntegerConstant <37:3> 'int' 1
+|   |   |-Conversion <37:7> 'int *' <implicit>
+|   |   | `-IdentifierReference <37:7> 'nullptr_t' lvalue 'n' #17
+|   |   `-Conversion <37:11> 'int *' <implicit>
+|   |     `-IdentifierReference <37:11> 'int *' lvalue 'ip' #15
+|   |-ExpressionStatement <38:3>
+|   | `-ConditionalExpression <38:5> 'nullptr_t'
+|   |   |-IntegerConstant <38:3> 'int' 1
+|   |   |-NullptrConstant <38:7> 'nullptr_t'
+|   |   `-Conversion <38:17> 'nullptr_t' <implicit>
+|   |     `-IdentifierReference <38:17> 'nullptr_t' lvalue 'n' #17
+|   `-ExpressionStatement <39:3>
+|     `-ConditionalExpression <39:5> 'void *'
+|       |-IntegerConstant <39:3> 'int' 1
+|       |-Conversion <39:7> 'void *' <explicit>
+|       | `-IntegerConstant <39:15> 'int' 0
+|       `-Conversion <39:19> 'void *' <implicit>
+|         `-IdentifierReference <39:19> 'nullptr_t' lvalue 'n' #17
+|-Declaration <42:6> 'nullptr_operands' #21 'void (int *, nullptr_t)' linkage=external definition
+| |-Parameter <42:28> 'ip' #19 'int *'
+| |-Parameter <42:48> 'n' #20 'nullptr_t'
+| `-CompoundStatement
+|   |-ExpressionStatement <43:3>
+|   | `-BinaryExpression <43:5> 'int' '=='
+|   |   |-Conversion <43:3> 'nullptr_t' <implicit>
+|   |   | `-IdentifierReference <43:3> 'nullptr_t' lvalue 'n' #20
+|   |   `-IntegerConstant <43:8> 'int' 0
+|   |-ExpressionStatement <44:3>
+|   | `-BinaryExpression <44:20> 'int' '&&'
+|   |   |-BinaryExpression <44:10> 'int' '&&'
+|   |   | |-BinaryExpression <44:5> 'int' '!='
+|   |   | | |-IntegerConstant <44:3> 'int' 0
+|   |   | | `-Conversion <44:8> 'nullptr_t' <implicit>
+|   |   | |   `-IdentifierReference <44:8> 'nullptr_t' lvalue 'n' #20
+|   |   | `-BinaryExpression <44:15> 'int' '=='
+|   |   |   |-Conversion <44:13> 'nullptr_t' <implicit>
+|   |   |   | `-IdentifierReference <44:13> 'nullptr_t' lvalue 'n' #20
+|   |   |   `-Conversion <44:18> 'nullptr_t' <implicit>
+|   |   |     `-IdentifierReference <44:18> 'nullptr_t' lvalue 'n' #20
+|   |   `-BinaryExpression <44:25> 'int' '=='
+|   |     |-Conversion <44:23> 'nullptr_t' <implicit>
+|   |     | `-IdentifierReference <44:23> 'nullptr_t' lvalue 'n' #20
+|   |     `-Conversion <44:28> 'void *' <explicit>
+|   |       `-IntegerConstant <44:36> 'int' 0
+|   |-ExpressionStatement <45:3>
+|   | `-BinaryExpression <45:11> 'int' '=='
+|   |   |-Conversion <45:3> 'int *' <implicit>
+|   |   | `-NullptrConstant <45:3> 'nullptr_t'
+|   |   `-ParenthesizedExpression <45:14> 'int *'
+|   |     `-ConditionalExpression <45:18> 'int *'
+|   |       |-Conversion <45:15> 'int *' <implicit>
+|   |       | `-IdentifierReference <45:15> 'int *' lvalue 'ip' #19
+|   |       |-Conversion <45:20> 'int *' <implicit>
+|   |       | `-IdentifierReference <45:20> 'int *' lvalue 'ip' #19
+|   |       `-Conversion <45:25> 'int *' <implicit>
+|   |         `-NullptrConstant <45:25> 'nullptr_t'
+|   |-ExpressionStatement <46:3>
+|   | `-BinaryExpression <46:11> 'int' '&&'
+|   |   |-NullptrConstant <46:3> 'nullptr_t'
+|   |   `-IntegerConstant <46:14> 'int' 1
+|   |-ExpressionStatement <47:3>
+|   | `-UnaryExpression <47:3> 'int' '!'
+|   |   `-NullptrConstant <47:4> 'nullptr_t'
+|   |-ExpressionStatement <48:3>
+|   | `-Conversion <48:3> '_Bool' <explicit>
+|   |   `-Conversion <48:10> 'nullptr_t' <implicit>
+|   |     `-IdentifierReference <48:10> 'nullptr_t' lvalue 'n' #20
+|   |-ExpressionStatement <49:3>
+|   | `-Conversion <49:3> 'nullptr_t' <explicit>
+|   |   `-NullptrConstant <49:14> 'nullptr_t'
+|   `-ExpressionStatement <50:3>
+|     `-Conversion <50:3> 'int *' <explicit>
+|       `-NullptrConstant <50:10> 'nullptr_t'
+|-Declaration <54:6> 'assignments' #24 'void (int, short)' linkage=external definition
+| |-Parameter <54:22> 'one' #22 'int'
+| |-Parameter <54:33> 'sh' #23 'short'
+| `-CompoundStatement
+|   |-ExpressionStatement <55:3>
+|   | `-AssignmentExpression <55:7> 'int' '='
+|   |   |-IdentifierReference <55:3> 'int' lvalue 'one' #22
+|   |   `-IntegerConstant <55:9> 'int' 2
+|   |-ExpressionStatement <56:3>
+|   | `-AssignmentExpression <56:7> 'int' '+=' ComputeLHSTy='int' ComputeResultTy='int'
+|   |   |-IdentifierReference <56:3> 'int' lvalue 'one' #22
+|   |   `-BinaryExpression <56:12> 'int' '*'
+|   |     |-IntegerConstant <56:10> 'int' 3
+|   |     `-IntegerConstant <56:14> 'int' 2
+|   |-ExpressionStatement <57:3>
+|   | `-AssignmentExpression <57:6> 'short' '<<=' ComputeLHSTy='int' ComputeResultTy='int'
+|   |   |-IdentifierReference <57:3> 'short' lvalue 'sh' #23
+|   |   `-IntegerConstant <57:10> 'long' 1
+|   |-ExpressionStatement <58:3>
+|   | `-AssignmentExpression <58:6> 'short' '+=' ComputeLHSTy='long' ComputeResultTy='long'
+|   |   |-IdentifierReference <58:3> 'short' lvalue 'sh' #23
+|   |   `-IntegerConstant <58:9> 'long' 5
+|   |-ExpressionStatement <59:3>
+|   | `-AssignmentExpression <59:7> 'int' '='
+|   |   |-IdentifierReference <59:3> 'int' lvalue 'one' #22
+|   |   `-Conversion <59:12> 'int' <implicit>
+|   |     `-AssignmentExpression <59:12> 'short' '='
+|   |       |-IdentifierReference <59:9> 'short' lvalue 'sh' #23
+|   |       `-Conversion <59:14> 'short' <implicit>
+|   |         `-IntegerConstant <59:14> 'int' 3
+|   `-ExpressionStatement <60:3>
+|     `-AssignmentExpression <60:5> 'struct P' '='
+|       |-IdentifierReference <60:3> 'struct P' lvalue 's' #8
+|       `-Conversion <60:7> 'struct P' <implicit>
+|         `-IdentifierReference <60:7> 'const struct P' lvalue 't' #10
+|-Declaration <63:6> 'increments' #28 'void (int, short, int *)' linkage=external definition
+| |-Parameter <63:21> 'one' #25 'int'
+| |-Parameter <63:32> 'sh' #26 'short'
+| |-Parameter <63:41> 'ip' #27 'int *'
+| `-CompoundStatement
+|   |-ExpressionStatement <64:3>
+|   | `-IncrementExpression <64:3> 'int' prefix '++' ComputeLHSTy='int' ComputeResultTy='int'
+|   |   `-IdentifierReference <64:5> 'int' lvalue 'one' #25
+|   |-ExpressionStatement <65:3>
+|   | `-IncrementExpression <65:5> 'short' postfix '--' ComputeLHSTy='int' ComputeResultTy='int'
+|   |   `-IdentifierReference <65:3> 'short' lvalue 'sh' #26
+|   `-ExpressionStatement <66:3>
+|     `-IncrementExpression <66:5> 'int *' postfix '++' ComputeLHSTy='int *' ComputeResultTy='int *'
+|       `-IdentifierReference <66:3> 'int *' lvalue 'ip' #27
+|-Declaration <70:6> 'commas' #31 'void (int, short)' linkage=external definition
+| |-Parameter <70:17> 'one' #29 'int'
+| |-Parameter <70:28> 'sh' #30 'short'
+| `-CompoundStatement
+|   |-ExpressionStatement <71:3>
+|   | `-CommaExpression <71:4> 'long'
+|   |   |-IntegerConstant <71:3> 'int' 1
+|   |   `-IntegerConstant <71:6> 'long' 2
+|   |-ExpressionStatement <72:3>
+|   | `-CommaExpression <72:10> 'int'
+|   |   |-CommaExpression <72:6> 'short'
+|   |   | |-IdentifierReference <72:3> 'int' lvalue 'one' #29
+|   |   | `-Conversion <72:8> 'short' <implicit>
+|   |   |   `-IdentifierReference <72:8> 'short' lvalue 'sh' #30
+|   |   `-IntegerConstant <72:12> 'int' 3
+|   |-ExpressionStatement <73:3>
+|   | `-CommaExpression <73:4> 'int'
+|   |   |-IntegerConstant <73:3> 'int' 1
+|   |   `-Conversion <73:6> 'int' <implicit>
+|   |     `-IdentifierReference <73:6> 'int' lvalue 'one' #29
+|   `-ExpressionStatement <74:3>
+|     `-ConditionalExpression <74:5> 'long'
+|       |-IntegerConstant <74:3> 'int' 1
+|       |-CommaExpression <74:8> 'long'
+|       | |-IntegerConstant <74:7> 'int' 2
+|       | `-IntegerConstant <74:10> 'long' 3
+|       `-Conversion <74:15> 'long' <implicit>
+|         `-IntegerConstant <74:15> 'int' 4
+|-tentative_definition: Declaration <17:3> 's' #8 'struct P' linkage=external duration=static definition
+`-tentative_definition: Declaration <18:16> 't' #10 'const struct P' linkage=external duration=static definition

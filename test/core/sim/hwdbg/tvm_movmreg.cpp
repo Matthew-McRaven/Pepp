@@ -13,55 +13,15 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include <array>
 #include <catch.hpp>
 
 #include "core/sim/debugger/tvm_interpreter.hpp"
 #include "core/sim/debugger/tvm_tracebuffer.hpp"
 #include "core/sim/memory/ram/dense.hpp"
 #include "core/sim/system.hpp"
+#include "helpers.hpp"
 
 namespace {
-
-// A system with nothing in it but one RAM.
-auto make_system() {
-  System::Configuration root_cfg{{.basename = "/", .compatible = System::compatible}};
-  Dense::Configuration mem_cfg{
-      Device::Configuration{.basename = "memory", .compatible = Dense::compatible},
-      0x00,
-      AddressSpan(0x0000, 0xffff),
-  };
-  auto system = std::make_unique<System>(root_cfg);
-  auto *mem = system->make_device<Dense>(mem_cfg);
-  system->initialize();
-  return std::make_tuple(std::move(system), mem);
-}
-
-const Operation app(Operation::Type::Application, Operation::Kind::data);
-
-//
-u16 peek_be(Target *mem, Address at) {
-  std::array<u8, 2> bytes{};
-  mem->read(at, {bytes.data(), bytes.size()}, app);
-  return (u16)(((u16)bytes[0] << 8) | bytes[1]);
-}
-void poke_be(Target *mem, Address at, u16 v) {
-  const std::array<u8, 2> bytes{(u8)(v >> 8), (u8)(v & 0xFF)};
-  mem->write(at, {bytes.data(), bytes.size()}, app);
-}
-
-// Expose a big-endian register backed by main memory, so that its bytes can be read back directly.
-RegisterScan::RegisterRef expose(System &sys, Dense &mem, const char *name, Address at) {
-  RegisterScan::Register r{};
-  r.order = bits::Order::BigEndian;
-  r.byte_width = 2;
-  r.guest_access = RegisterScan::Register::ReadWrite;
-  r.target = mem.id();
-  r.loc = at;
-  r.name = name;
-  sys.register_scan()->expose(r);
-  return *sys.register_scan()->find(name);
-}
 
 constexpr Device::ID S{1};    // initiator id
 constexpr Address VECTOR = 0x1234; // the word in memory to copy
@@ -75,7 +35,7 @@ TEST_CASE("tvm::Interpreter: MOVMREG", "[scope:core][scope:core.dbg][kind:unit][
   tvm::TraceBuffer tb(sys->buffer_manager());
   Target *target = mem;
   // To avoid creating multiple devices, expose the register at a fixed location in memory.
-  auto dst = expose(*sys, *mem, "PC", REG_AT);
+  auto dst = expose(*sys, *mem, "PC", 2, REG_AT);
   const u16 access = Operation(Operation::Type::Standard, Operation::Kind::data, S).as_u16();
 
   // Write some known data to memory.

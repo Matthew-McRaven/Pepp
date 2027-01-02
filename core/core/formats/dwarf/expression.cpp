@@ -20,6 +20,62 @@
 #include <utility>
 #include "core/math/bitmanip/mask.hpp"
 
+namespace {
+struct OperandTableRow {
+  pepp::bts::Operations first, last;
+  std::array<pepp::bts::OperandEncoding, 2> encodings;
+};
+
+using enum pepp::bts::Operations;
+using enum pepp::bts::OperandEncoding;
+// Table 7.9 without the operations whose operands fit no OperandEncoding.
+constexpr OperandTableRow operand_table[] = {
+    {DW_OP_addr, DW_OP_addr, {address}},
+    {DW_OP_deref, DW_OP_deref, {}},
+    {DW_OP_const1u, DW_OP_const1u, {size1}},
+    {DW_OP_const1s, DW_OP_const1s, {signed_size1}},
+    {DW_OP_const2u, DW_OP_const2u, {size2}},
+    {DW_OP_const2s, DW_OP_const2s, {signed_size2}},
+    {DW_OP_const4u, DW_OP_const4u, {size4}},
+    {DW_OP_const4s, DW_OP_const4s, {signed_size4}},
+    {DW_OP_const8u, DW_OP_const8u, {size8}},
+    {DW_OP_const8s, DW_OP_const8s, {signed_size8}},
+    {DW_OP_constu, DW_OP_constu, {uleb}},
+    {DW_OP_consts, DW_OP_consts, {sleb}},
+    {DW_OP_dup, DW_OP_over, {}},
+    {DW_OP_pick, DW_OP_pick, {size1}},
+    {DW_OP_swap, DW_OP_plus, {}},
+    {DW_OP_plus_uconst, DW_OP_plus_uconst, {uleb}},
+    {DW_OP_shl, DW_OP_xor, {}},
+    {DW_OP_bra, DW_OP_bra, {signed_size2}},
+    {DW_OP_eq, DW_OP_ne, {}},
+    {DW_OP_skip, DW_OP_skip, {signed_size2}},
+    {DW_OP_lit0, DW_OP_reg31, {}},
+    {DW_OP_breg0, DW_OP_breg31, {sleb}},
+    {DW_OP_regx, DW_OP_regx, {uleb}},
+    {DW_OP_fbreg, DW_OP_fbreg, {sleb}},
+    {DW_OP_bregx, DW_OP_bregx, {uleb, sleb}},
+    {DW_OP_piece, DW_OP_piece, {uleb}},
+    {DW_OP_deref_size, DW_OP_xderef_size, {size1}},
+    {DW_OP_nop, DW_OP_push_object_address, {}},
+    {DW_OP_call2, DW_OP_call2, {size2}},
+    {DW_OP_call4, DW_OP_call4, {size4}},
+    {DW_OP_form_tls_address, DW_OP_call_frame_cfa, {}},
+    {DW_OP_bit_piece, DW_OP_bit_piece, {uleb, uleb}},
+    {DW_OP_stack_value, DW_OP_stack_value, {}},
+    {DW_OP_addrx, DW_OP_constx, {uleb}},
+    {DW_OP_regval_type, DW_OP_regval_type, {uleb, uleb}},
+    {DW_OP_deref_type, DW_OP_xderef_type, {size1, uleb}},
+    {DW_OP_convert, DW_OP_reinterpret, {uleb}},
+};
+} // namespace
+
+std::optional<std::array<pepp::bts::OperandEncoding, 2>> pepp::bts::detail::operand_encodings(Operations op) {
+  for (const auto &[first, last, encodings] : operand_table)
+    if (first <= op && op <= last) return encodings;
+  return std::nullopt;
+}
+
 pepp::bts::detail::ExpressionStack::ExpressionStack(u8 address_size) noexcept
     : _address_size(address_size) {}
 
@@ -44,7 +100,6 @@ i64 pepp::bts::detail::ExpressionStack::signed_value(u64 value) const noexcept {
 }
 
 void pepp::bts::detail::ExpressionStack::apply(Operations op, u64 operand) {
-  using enum Operations;
   const auto size = _entries.size();
   switch (op) {
   case DW_OP_dup: return apply(DW_OP_pick, 0);
@@ -90,7 +145,6 @@ void pepp::bts::detail::ExpressionStack::apply(Operations op, u64 operand) {
 }
 
 void pepp::bts::detail::ExpressionStack::binary(Operations op) {
-  using enum Operations;
   // lhs is the former second entry, and rhs is the former top.
   const auto rhs = pop(), lhs = pop();
   if (!ok()) return;

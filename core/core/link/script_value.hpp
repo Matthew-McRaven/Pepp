@@ -22,7 +22,7 @@
 #include <string_view>
 #include "core/integers.h"
 #include "core/langs/expr/error.hpp"
-#include "core/langs/expr/ir.hpp"
+#include "core/langs/expr/tree.hpp"
 #include "core/langs/ldscript/ir.hpp"
 
 namespace pepp::link {
@@ -55,6 +55,10 @@ struct ScriptContext {
   std::function<OutputMemory(OutputSectionID)> memory_of;
   // Returns the value of a symbol which is known before layout (e.g., an SHN_ABS symbol), or nullopt.
   std::function<std::optional<u64>(std::string_view)> absolute_symbol;
+  // The value of CONSTANT(MAXPAGESIZE).
+  u64 max_page_size = 1;
+  // The value of SIZEOF_HEADERS.
+  u64 sizeof_headers = 0;
 };
 
 // Returns the location counter, which is relative to the current output section.

@@ -7,7 +7,7 @@
 #include "sim3/systems/notraced_riscv_isa3_system/debug.hpp"
 #include "testable_instruction.hpp"
 
-TEST_CASE("RV32I", "[scope:sim][kind:int][arch:RV]") {
+TEST_CASE("RV32I", "[scope:sim][kind:int][arch:rv]") {
 
   static const std::array<uint32_t, 4> instructions = {
       0x00065637, // lui     a2,0x65
@@ -41,7 +41,7 @@ TEST_CASE("RV32I", "[scope:sim][kind:int][arch:RV]") {
   CHECK(m.cpu.reg(22) == current_sp + 180);
 }
 
-TEST_CASE("RV32C", "[scope:sim][kind:int][arch:RV]") {
+TEST_CASE("RV32C", "[scope:sim][kind:int][arch:rv]") {
   riscv::Machine<uint32_t> machine{std::string_view{}, {.memory_max = 65536}};
   SECTION("C.SRLI") { // C.SRLI imm = [0, 31] CI_CODE(0b100, 0b01):
     for (int i = 0; i < 32; i++) {
@@ -103,10 +103,10 @@ TEST_CASE("RV32C", "[scope:sim][kind:int][arch:RV]") {
       CHECK(b);
     }
   }
-  SECTION("C.SLLI") { // C.SLLI imm = [0, 31] CI_CODE(0b011, 0b10):
+  SECTION("C.SLLI") { // C.SLLI imm = [0, 31] CI_CODE(0b000, 0b10):
     for (int i = 0; i < 32; i++) {
       riscv::InstructionCI ci{};
-      ci.opcode = 0b10; // Quadrant 1
+      ci.opcode = 0b10; // Quadrant 2
       ci.funct3 = 0x0;  // OP: SLLI
       ci.rd = 0xA;      // A0
       ci.imm1 = i;
@@ -123,7 +123,7 @@ TEST_CASE("RV32C", "[scope:sim][kind:int][arch:RV]") {
   }
 }
 
-TEST_CASE("RV32 Custom Machine", "[scope:sim][kind:int][arch:RV][!throws]") {
+TEST_CASE("RV32 Custom Machine", "[scope:sim][kind:int][arch:rv][!throws]") {
   // this is a custom machine with very little virtual memory
   riscv::Machine<uint32_t> m2{std::string_view{}, {.memory_max = 65536}};
 
@@ -144,7 +144,7 @@ TEST_CASE("RV32 Custom Machine", "[scope:sim][kind:int][arch:RV][!throws]") {
   CHECK(m2.instruction_counter() == 0);
 }
 
-TEST_CASE("RV32 run exactly X instructions", "[scope:sim][kind:int][arch:RV]") {
+TEST_CASE("RV32 run exactly X instructions", "[scope:sim][kind:int][arch:rv]") {
   riscv::Machine<uint32_t> machine;
 
   std::array<uint32_t, 3> my_program{

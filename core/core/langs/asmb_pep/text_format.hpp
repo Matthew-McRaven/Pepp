@@ -17,41 +17,36 @@
 
 #pragma once
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 #include "core/arch/pepx/asmb/pep_dialect.hpp"
 #include "core/langs/asmb/ir_program.hpp"
-#include "core/langs/asmb/listing.hpp"
+#include "core/langs/asmb/object/listing.hpp"
 #include "core/math/bitmanip/span.hpp"
-#include "ir_attributes.hpp"
 
-namespace pepp::tc {
-namespace ir {
-struct LinearIR;
-}
-struct ProgramObjectCodeResult;
-
+namespace pepp::tc::asmb_pep {
 // Relative sizes for each column in the listing.
 struct FormatOptions {
   static constexpr int col0_width = 9;  // Symbol Declaration
-  static constexpr int col1_width = 8;  // Mnemonics, dot commands, macro
-  static constexpr int col2_width = 12; // Operand specifier + addressing mode, dot command arguments, macro arguments
+  static constexpr int col1_width = 8;  // Mnemonics, directives, macro
+  static constexpr int col2_width = 12; // Operand specifier + addressing mode, directive arguments, macro arguments
 };
 
 // Helper which formats 4 columns of text using the default column width for pep/10.
-// Insert padding betweens columns when they bleed in to each other, and trims right spaces.
+// Inserts a space after the second column if it fills its width, and trims trailing spaces.
 std::string format_as_columns(const std::string &col0, const std::string &col1, const std::string &col2,
                               const std::string &col3);
 
 // Format a single IR line as Pep/N assembly source code.
-std::string format_source(const pep::Dialect &dialect, const LinearIR *line);
-std::vector<std::string> format_source(const pep::Dialect &dialect, const IRProgram &program);
+std::string format_source(const pep::Dialect &dialect, const MachineIR *line);
+std::vector<std::string> format_source(const pep::Dialect &dialect, std::span<MachineIR *const> program);
 
 // Format bytes as a .pepo object file, in uppercase hex pairs separated by spaces and occasional newlines. If
 // terminated, "zz" follows the last byte.
 std::string format_object_code(bits::span<const u8> bytes, u16 bytes_per_line = 16, bool terminated = true);
 
 // Longer lines continue onto extra rows.
-inline constexpr ListingStyle pep_listing_style{.address_width = 4, .address_gap = 2, .bytes_per_row = 3};
-} // namespace pepp::tc
+inline constexpr asmb::ListingStyle listing_style{.address_width = 4, .address_gap = 2, .bytes_per_row = 3};
+} // namespace pepp::tc::asmb_pep

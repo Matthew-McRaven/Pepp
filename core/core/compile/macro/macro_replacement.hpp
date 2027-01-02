@@ -7,8 +7,8 @@
 
 namespace pepp::tc {
 
-// Used to perform textual substituion of macro arguments into macro body, minimizing intermediate allocations.
-// Replace all occurences of the keys of replacements with their associated vlaues.
+// Used to perform textual substitution of macro arguments into macro body, minimizing intermediate allocations.
+// Replace all occurrences of the keys of replacements with their associated values.
 // Keys should include the leading backslash, and all matches are greedy. Unmatched macro arguments are ignored.
 // p.s., you need to insert entries for \(), \+, \@ yourself.
 using MacroReplacements = std::unordered_map<std::string, std::string, bts::cs_hash, bts::cs_eq>;

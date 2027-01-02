@@ -78,8 +78,8 @@ Please note that older commits may have different scopes, due to re-organization
 
 # Test Tags
 
-For Catch2 tags, please pick one of the scopes above for one of the tags.
-Preface this with `scope:`.
+For Catch2 tags, pick one of the scopes above and preface it with `scope:`.
+A test under `test/core` instead takes `scope:core` and the scope of its directory (e.g., `scope:core.langs`).
 
 Additionally, add a tag (listed below) to denote the king of the test:
 
@@ -89,8 +89,8 @@ Additionally, add a tag (listed below) to denote the king of the test:
 
 If your test throws, please include the tag **!throws**.
 
-To indicate which arch the test applies to, use `arch:pep8`, `arch:pep9`, `arch:pep10`, or `arch:risc-v`.
-If the test applies to all architechtures, use `arch:all`.
+To indicate which arch the test applies to, use `arch:pep8`, `arch:pep9`, `arch:pep10`, or `arch:rv`.
+If the test applies to all architechtures, use `arch:*`.
 
-For example, an end-to-end test for the Pep10 assembler would have the tag `[scope:asm.pas][kind:e2e][arch:pep10]`
+For example, an end-to-end test for the Pep10 assembler would have the tag `[scope:core][scope:core.langs][kind:e2e][arch:pep10]`
 

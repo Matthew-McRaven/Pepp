@@ -32,7 +32,7 @@ auto app = sim::api2::memory::Operation{
 auto span = sim::api2::memory::AddressSpan<quint16>(0, 0);
 } // namespace
 
-TEST_CASE("Memory-mapped input read", "[scope:sim][kind:int][arch:*]") {
+TEST_CASE("Memory-mapped input read", "[scope:sim][kind:int][arch:*][!throws]") {
   auto in = QSharedPointer<sim::memory::Input<quint16>>::create(desc, span, 0);
   CHECK(in->deviceID() == desc.id);
   auto endpoint = in->endpoint();

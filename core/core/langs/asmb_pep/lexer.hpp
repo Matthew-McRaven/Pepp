@@ -16,18 +16,10 @@
  */
 
 #pragma once
-#include <stack>
-#include "core/langs/asmb/asmb_lexer.hpp"
-namespace pepp::tc::lex {
+#include "core/langs/asmb/parse/lexer.hpp"
 
-struct PepLexer : public AsmbLexer {
-  PepLexer(std::shared_ptr<std::unordered_set<std::string>> identifier_pool, support::SeekableData &&data);
-  ~PepLexer() override = default;
-  PepLexer(const PepLexer &) = delete;
-  PepLexer &operator=(const PepLexer &) = delete;
-  PepLexer(PepLexer &&) noexcept = default;
-  PepLexer &operator=(PepLexer &&) = default;
-  static pepp::tc::lex::AsmbOptions options();
-};
+namespace pepp::tc::asmb_pep {
 
-} // namespace pepp::tc::lex
+asmb::LexerOptions lexer_options();
+
+} // namespace pepp::tc::asmb_pep

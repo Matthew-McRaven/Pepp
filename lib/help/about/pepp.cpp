@@ -16,55 +16,28 @@
 
 #include "pepp.hpp"
 #include "./version.hpp"
-#include "read.hpp"
+#include "core/resources/about/about.hpp"
 
-QString about::projectRepoURL() {
-  auto text = about::detail::readFile(":/about/repo.url");
-  if (!text.has_value()) {
-    qWarning() << "Unable to read repo URL.\n";
-    return {};
-  }
-  return *text;
-}
+QString about::projectRepoURL() { return QString::fromStdString(pepp::about::project_repo_url()); }
 
 QList<about::Maintainer> about::maintainers() {
   QList<Maintainer> ret;
-  auto text = detail::readFile(":/about/maintainers.csv");
-  // maintainers.csv has no headers
-  for (const auto &line : text->split("\n")) {
-    // Skip empty lines.
-    if (line.isEmpty()) continue;
-    auto parts = line.split(",");
-    if (parts.size() != 2) {
-      qWarning() << "Failed to parse maintainers row: " << line << "\n";
-      return {};
-    }
-    ret.push_back(about::Maintainer{.name = parts[0], .email = parts[1]});
+  for (const auto &maintainer : pepp::about::maintainers()) {
+    ret.push_back(about::Maintainer{.name = QString::fromStdString(maintainer.name),
+                                    .email = QString::fromStdString(maintainer.email)});
   }
   return ret;
 }
 
 QList<QString> about::contributors() {
   QList<QString> ret;
-  auto text = detail::readFile(":/about/contributors.csv");
-  // maintainers.csv has no headers
-  for (const auto &line : text->split("\n")) {
-    // Skip empty lines.
-    if (line.isEmpty()) continue;
-    ret.push_back(line);
-  }
+  for (const auto &contributor : pepp::about::contributors()) ret.push_back(QString::fromStdString(contributor));
   return ret;
 }
 
-QString about::licenseFull() {
-  auto text = detail::readFile(":/about/LICENSE_FULL");
-  return text.value_or("");
-}
+QString about::licenseFull() { return QString::fromStdString(pepp::about::license_full()); }
 
-QString about::licenseNotice() {
-  auto text = detail::readFile(":/about/LICENSE_NOTICE");
-  return text.value_or("");
-}
+QString about::licenseNotice() { return QString::fromStdString(pepp::about::license_notice()); }
 
 QString about::versionString() {
   using namespace Qt::StringLiterals;

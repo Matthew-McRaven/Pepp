@@ -1,0 +1,4 @@
+#name: QEMU gives an executable linked by ld the stack and memory of a Linux process
+#run: as -march=rv32i -mabi=ilp32 -o process.o process.s
+#run: ld -o process process.o
+#run: qemu-riscv32 -march=rv32i process a b

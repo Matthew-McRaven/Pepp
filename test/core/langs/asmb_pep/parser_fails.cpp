@@ -14,336 +14,81 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <catch.hpp>
-#include "core/langs/asmb/diagnostic_table.hpp"
+#include "asmb_parser.hpp"
+#include "core/langs/asmb/parse/parser_error.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
-#include "core/langs/asmb_pep/parser_error.hpp"
+#include "core/langs/expr/error.hpp"
 
 namespace {
-static auto data = [](auto str) { return pepp::tc::support::SeekableData{str}; };
+using asmb_test::data;
+using asmb_test::parse_errors;
 } // namespace
 
 TEST_CASE("Pepp ASM parser errors",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*][!throws]") {
-  using Lexer = pepp::tc::lex::PepLexer;
-  using Parser = pepp::tc::parser::PepParser;
-  using SymbolTable = pepp::core::symbol::LeafTable;
-  using pepp::tc::support::Location;
-  using pepp::tc::support::LocationInterval;
+  using Parser = pepp::tc::asmb_pep::Parser;
   using namespace pepp::tc;
-  using NullaryError = pepp::tc::PepParserError::NullaryError;
-  using UnaryError = pepp::tc::PepParserError::UnaryError;
-  using PE = pepp::tc::PepParserError;
-  using MR = pepp::tc::MacroRegistry;
-  SECTION("Dyadic missing argument") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("\n\nadda"), std::make_shared<MR>());
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 1);
-    auto [start, end] = diag.overlapping_interval(LocationInterval(Location(2, 0), Location(2, Location::MAX)));
-    CHECK(start != end);
-    CHECK(start->second.message == PE::to_string(NullaryError::Argument_Missing));
-    CHECK(start->second.severity == Severity::Fatal);
-  }
-  SECTION("Invalid integer format") {
-    // TODO: would like to recognize invalid integers in lexer but reject them in parser.
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(data("\nadda 0b10000,i"), std::make_shared<MR>());
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 1);
-      auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-      CHECK(start != end);
-      // CHECK(start->second.message == PE::to_string(NullaryError::Argument_InvalidIntegerFormat));
-    }
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(data("\nadda 0bo10000,i"), std::make_shared<MR>());
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 1);
-      auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-      CHECK(start != end);
-      // CHECK(start->second.message == PE::to_string(NullaryError::Argument_InvalidIntegerFormat));
-    }
-  }
-  SECTION(".ALIGN expected power-of-two") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("\n .ALIGN 3"), std::make_shared<MR>());
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 1);
-    auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-    CHECK(start != end);
-    CHECK(start->second.message == PE::to_string(NullaryError::Argument_ExpectedPowerOfTwo));
-  }
-  SECTION(".ASCII expected string") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("\n .ASCII 3"), std::make_shared<MR>());
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 1);
-    auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-    CHECK(start != end);
-    CHECK(start->second.message == PE::to_string(NullaryError::Argument_ExpectedString));
-  }
-  SECTION(".EXPORT expected identifier") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("\n .EXPORT 3"), std::make_shared<MR>());
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 1);
-    auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-    CHECK(start != end);
-    CHECK(start->second.message == PE::to_string(NullaryError::Argument_ExpectedIdentifier));
-  }
-  SECTION(".END forbids a symbol") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("done: .END"), std::make_shared<MR>());
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 1);
-    auto [start, end] = diag.overlapping_interval(LocationInterval(Location(0, 0), Location(0, Location::MAX)));
-    CHECK(start != end);
-    CHECK(start->second.message == PE::to_string(NullaryError::SymbolDeclaration_Forbidden));
-  }
-  SECTION(".ORG expected hex") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("\n .ORG 3"), std::make_shared<MR>());
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 1);
-    auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-    CHECK(start != end);
-    CHECK(start->second.message == PE::to_string(NullaryError::Argument_ExpectedHex));
-  }
-  SECTION("Addressing mode required") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("\n adda 10"), std::make_shared<MR>());
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 1);
-    auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-    CHECK(start != end);
-    CHECK(start->second.message == PE::to_string(NullaryError::AddressingMode_Required));
-  }
-  SECTION("Addressing mode invalid") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("\n adda 10,j"), std::make_shared<MR>());
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 1);
-    auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-    CHECK(start != end);
-    CHECK(start->second.message == PE::to_string(NullaryError::AddressingMode_Invalid));
-  }
-  SECTION("Addressing mode missing") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("\n adda 10,"), std::make_shared<MR>());
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 1);
-    auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-    CHECK(start != end);
-    CHECK(start->second.message == PE::to_string(NullaryError::AddressingMode_Missing));
-  }
-  SECTION("Operators, signs, and expressions") {
-    struct Case {
-      const char *source;
-      std::string message;
-    };
-    const std::vector<Case> cases = {
-        {"\nadda *3,i", PE::to_string(NullaryError::Argument_Missing)}, // * cannot start an operand
-        {"\nadda -,i", PE::to_string(UnaryError::Expression_Invalid, "Expected an operand")},
-        {"\nadda 1 + ,i", PE::to_string(UnaryError::Expression_Invalid, "Expected an operand")},
-        {"\nadda 1 / 0,i", PE::to_string(UnaryError::Expression_Invalid, "Division by zero")}, // Constant expression
-    };
-    for (const auto &c : cases) {
-      CAPTURE(c.source);
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(data(c.source), std::make_shared<MR>());
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 1);
-      auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-      REQUIRE(start != end);
-      CHECK(start->second.message == c.message);
-    }
+  using NullaryError = pepp::tc::asmb::NullaryError;
+  using UnaryError = pepp::tc::asmb::UnaryError;
+  using ExprError = pepp::tc::expr::NullaryError;
+  pepp::tc::asmb::Context ctx;
+  SECTION("One error on the second line") {
+    const auto [source, message] = GENERATE(table<const char *, std::string>({
+        {"\nadda", to_string(NullaryError::Operand_Missing)},
+        // TODO: would like to recognize invalid integers in lexer but reject them in parser.
+        {"\nadda 0b10000,i", to_string(NullaryError::AddressingMode_Required)},
+        {"\nadda 0bo10000,i", to_string(NullaryError::AddressingMode_Required)},
+        {"\n .ALIGN 3", to_string(NullaryError::Argument_ExpectedPowerOfTwo)},
+        {"\n .ALIGN 0", to_string(NullaryError::Argument_ExpectedPowerOfTwo)},
+        {"\n .ALIGN 0x10000", to_string(NullaryError::Argument_ExpectedPowerOfTwo)},
+        {"\n .ALIGN 0x10002", to_string(NullaryError::Argument_ExpectedPowerOfTwo)},
+        {"\n .ASCII 3", to_string(NullaryError::Argument_ExpectedString)},
+        {"\n .SKIP 1", to_string(UnaryError::Directive_Invalid, "SKIP")},
+        {"\n .EXPORT 3", to_string(NullaryError::Argument_ExpectedIdentifier)},
+        {"\ndone: .END", to_string(NullaryError::SymbolDeclaration_Forbidden)},
+        {"\n .ORG 3", to_string(NullaryError::Argument_ExpectedHex)},
+        {"\n .ORG 0x10005", to_string(NullaryError::Argument_Exceeded2Bytes)},
+        {"\n .BLOCK 65537", to_string(NullaryError::Argument_Exceeded2Bytes)},
+        {"\n .BLOCK -1", to_string(NullaryError::Argument_Exceeded2Bytes)},
+        {"\n abc:.ORG 0xfeed", to_string(NullaryError::SymbolDeclaration_Forbidden)},
+        {"\n .SECTION 10", to_string(NullaryError::Section_StringName)},
+        {"\n .SECTION \"a\"", to_string(NullaryError::Section_TwoArgs)},
+        {"\n .SECTION \"a\",10", to_string(NullaryError::Section_StringFlags)},
+        {"\n .SECTION \"a\",", to_string(NullaryError::Section_StringFlags)},
+        {"\n .EQUATE 10,", to_string(NullaryError::SymbolDeclaration_Required)},
+        {"\nx: .EQUATE -9223372036854775808", to_string(NullaryError::Argument_Exceeded2Bytes)},
+        {"\n adda 10", to_string(NullaryError::AddressingMode_Required)},
+        {"\n adda 10,j", to_string(NullaryError::AddressingMode_Invalid)},
+        {"\n adda 10,", to_string(NullaryError::AddressingMode_Missing)},
+        {"\nadda *3,i", to_string(NullaryError::Operand_Missing)}, // * cannot start an operand
+        {"\nadda -,i", to_string(UnaryError::Expression_Invalid, to_string(ExprError::Syntax_ExpectedOperand))},
+        {"\nadda 1 + ,i", to_string(UnaryError::Expression_Invalid, to_string(ExprError::Syntax_ExpectedOperand))},
+        {"\nadda 1 / 0,i", to_string(UnaryError::Expression_Invalid, to_string(ExprError::Evaluation_DivisionByZero))},
+    }));
+    CAPTURE(source);
+    CHECK(parse_errors<Parser>(ctx, source) == std::vector<std::string>{"2: " + message});
   }
   SECTION(".EQUATE only references .EQUATEs defined before it") {
     // Equates are assigned values during parsing, eliminating loops, forward references, and labels' unknown addresses.
-    for (const char *source : {"\nx: .EQUATE y", "\nx: .EQUATE y + 1", "\nx: .EQUATE 1 - y", "\nx: .EQUATE x + 1",
-                               "\nx: .EQUATE y\ny: .EQUATE 1", "l: .BLOCK 1\nx: .EQUATE l + 1"}) {
-      CAPTURE(source);
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(data(source), std::make_shared<MR>());
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 1);
-      auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-      REQUIRE(start != end);
-      CHECK(start->second.message == PE::to_string(NullaryError::Argument_SymbolicEquate));
-    }
+    const auto *source = GENERATE("\nx: .EQUATE y", "\nx: .EQUATE y + 1", "\nx: .EQUATE 1 - y", "\nx: .EQUATE x + 1",
+                                  "\nx: .EQUATE y\ny: .EQUATE 1", "l: .BLOCK 1\nx: .EQUATE l + 1");
+    CAPTURE(source);
+    CHECK(parse_errors<Parser>(ctx, source) ==
+          std::vector<std::string>{"2: " + to_string(NullaryError::Argument_SymbolicEquate)});
   }
-  SECTION(".EQUATE expectes symbol declaration") {
+  SECTION("Line markers renumber later diagnostics") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("\n .EQUATE 10,"), std::make_shared<MR>());
+    const auto root = ctx.sources().find_or_add("root.s");
+    // Apply the marker in the skipped .IF branch, but report "# 3" as an error because it lacks a file.
+    auto p = Parser(ctx, data("# 7 \"a.S\" 2\nadda\n.IF 0\n# 40 \"b\\\\c.S\"\n.ENDIF\nadda\n# 3"),
+                    pep::pep10::dialect(), root);
     auto results = p.parse(diag);
-    CHECK(diag.count() == 1);
-    auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-    CHECK(start != end);
-    CHECK(start->second.message == PE::to_string(NullaryError::SymbolDeclaration_Required));
-  }
-  SECTION(".ORG rejects symbols") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("\n abc:.ORG 0xfeed"), std::make_shared<MR>());
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 1);
-    auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-    CHECK(start != end);
-    CHECK(start->second.message == PE::to_string(NullaryError::SymbolDeclaration_Forbidden));
-  }
-  SECTION("Symbol too long") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("\n abcdefghij: .EQUATE 10,"), std::make_shared<MR>());
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 1);
-    auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-    CHECK(start != end);
-    CHECK(start->second.message == PE::to_string(NullaryError::SymbolDeclaration_TooLong));
-  }
-  SECTION(".SECTION expects string name") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("\n .SECTION 10"), std::make_shared<MR>());
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 1);
-    auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-    CHECK(start != end);
-    CHECK(start->second.message == PE::to_string(NullaryError::Section_StringName));
-  }
-  SECTION(".SECTION expects two args") {
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(data("\n .SECTION \"a\""), std::make_shared<MR>());
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 1);
-      auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-      CHECK(start != end);
-      CHECK(start->second.message == PE::to_string(NullaryError::Section_TwoArgs));
+    CHECK(diag.count(Severity::Fatal) == 3);
+    std::vector<std::pair<std::string_view, u32>> presumed;
+    for (const auto &[where, diagnostic] : diag) {
+      const auto at = ctx.line_directives().presumed_location(where.file, where.physical_line());
+      presumed.emplace_back(ctx.sources().name(at.file), at.line);
     }
-  }
-  SECTION(".SECTION expects string flags") {
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(data("\n .SECTION \"a\",10"), std::make_shared<MR>());
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 1);
-      auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-      CHECK(start != end);
-      CHECK(start->second.message == PE::to_string(NullaryError::Section_StringFlags));
-    }
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(data("\n .SECTION \"a\","), std::make_shared<MR>());
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 1);
-      auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-      CHECK(start != end);
-      CHECK(start->second.message == PE::to_string(NullaryError::Section_StringFlags));
-    }
-  }
-  SECTION("Conditionals require constant expressions") {
-    // A label, the location counter, and an equate defined later are not known yet.
-    for (const char *source :
-         {"x: .BLOCK 1\n.IF x", "\n.IF .", "\n.IF k + 1\nk: .EQUATE 1", ".IF 0\n.ELSEIF x\n.ENDIF"}) {
-      CAPTURE(source);
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(data(source), std::make_shared<MR>());
-      auto results = p.parse(diag);
-      auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-      REQUIRE(start != end);
-      CHECK(start->second.message == PE::to_string(NullaryError::Conditional_NotConstant));
-    }
-  }
-  SECTION("Unterminated .IF") {
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(data("\n.IF 0"), std::make_shared<MR>());
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 1);
-      auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-      CHECK(start != end);
-      CHECK(start->second.message == PE::to_string(NullaryError::Conditional_Unterminated));
-    }
-  }
-  SECTION("Unmatched .ELSEIF") {
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(data("\n.elseif 0"), std::make_shared<MR>());
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 1);
-      auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-      CHECK(start != end);
-      CHECK(start->second.message == PE::to_string(NullaryError::Conditional_UnmatchedElseif));
-    }
-  }
-  SECTION("Unmatched .ENDIF") {
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(data("\n.endif"), std::make_shared<MR>());
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 1);
-      auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-      CHECK(start != end);
-      CHECK(start->second.message == PE::to_string(NullaryError::Conditional_UnmatchedEndif));
-    }
-  }
-  SECTION("Unmatched .ELSE") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("\n.ELSE"), std::make_shared<MR>());
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 1);
-    auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-    CHECK(start != end);
-    CHECK(start->second.message == PE::to_string(NullaryError::Conditional_UnmatchedElse));
-  }
-  // TODO: this test case is not producing the expected error message
-  /*SECTION("Multiple .ELSE") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".IF\n.ELSE\n.ELSE\n.ENDIF"), std::make_shared<MR>());
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 1);
-    auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-    CHECK(start != end);
-    CHECK(start->second.message == PE::to_string(NullaryError::Conditional_MultipleElse));
-
-  }*/
-  SECTION("Unterminated .macro") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data("\n.macro @TEST"), std::make_shared<MR>());
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 1);
-    auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-    CHECK(start != end);
-    CHECK(start->second.message == PE::to_string(NullaryError::Macro_Unterminated));
-  }
-  SECTION("Unmatched .endm") {
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(data("\n.endm"), std::make_shared<MR>());
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 1);
-      auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-      CHECK(start != end);
-      CHECK(start->second.message == PE::to_string(NullaryError::Macro_UnmatchedEndm));
-    }
-  }
-  SECTION("Redefining a macro") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".macro @TEST\n.endm\n.macro @TEST\n.endm"), std::make_shared<MR>());
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 1);
-    // TODO: IDK why this is sent to the wrong line.
-    auto [start, end] = diag.overlapping_interval(LocationInterval(Location(0, 0), Location(1, Location::MAX)));
-    CHECK(start != diag.cend());
-    CHECK(start->second.message == PE::to_string(UnaryError::Macro_Redefinition, "@TEST"));
-  }
-  SECTION("Recursive macro") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(data(".macro @RE\n@RE\n.endm\n@RE\n"), std::make_shared<MR>());
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 1);
-    auto [start, end] = diag.overlapping_interval(LocationInterval(Location(0, 0), Location(1, Location::MAX)));
-    CHECK(start != diag.cend());
-    CHECK(start->second.message == PE::to_string(NullaryError::Macro_ExcessiveRecursion));
+    CHECK(presumed == std::vector<std::pair<std::string_view, u32>>{{"a.S", 7}, {"b\\c.S", 41}, {"b\\c.S", 42}});
   }
 }

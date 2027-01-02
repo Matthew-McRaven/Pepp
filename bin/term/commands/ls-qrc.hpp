@@ -15,13 +15,14 @@
  */
 
 #pragma once
+#include <QtCore>
 #include "../shared.hpp"
 #include "../task.hpp"
 
 class ListQRCTask : public Task {
 public:
-  ListQRCTask(QString path, QObject *parent = nullptr);
-  void run() override;
+  ListQRCTask(QString path);
+  int run() override;
 
 private:
   QString _path;
@@ -34,6 +35,6 @@ void registerListQRC(auto &app, task_factory_t &task, detail::SharedFlags &flags
   list_qrc->group("");
   list_qrc->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;
-    task = [&](QObject *parent) { return new ListQRCTask(QString::fromStdString(path), parent); };
+    task = [&]() { return std::make_unique<ListQRCTask>(QString::fromStdString(path)); };
   });
 }

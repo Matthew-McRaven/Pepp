@@ -19,9 +19,6 @@
 /*
  * The following classes of instructions are still not tested. Those tests require a more complete system model to
  * implement.
- * - All trap entry instructions
- * - All trap exit instructions
- * - The Pep/9 STOP intruction
  * - All Pep/10 illegal / unimplemented instructions
  */
 class PepISA3CPU final : public Device, public ClockSink, public Traceable, public Initiator, public Loadable {
@@ -97,6 +94,8 @@ public:
 
   PepRegisterBank *registers() const { return _regbank; }
   PepCSRBank *csrs() const { return _csrs; }
+  // Returns the ISA tables, or nullptr before initialize().
+  const pep::ISADescription *isa_description() const { return _isa; }
   // Processors with a STOP instruction write to this output device, while Pep/10 would use MMIO.
   Target *pwroff() const { return _pwroff; }
 
@@ -141,12 +140,12 @@ private:
   pep::VectorAddresses _vectors = {};
   pep::OpcodePlane _opcodes;
   // Bloom filter used to rule out
-  pepp::SplitBlockBloom<u16, 256> _bp_filter;
+  pepp::bts::SplitBlockBloom<u16, 256> _bp_filter;
   u32 _filter_hits = 0;
   // Override this value once our id is known.
   Operation _op_data = Operation(Operation::Type::Standard, Operation::Kind::data, Device::ID{0});
 
-  void handle(pep::Operation opcode);
+  void handle(pep::Operation op);
   const ClockSource *_clk = nullptr;
 };
 

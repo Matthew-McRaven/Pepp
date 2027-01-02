@@ -180,23 +180,6 @@ private:
   mutable QVariantList _figures, _macros;
 };
 
-static const char *default_book_path = ":/books";
-struct QtFilesystemProvider : public pepp::BuiltinRegistry::FilesystemProvider {
-  QtFilesystemProvider(QString base_path = default_book_path);
-  std::string join(const std::string &path, const std::string &parent) const override;
-  std::string dir_of(const std::string &path) const override;
-  std::string read_file(const std::string &path) const override;
-  std::vector<std::string> enumerate_files(const std::string &directory) const override;
-  bool using_external_figures() const override;
-  static std::unique_ptr<QtFilesystemProvider> create(QString base_path = default_book_path) {
-    return std::make_unique<QtFilesystemProvider>(base_path);
-  }
-
-private:
-  static QString resolve(const QString &base, const QString &path);
-  QString _base;
-};
-
 } // end namespace builtins
 Q_DECLARE_METATYPE(builtins::MacroWrapper);
 Q_DECLARE_METATYPE(builtins::FragmentWrapper);

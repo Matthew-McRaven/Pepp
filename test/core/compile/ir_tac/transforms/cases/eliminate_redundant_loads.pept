@@ -1,0 +1,23 @@
+; RUN: tac --passes=loadopt
+form ssa
+define @merge(%c: i16, %v: i16, %w: i16) {
+^start:
+  store %v, @g : (i16, i16) -> ()
+  brif %c, ^a, ^b
+^a:
+  store %w, @g : (i16, i16) -> ()
+  %a.byte = load.s8 @g+2 : (i16) -> i16
+  brif %c, ^join(1), ^join(2)
+^b:
+  %b.byte = load.s8 @g+2 : (i16) -> i16
+  jump ^join(3)
+^join(%k: i16):
+  brif %c, ^k, ^l
+^k:
+  %x = load @g : (i16) -> i16
+  %x.byte = load.s8 @g+2 : (i16) -> i16
+  ret
+^l:
+  %y = load @g : (i16) -> i16
+  ret
+}

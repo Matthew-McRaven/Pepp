@@ -1,9 +1,10 @@
 #pragma once
+#include <concepts>
 #include <string_view>
 #include "core/integers.h"
 #include "core/math/bitmanip/span.hpp"
 
-namespace pepp {
+namespace pepp::bts {
 
 namespace detail {
 // Constants extracted from public domain codeL https://github.com/lcn2/fnv
@@ -48,4 +49,4 @@ template <typename char_traits> u64 case_insensitive_fnv_1a(std::string_view s) 
   return case_insensitive_fnv_1a<char_traits>(bits::span<const char>{s});
 }
 
-} // namespace pepp
+} // namespace pepp::bts

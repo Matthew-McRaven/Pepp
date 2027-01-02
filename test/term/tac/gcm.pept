@@ -1,0 +1,197 @@
+; Portions of this file are derived from QBE under the MIT License.
+;
+; (c) 2015-2026 Quentin Carbonneaux <quentin@c9x.me>
+;
+; Permission is hereby granted, free of charge, to any person obtaining a copy
+; of this software and associated documentation files (the "Software"), to deal
+; in the Software without restriction, including without limitation the rights
+; to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+; copies of the Software, and to permit persons to whom the Software is
+; furnished to do so, subject to the following conditions:
+;
+; The above copyright notice and this permission notice shall be included in all
+; copies or substantial portions of the Software.
+;
+; THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+; IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+; FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+; AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+; LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+; SOFTWARE.
+
+; The functions of QBE's test/_gcm1.ssa, test/_gcm2.ssa and test/_load-elim.ssa. Two assignments of %i in @gcm_test
+; replace the phi in QBE's $gcm_test. QBE's files have no driver, so @main checks each result and traps on a wrong one.
+@words = global <{ i32 0, i32 0 }>
+
+define @ifmv(%p1: i32, %p2: i32, %p3: i32) -> i32 {
+^start:
+  jump ^entry
+
+^entry:
+  %rt = add %p2, %p3 : (i32, i32) -> i32
+  %rf = sub %p2, %p3 : (i32, i32) -> i32
+  brif %p1, ^true, ^false
+
+^true:
+  %r = copy %rt : (i32) -> i32
+  jump ^exit
+
+^false:
+  %r = copy %rf : (i32) -> i32
+  jump ^exit
+
+^exit:
+  ret %r
+}
+
+define @hoist1(%p1: i32, %p2: i32, %p3: i32) -> i32 {
+^start:
+  jump ^entry
+
+^entry:
+  %n = copy 0 : (i32) -> i32
+  %i = copy %p1 : (i32) -> i32
+  jump ^loop
+
+^loop:
+  %base = add %p2, %p3 : (i32, i32) -> i32
+  %i = sub %i, 1 : (i32, i32) -> i32
+  %n = add %n, 1 : (i32, i32) -> i32
+  brif %i, ^loop, ^exit
+
+^exit:
+  %r = add %base, %n : (i32, i32) -> i32
+  ret %r
+}
+
+define @hoist2(%p1: i32, %p2: i32, %p3: i32) -> i32 {
+^start:
+  jump ^entry
+
+^entry:
+  %n = copy 0 : (i32) -> i32
+  %i = copy %p1 : (i32) -> i32
+  jump ^loop
+
+^loop:
+  %base = add %p2, %p3 : (i32, i32) -> i32
+  %i = sub %i, 1 : (i32, i32) -> i32
+  %n = add %n, %base : (i32, i32) -> i32
+  brif %i, ^loop, ^exit
+
+^exit:
+  %r = add %base, %n : (i32, i32) -> i32
+  ret %r
+}
+
+define @gcm_test(%a: i32) -> i32 {
+^start:
+  %i = copy 0 : (i32) -> i32
+  jump ^loop
+
+^loop:
+  %b = add %a, 1 : (i32, i32) -> i32
+  %i = add %i, %b : (i32, i32) -> i32
+  %c = mul %i, 2 : (i32, i32) -> i32
+  %x = cmp.slt %i, 10 : (i32, i32) -> i32
+  brif %x, ^loop, ^end
+
+^end:
+  ret %c
+}
+
+; Returns only if %a is 0.
+define @gcm_test2(%a: i32) {
+^start:
+  %f = copy 1 : (i32) -> i32
+  %x = copy 0 : (i32) -> i32
+  %s = copy 0 : (i32) -> i32
+  jump ^loop
+
+^loop:
+  brif %a, ^if, ^end
+
+^if:
+  brif %f, ^if_true, ^if_false
+
+^if_true:
+  %f = copy 0 : (i32) -> i32
+  %x = add %x, 1 : (i32, i32) -> i32
+  jump ^if_false
+
+^if_false:
+  %s = add %s, %x : (i32, i32) -> i32
+  jump ^loop
+
+^end:
+  ret
+}
+
+define @f(%p: i16, %c: i32) -> i32 {
+^start:
+  brif %c, ^true, ^false
+
+^true:
+  %p1 = add %p, 4 : (i16, i16) -> i16
+  %v1 = load %p1 : (i16) -> i32
+  jump ^end
+
+^false:
+  %p2 = add %p, 4 : (i16, i16) -> i16
+  %v2 = load %p2 : (i16) -> i32
+  jump ^end
+
+^end:
+  ret 0
+}
+
+define @main() -> i16 {
+^start:
+  jump ^ifmv
+
+^ifmv:
+  %taken = call @ifmv(1, 10, 3) : (i32, i32, i32) -> i32
+  %skipped = call @ifmv(0, 10, 3) : (i32, i32, i32) -> i32
+  %bad1 = cmp.ne %taken, 13 : (i32, i32) -> i32
+  %bad2 = cmp.ne %skipped, 7 : (i32, i32) -> i32
+  %any3 = or %bad1, %bad2 : (i32, i32) -> i32
+  brif %any3, ^ifmv_wrong, ^hoist
+
+^ifmv_wrong:
+  trap
+
+; @hoist1 and @hoist2 each loop five times with a %base of 30.
+^hoist:
+  %once = call @hoist1(5, 10, 20) : (i32, i32, i32) -> i32
+  %each = call @hoist2(5, 10, 20) : (i32, i32, i32) -> i32
+  %bad4 = cmp.ne %once, 35 : (i32, i32) -> i32
+  %bad5 = cmp.ne %each, 180 : (i32, i32) -> i32
+  %any6 = or %bad4, %bad5 : (i32, i32) -> i32
+  brif %any6, ^hoist_wrong, ^gcm
+
+^hoist_wrong:
+  trap
+
+; @gcm_test(2) sets %i to 3, 6, 9 and 12.
+^gcm:
+  %c = call @gcm_test(2) : (i32) -> i32
+  call @gcm_test2(0) : (i32) -> ()
+  %bad7 = cmp.ne %c, 24 : (i32, i32) -> i32
+  brif %bad7, ^gcm_wrong, ^load
+
+^gcm_wrong:
+  trap
+
+^load:
+  %first = call @f(@words, 1) : (i16, i32) -> i32
+  %second = call @f(@words, 0) : (i16, i32) -> i32
+  %any8 = or %first, %second : (i32, i32) -> i32
+  brif %any8, ^load_wrong, ^pass
+
+^load_wrong:
+  trap
+
+^pass:
+  ret 0
+}

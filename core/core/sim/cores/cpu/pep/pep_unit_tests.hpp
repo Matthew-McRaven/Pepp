@@ -20,7 +20,7 @@
 #include <variant>
 #include <vector>
 #include "core/ds/alloc/pagechain.hpp"
-#include "core/langs/ucode/pep_ir.hpp"
+#include "core/langs/ucode/ir.hpp"
 #include "core/math/bitmanip/order.hpp"
 #include "core/sim/api/device.hpp"
 #include "core/sim/debugger/register_scanner.hpp"

@@ -39,10 +39,17 @@ TEST_CASE("DWARF symbols per compilation unit", "[scope:core][scope:core.formats
       {5, DW_TAG_lexical_block, DW_CHILDREN_yes, {}},
       {6, DW_TAG_label, DW_CHILDREN_no,
        {{DW_AT_name, DW_FORM_string}, {DW_AT_low_pc, DW_FORM_addr}, {DW_AT_declaration, DW_FORM_flag_present}}},
+      {7, DW_TAG_structure_type, DW_CHILDREN_no,
+       {{DW_AT_name, DW_FORM_string}, {DW_AT_declaration, DW_FORM_flag_present}}},
+      {8, DW_TAG_subprogram, DW_CHILDREN_no,
+       {{DW_AT_name, DW_FORM_string}, {DW_AT_low_pc, DW_FORM_addr}, {DW_AT_high_pc, DW_FORM_udata}}},
+      {9, DW_TAG_subprogram, DW_CHILDREN_no,
+       {{DW_AT_name, DW_FORM_string}, {DW_AT_low_pc, DW_FORM_addr}, {DW_AT_high_pc, DW_FORM_addr}}},
   };
   const auto op = [](Operations o) { return bits::to_underlying(o); };
   const std::vector<u8> address_location{op(Operations::DW_OP_addr), 0x03, 0x04};
   const std::vector<u8> implicit{op(Operations::DW_OP_lit0), op(Operations::DW_OP_stack_value)};
+  const std::vector<u8> frame_offset{op(Operations::DW_OP_fbreg), 0x7C};
   // Append a childless entry to parent.
   const auto entry = [](auto &parent, const Abbreviation &abbreviation, std::initializer_list<FormValue> values) {
     auto child = parent.child(abbreviation);
@@ -55,8 +62,9 @@ TEST_CASE("DWARF symbols per compilation unit", "[scope:core][scope:core.formats
     unit.value({.string = "os.pep"});
     entry(unit, abbreviations[1], {{.string = "main"}, {.number = 0x0102}});
     entry(unit, abbreviations[2], {{.string = "buffer"}, {.block = address_location}, {.number = 7}});
-    // A variable with an implicit location has no address, so read_symbols omits it.
+    // read_symbols omits a variable without a fixed address.
     entry(unit, abbreviations[2], {{.string = "implicit"}, {.block = implicit}, {.number = 8}});
+    entry(unit, abbreviations[2], {{.string = "local"}, {.block = frame_offset}, {.number = 9}});
     entry(unit, abbreviations[3], {{.string = "DECI"}, {.number = 0xFFFC}, {.number = 1}});
     {
       // read_symbols flattens nested scopes into the unit's list.
@@ -65,6 +73,10 @@ TEST_CASE("DWARF symbols per compilation unit", "[scope:core][scope:core.formats
     }
     // Has an address, yet appears in declarations and not symbols.
     entry(unit, abbreviations[5], {{.string = "declared"}, {.number = 0x0708}});
+    // An incomplete type declares no symbol.
+    entry(unit, abbreviations[6], {{.string = "S"}});
+    entry(unit, abbreviations[7], {{.string = "f"}, {.number = 0x090A}, {.number = 6}});
+    entry(unit, abbreviations[8], {{.string = "g"}, {.number = 0x0910}, {.number = 0x0918}});
   }
   {
     CompileUnitWriter<ElfEndian::be> unit(info, abbreviations[0], address_size, 0);
@@ -83,5 +95,7 @@ TEST_CASE("DWARF symbols per compilation unit", "[scope:core][scope:core.formats
                                    {.name = "buffer", .tag = DW_TAG_variable, .value = 0x0304, .line = 7},
                                    {.name = "DECI", .tag = DW_TAG_constant, .value = 0xFFFC, .external = true},
                                    {.name = "inner", .tag = DW_TAG_label, .value = 0x0506},
+                                   {.name = "f", .tag = DW_TAG_subprogram, .value = 0x090A, .size = 6},
+                                   {.name = "g", .tag = DW_TAG_subprogram, .value = 0x0910, .size = 8},
                                });
 }

@@ -16,9 +16,10 @@
  */
 
 #include "core/formats/ar/packed_archive.hpp"
-#include <QFile>
 #include <algorithm>
 #include <catch.hpp>
+#include <cstddef>
+#include <cstdint>
 #include <fstream>
 #include <memory>
 #include <optional>
@@ -28,18 +29,26 @@
 #include <vector>
 #include "core/formats/ar/extract_symbols.hpp"
 #include "core/formats/elf/packed_elf.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/math/bitmanip/span.hpp"
+
+extern "C" {
+extern const uint8_t *const test_binutils_regular_a_data;
+extern const size_t test_binutils_regular_a_size;
+extern const uint8_t *const test_binutils_thin_a_data;
+extern const size_t test_binutils_thin_a_size;
+}
 
 namespace {
 using namespace pepp::bts;
 using enum ArchiveError::Code;
 
-// Extract the test data from the Qt resource system.
-std::string reference(const QString &name) {
-  QFile file(QStringLiteral(":/ar/") + name);
-  if (!file.open(QIODevice::ReadOnly)) return {};
-  const auto bytes = file.readAll();
-  return {bytes.constData(), static_cast<size_t>(bytes.size())};
+// Return the embedded GNU ar reference archive for a filename.
+std::string reference(std::string_view name) {
+  if (name == "regular.a")
+    return {reinterpret_cast<const char *>(test_binutils_regular_a_data), test_binutils_regular_a_size};
+  else if (name == "thin.a")
+    return {reinterpret_cast<const char *>(test_binutils_thin_a_data), test_binutils_thin_a_size};
+  return {};
 }
 
 std::expected<PackedInputArchive, ArchiveError> open_bytes(std::string_view bytes) {
@@ -156,10 +165,6 @@ TEST_CASE("PackedInputArchive on GNU ar inputs", "[scope:core][scope:core.format
         CHECK(shdr.sh_offset + shdr.sh_size <= member.size);
       }
     }
-    const auto odd = open_member_elf(*archive, members[1]);
-    REQUIRE_FALSE(odd.has_value());
-    CHECK(odd.error().code == NotElf);
-    CHECK(odd.error().offset == members[1].header_offset);
   }
   SECTION("Open archive from file") {
     const std::string path = "packed_archive_regular.a";
@@ -193,6 +198,18 @@ TEST_CASE("PackedInputArchive on GNU ar inputs", "[scope:core][scope:core.format
     CHECK(elf.error().code == ThinMember);
     CHECK(elf.error().offset == thin_members[0].header_offset);
   }
+}
+
+TEST_CASE("Reject opening a member that is not ELF", "[scope:core][scope:core.formats][kind:unit][arch:*][!throws]") {
+  const auto bytes = reference("regular.a");
+  const auto archive = open_bytes(bytes);
+  REQUIRE(archive.has_value());
+  const auto members = members_of(*archive);
+  REQUIRE(members.size() == gnu_names.size());
+  const auto odd = open_member_elf(*archive, members[1]);
+  REQUIRE_FALSE(odd.has_value());
+  CHECK(odd.error().code == NotElf);
+  CHECK(odd.error().offset == members[1].header_offset);
 }
 
 TEST_CASE("Unusual, hand-built archives", "[scope:core][scope:core.formats][kind:unit][arch:*]") {
@@ -298,7 +315,7 @@ TEST_CASE("Reject reading malformed archives", "[scope:core][scope:core.formats]
   }
 }
 
-TEST_CASE("PackedGrowableArchive outputs", "[scope:core][scope:core.formats][kind:unit][arch:*]") {
+TEST_CASE("PackedGrowableArchive outputs", "[scope:core][scope:core.formats][kind:unit][arch:*][!throws]") {
   const auto regular = reference("regular.a");
   const auto source = open_bytes(regular);
   REQUIRE(source.has_value());
@@ -328,30 +345,30 @@ TEST_CASE("PackedGrowableArchive outputs", "[scope:core][scope:core.formats][kin
     CHECK(names_of(*input, read) == gnu_names);
     CHECK(symbols_of(*input, read) == gnu_symbols);
   }
+}
 
-  SECTION("Reject unstorable members") {
-    const auto data = std::make_shared<BlockStorage>(std::vector<char>{'x', 'y'});
-    // The second member's header follows the first member's header and 2 bytes of data.
-    constexpr u64 second = PackedInputArchive::REGULAR_MAGIC.size() + ar_header_size + 2;
-    struct Case {
-      std::string name, member;
-      ArchiveError::Code code;
-    };
-    const std::vector<Case> cases{
-        {"empty name", "", EmptyName},
-        {"newline in name", "a\nb.o", NameHasNewline},
-    };
-    for (const auto &c : cases) {
-      INFO(c.name);
-      PackedGrowableArchive archive;
-      REQUIRE(archive.add_member("ok.o", data).has_value());
-      const auto index = archive.add_member(c.member, data);
-      REQUIRE_FALSE(index.has_value());
-      CHECK(index.error().code == c.code);
-      CHECK(index.error().offset == second);
-      // Nothing was added.
-      CHECK(archive.member_count() == 1);
-    }
+TEST_CASE("Reject adding unstorable members", "[scope:core][scope:core.formats][kind:unit][arch:*]") {
+  const auto data = std::make_shared<BlockStorage>(std::vector<char>{'x', 'y'});
+  // The second member's header follows the first member's header and 2 bytes of data.
+  constexpr u64 second = PackedInputArchive::REGULAR_MAGIC.size() + ar_header_size + 2;
+  struct Case {
+    std::string name, member;
+    ArchiveError::Code code;
+  };
+  const std::vector<Case> cases{
+      {"empty name", "", EmptyName},
+      {"newline in name", "a\nb.o", NameHasNewline},
+  };
+  for (const auto &c : cases) {
+    INFO(c.name);
+    PackedGrowableArchive archive;
+    REQUIRE(archive.add_member("ok.o", data).has_value());
+    const auto index = archive.add_member(c.member, data);
+    REQUIRE_FALSE(index.has_value());
+    CHECK(index.error().code == c.code);
+    CHECK(index.error().offset == second);
+    // Nothing was added.
+    CHECK(archive.member_count() == 1);
   }
 }
 

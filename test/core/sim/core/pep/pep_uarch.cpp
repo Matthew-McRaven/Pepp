@@ -24,7 +24,7 @@
 #include <vector>
 #include "core/arch/pepx/uarch/pep10.hpp"
 #include "core/arch/pepx/uarch/pep9.hpp"
-#include "core/langs/ucode/pep_parser.hpp"
+#include "core/langs/ucode/parser.hpp"
 #include "core/sim/clocktree.hpp"
 #include "core/sim/cores/cpu/pep/pep_unit_tests.hpp"
 #include "core/sim/memory/io/state.hpp"
@@ -231,7 +231,7 @@ TEST_CASE("Standard Pep microcode systems", "[scope:core][scope:core.sim][kind:i
   CHECK(run(*sys, *cpu, "A=0") == CycleStatus::Ok);
 }
 
-TEST_CASE("Pep microcode unit tests", "[scope:core][scope:core.sim][kind:int][arch:pep10]") {
+TEST_CASE("Pep microcode unit tests", "[scope:core][scope:core.sim][kind:int][arch:pep10][!throws]") {
   auto [sys, mem, cpu] = make_system(PepMicroCPU::ISA::Pep10, 1);
   const u8 a = offset(NamedRegister::A), x = offset(NamedRegister::X);
   // Copies X to A. IR is 3 bytes wide, and M1 is read-only.

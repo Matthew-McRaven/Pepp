@@ -14,31 +14,31 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
-#include <stdexcept>
 #include <string>
-#include "core/compile/source/location.hpp"
+#include <string_view>
+#include <variant>
+#include "core/compile/diagnostic/parse_error.hpp"
+#include "core/integers.h"
 
 namespace pepp::tc::ldscript {
 
-class ParserError final : public std::logic_error {
-public:
-  enum class NullaryError {
-    Name_Expected, // Expected a symbol, section, or file name.
-    Expression_Expected,
-  };
-  enum class UnaryError {
-    Token_Expected, // Argument is the missing token (e.g., ;, =).
-    Token_Invalid,
-    Format_Unknown,
-    Architecture_Unknown,
-    Expression_Invalid, // Argument is the expression parser's message.
-  };
-
-  static const std::string to_string(NullaryError);
-  static const std::string to_string(UnaryError, const std::string &arg);
-  explicit ParserError(NullaryError err, support::LocationInterval);
-  explicit ParserError(UnaryError err, std::string arg1, support::LocationInterval);
-  const support::LocationInterval loc;
+enum class NullaryError : u8 {
+  Name_Expected, // Expected a symbol, section, or file name.
+  Expression_Expected,
 };
+enum class UnaryError : u8 {
+  Token_Expected, // Argument is the missing token (e.g., ;, =).
+  Token_Invalid,
+  Format_Unknown,
+  Architecture_Unknown,
+  Expression_Invalid, // Argument is the expression parser's message.
+};
+using ParseErrorCode = std::variant<NullaryError, UnaryError>;
+
+std::string to_string(NullaryError err);
+std::string to_string(UnaryError err, std::string_view arg);
+std::string to_string(const ParseErrorCode &code, std::string_view arg);
+
+using ParseError = pepp::tc::ParseError<ParseErrorCode>;
 
 } // namespace pepp::tc::ldscript

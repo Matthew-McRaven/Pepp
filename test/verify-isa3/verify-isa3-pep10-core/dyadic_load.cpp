@@ -83,7 +83,7 @@ TEST_CASE("(new) Pep/10, LDWA, i", "[scope:core][scope:core.sim][kind:unit][arch
   const Opcodes mn{pep::pep10::instructions};
   inner_ldw<Register, CSR, u8>(PepISA3CPU::ISA::Pep10, Register::A, mn("LDWA"));
 }
-TEST_CASE("(new) Pep/9, LDWA, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, LDWA, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};
@@ -95,7 +95,7 @@ TEST_CASE("(new) Pep/10, LDWX, i", "[scope:core][scope:core.sim][kind:unit][arch
   const Opcodes mn{pep::pep10::instructions};
   inner_ldw<Register, CSR, u8>(PepISA3CPU::ISA::Pep10, Register::X, mn("LDWX"));
 }
-TEST_CASE("(new) Pep/9, LDWX, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, LDWX, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};
@@ -108,7 +108,7 @@ TEST_CASE("(new) Pep/10, LDBA, i", "[scope:core][scope:core.sim][kind:unit][arch
   const Opcodes mn{pep::pep10::instructions};
   inner_ldb<Register, CSR, u8>(PepISA3CPU::ISA::Pep10, Register::A, mn("LDBA"));
 }
-TEST_CASE("(new) Pep/9, LDBA, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, LDBA, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};
@@ -120,7 +120,7 @@ TEST_CASE("(new) Pep/10, LDBX, i", "[scope:core][scope:core.sim][kind:unit][arch
   const Opcodes mn{pep::pep10::instructions};
   inner_ldb<Register, CSR, u8>(PepISA3CPU::ISA::Pep10, Register::X, mn("LDBX"));
 }
-TEST_CASE("(new) Pep/9, LDBX, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, LDBX, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};

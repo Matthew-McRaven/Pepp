@@ -1,0 +1,55 @@
+; RUN: tac --passes=strength_reduction
+form ssa
+define @f(%a: i16, %b: i32, %f: f32) -> i16 {
+^start:
+  %mul4 = mul %a, 4 : (i16, i16) -> i16
+  %mul8 = mul 8, %a : (i16, i16) -> i16
+  %wide = mul %b, 65536 : (i32, i32) -> i32
+  %udiv8 = udiv %a, 8 : (i16, i16) -> i16
+  %urem8 = urem %a, 8 : (i16, i16) -> i16
+  %udivmin = udiv %a, -32768 : (i16, i16) -> i16
+  %mul3 = mul %a, 3 : (i16, i16) -> i16
+  %rem8 = rem %a, 8 {loc = ["f.c", 3, 5]} : (i16, i16) -> i16
+  %div8 = div %a, 8 : (i16, i16) -> i16
+  %half = div %b, 2 : (i32, i32) -> i32
+  %div1 = div %a, 1 : (i16, i16) -> i16
+  %rem1 = rem %a, 1 : (i16, i16) -> i16
+  %divmin = div %a, -32768 : (i16, i16) -> i16
+  %fmul = mul %f, 4 : (f32, f32) -> f32
+  %mul31 = mul %a, 31 : (i16, i16) -> i16
+  %mul100 = mul %a, 100 : (i16, i16) -> i16
+  %wide100 = mul %b, 100 : (i32, i32) -> i32
+  %neg = mul %a, -3 : (i16, i16) -> i16
+  %div10 = div %a, 10 : (i16, i16) -> i16
+  %rem10 = rem %a, 10 : (i16, i16) -> i16
+  ; The urem stays, since no udiv by 10 precedes it.
+  %urem10 = urem %a, 10 : (i16, i16) -> i16
+  %undef10 = mul undef, 10 : (i16, i16) -> i16
+  ret %mul4
+}
+
+; The pass keeps %addend (an add reads it), %outside (200 does not fit in s8) and %word (the store writes 16 bits).
+define @g(%p: i16) -> i16 {
+^start:
+  %c = load.s8 %p : (i16) -> i16
+  %ne = cmp.ne %c, 0 : (i16, i16) -> i16
+  %eq = cmp.eq -1, %c : (i16, i16) -> i16
+  %addend = load.s8 %p : (i16) -> i16
+  %sum = add %addend, 1 : (i16, i16) -> i16
+  %addend_eq = cmp.eq %addend, 1 : (i16, i16) -> i16
+  %outside = load.s8 %p : (i16) -> i16
+  %outside_eq = cmp.eq %outside, 200 : (i16, i16) -> i16
+  %low = ext.s8 %p : (i16) -> i16
+  %byte = ext.u8 %p : (i16) -> i16
+  store.i8 %byte, %p : (i16, i16) -> ()
+  %word = ext.u8 %p : (i16) -> i16
+  store %word, %p : (i16, i16) -> ()
+  %s = load.s8 %p : (i16) -> i16
+  %char = ext.u8 %s : (i16) -> i16
+  store.i8 %char, %p : (i16, i16) -> ()
+  brif %low, ^one, ^two
+^one:
+  ret %ne
+^two:
+  ret %eq
+}

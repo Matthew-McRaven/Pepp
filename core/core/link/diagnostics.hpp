@@ -30,7 +30,7 @@ namespace pepp::link {
 using tc::Severity;
 
 // Index of a symbol in InputSymbols. 0 is STN_UNDEF.
-using InputSymbolID = pepp::OpaqueHandle<struct InputSymbolTag, u32>;
+using InputSymbolID = bts::OpaqueHandle<struct InputSymbolTag, u32>;
 consteval void allow_opaque_handle_add(InputSymbolID);
 consteval void allow_opaque_handle_increment(InputSymbolID);
 
@@ -64,6 +64,10 @@ enum class LinkCode : u8 {
   AddressOverflow,
   // Two allocated output sections share an address. The subject is an OverlappingSections.
   SectionOverlap,
+  // The output cannot satisfy the ABI or ISA string of a file. The subject is a ScriptMessage.
+  IncompatibleABI,
+  // The output omits an attribute of a file. The subject is a ScriptMessage.
+  IgnoredAttribute,
 };
 
 // Errors during symbol resolution.
@@ -80,6 +84,8 @@ enum class SymbolCode : u8 {
   MultipleDefinition,
   // A symbol is defined as TLS in one file and not in another.
   TlsMismatch,
+  // A common symbol is thread-local. The subject is an InputElfSymbolHandle.
+  TlsCommon,
   // A relocation referenced an undefined symbol.
   Undefined,
 };
@@ -96,7 +102,8 @@ enum class RelocationCode : u8 {
   // The symbol has no address (e.g., it is in a section that is not part of the output).
   NoSymbolAddress,
   Misaligned,
-  // This reolocation is the second member of a pair, but the first member is missing.
+  // The relocation requires linker relaxation (e.g., R_RISCV_ALIGN).
+  NeedsRelaxation,
   Unpaired,
 };
 
@@ -104,16 +111,16 @@ using DiagnosticCode =
     std::variant<LinkCode, bts::InputGroupError::Code, bts::ArchiveError::Code, SymbolCode, RelocationCode>;
 std::string_view to_string(const DiagnosticCode &code);
 
-// Index of an input in LinkConfig::inputs, for problems found before the input has a file ID.
-using ConfigInputID = pepp::OpaqueHandle<struct ConfigInputTag, u32>;
+// Index into the inputs returned by parse_scripts(), for problems found before the input has a file ID.
+using LinkInputID = bts::OpaqueHandle<struct LinkInputTag, u32>;
 // A byte offset within an input file
-struct ConfigInputOffset {
-  ConfigInputID input;
+struct LinkInputOffset {
+  LinkInputID input;
   u32 offset = 0;
-  bool operator==(const ConfigInputOffset &) const = default;
+  bool operator==(const LinkInputOffset &) const = default;
 };
 
-// A problem with a linker script, which has no ConfigInputID. If location is invalid, the problem is with the whole
+// A problem with a linker script, which has no LinkInputID. If location is invalid, the problem is with the whole
 // file. If message is empty, the diagnostic's code describes the problem.
 struct ScriptMessage {
   std::string file;
@@ -171,10 +178,9 @@ struct OverlappingSections {
 
 // What entity caused the error? monostate means the diagnostic can't be narrowed down to an item like a symbol or a
 // file offset.
-using DiagnosticSubject = std::variant<std::monostate, ConfigInputID, ConfigInputOffset, ScriptMessage,
+using DiagnosticSubject = std::variant<std::monostate, LinkInputID, LinkInputOffset, ScriptMessage,
                                        bts::InputElfSymbolHandle, InputSymbolID, SymbolConflict, EntryFallback,
-                                       RelocationSite, UndefinedReference, OutsideAddressSpace,
-                                       OverlappingSections>;
+                                       RelocationSite, UndefinedReference, OutsideAddressSpace, OverlappingSections>;
 
 struct Diagnostic {
   Severity severity;

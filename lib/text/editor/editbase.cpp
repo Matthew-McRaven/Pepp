@@ -24,7 +24,7 @@
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/arch/pepx/asmb/pep9.hpp"
 #include "core/arch/pepx/uarch/pep9.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/ascii.hpp"
 #include "fmt/ranges.h"
 #include "settings/palette.hpp"
 #include "settings/paletteitem.hpp"

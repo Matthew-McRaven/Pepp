@@ -1,0 +1,74 @@
+TranslationUnit
+|-Declaration <2:24> 'w' #1 'int' static linkage=internal duration=static align=8 tentative definition
+|-Declaration <3:6> 'a' #2 'int *' linkage=external duration=static definition
+| `-AddressOfExpression <3:10> 'int *'
+|   `-IdentifierReference <3:11> 'int' lvalue 'w' #1
+|-Declaration <4:6> 'f' #3 'void (void)' linkage=external definition
+| `-CompoundStatement
+|   |-DeclarationStatement <4:16>
+|   | `-Declaration <4:27> 'w' #1 'int' extern linkage=internal duration=static declaration
+|   |-DeclarationStatement <4:30>
+|   | |-Declaration <4:41> 's' #5 'int' static linkage=none duration=static definition
+|   | | `-IntegerConstant <4:45> 'int' 1
+|   | `-Declaration <4:49> 'p' #6 'int *' static linkage=none duration=static definition
+|   |   `-AddressOfExpression <4:53> 'int *'
+|   |     `-IdentifierReference <4:54> 'int' lvalue 'w' #1
+|   `-DeclarationStatement <4:57>
+|     `-Declaration <4:61> 'g' #7 'int (void)' linkage=external declaration
+|-Declaration <5:6> 'h' #8 'void (void)' linkage=external definition
+| `-CompoundStatement
+|   `-DeclarationStatement <5:16>
+|     `-Declaration <5:27> 's' #9 'int' static linkage=none duration=static definition
+|-Declaration <6:6> 'i' #10 'void (void)' linkage=external definition
+| `-CompoundStatement
+|   `-DeclarationStatement <6:16>
+|     `-Declaration <6:27> 'x' #11 'int' extern linkage=external duration=static declaration
+|-Declaration <7:5> 'x' #11 'int' linkage=external duration=static definition
+| `-IntegerConstant <7:9> 'int' 1
+|-Declaration <10:5> 't' #13 'int' linkage=external duration=static tentative definition
+|-Declaration <11:5> 't' #13 'int' linkage=external duration=static tentative definition
+|-Declaration <12:5> 't' #13 'int' linkage=external duration=static definition
+| `-IntegerConstant <12:9> 'int' 1
+|-Declaration <13:5> 'e' #16 'int[]' linkage=external duration=static tentative definition
+|-Declaration <14:5> 'b' #17 'int[]' linkage=external duration=static tentative definition
+|-Declaration <15:5> 'b' #17 'int[3]' linkage=external duration=static tentative definition
+|-Declaration <17:18> 'th' #19 'int' linkage=external duration=thread definition
+| `-IntegerConstant <17:23> 'int' 1
+|-Declaration <18:18> 'tt' #20 'int' linkage=external duration=thread tentative definition
+|-Declaration <19:6> 'j' #21 'void (void)' linkage=external definition
+| `-CompoundStatement
+|   |-DeclarationStatement <19:16>
+|   | `-Declaration <19:40> 'st' #22 'int' static linkage=none duration=thread definition
+|   |   `-IntegerConstant <19:45> 'int' 1
+|   |-DeclarationStatement <19:48>
+|   | `-Declaration <19:57> 'au' #23 'int' linkage=none duration=automatic definition
+|   `-DeclarationStatement <19:61>
+|     `-Declaration <19:85> 'th' #19 'int' extern linkage=external duration=thread declaration
+|-Declaration <21:13> 'twice' #25 'void (void)' linkage=external inline inline_definition definition
+| `-CompoundStatement
+|-Declaration <22:20> 'again' #26 'void (void)' linkage=external inline inline_definition definition
+| `-CompoundStatement
+|-Declaration <23:20> 'si' #27 'void (void)' static linkage=internal inline declaration
+|-Declaration <24:16> 'quit' #28 'void (void)' linkage=external declaration
+|-Declaration <25:6> 'k' #29 'void (void)' linkage=external definition
+| `-CompoundStatement
+|   `-DeclarationStatement <25:16>
+|     `-Declaration <25:28> 'local' #30 'void (void)' linkage=external inline declaration
+|-Declaration <26:6> 'local' #30 'void (void)' linkage=external definition
+| `-CompoundStatement
+|-Declaration <29:22> 'ad' #32 'char' linkage=external duration=static align=8 definition
+| `-Conversion <29:27> 'char' <implicit>
+|   `-IntegerConstant <29:27> 'int' 0
+|-Declaration <30:45> 'am' #33 'char' linkage=external duration=static align=4096 definition
+| `-Conversion <30:50> 'char' <implicit>
+|   `-IntegerConstant <30:50> 'int' 0
+|-Declaration <31:17> 'az' #34 'int' linkage=external duration=static definition
+| `-IntegerConstant <31:22> 'int' 0
+|-Declaration <32:24> 'al' #35 'int' extern linkage=external duration=static align=8 declaration
+|-Declaration <33:17> 'al' #35 'int' linkage=external duration=static align=8 definition
+| `-IntegerConstant <33:22> 'int' 1
+|-Declaration <34:5> 'al' #35 'int' linkage=external duration=static align=8 tentative definition
+|-tentative_definition: Declaration <2:24> 'w' #1 'int' linkage=internal duration=static align=8 definition
+|-tentative_definition: Declaration <13:5> 'e' #16 'int[1]' linkage=external duration=static definition
+|-tentative_definition: Declaration <15:5> 'b' #17 'int[3]' linkage=external duration=static definition
+`-tentative_definition: Declaration <18:18> 'tt' #20 'int' linkage=external duration=thread definition

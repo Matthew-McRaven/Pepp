@@ -21,9 +21,9 @@
 #include "core/interactive_test/interp.hpp"
 #include "core/interactive_test/vocab/core_words.hpp"
 
-InteractiveTask::InteractiveTask(QObject *parent) : Task(parent) {}
+InteractiveTask::InteractiveTask() {}
 
-void InteractiveTask::run() {
+int InteractiveTask::run() {
   std::cout << "Interactive mode. Type something and press enter (Ctrl+D to exit):" << std::endl;
   std::string input;
   Interpreter p;
@@ -34,5 +34,5 @@ void InteractiveTask::run() {
 
   p.input_source = std::make_unique<StdinInput>();
   p.run();
-  return emit finished(0);
+  return 0;
 }

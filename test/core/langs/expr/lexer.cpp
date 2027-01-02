@@ -16,98 +16,112 @@
 #include "core/langs/expr/lexer.hpp"
 #include <catch.hpp>
 #include <string>
-#include <unordered_set>
 #include <vector>
-#include "core/compile/lex/tokens.hpp"
-#include "core/langs/asmb/asmb_tokens.hpp"
+#include "lex_all.hpp"
 
 namespace {
 namespace lex = pepp::tc::lex;
-using pepp::tc::expr::ExpressionLexer;
+using pepp::tc::expr::Lexer;
 using pepp::tc::support::Location;
 using pepp::tc::support::SeekableData;
 
-// Lex until EoF. Identifier tokens point into the pool, so it must outlive them.
-std::vector<std::shared_ptr<lex::Token>> lex_all(std::shared_ptr<std::unordered_set<std::string>> pool, std::string text,
-                                                 Location origin = Location(0, 0),
-                                                 pepp::tc::expr::Options options = {}) {
-  ExpressionLexer lexer(pool, SeekableData(std::move(text), origin), options);
-  std::vector<std::shared_ptr<lex::Token>> ret;
-  do {
-    ret.push_back(lexer.next_token());
-    REQUIRE(ret.back() != nullptr);
-    REQUIRE(ret.size() < 100); // Fail instead of looping forever if the lexer stops advancing.
-  } while (ret.back()->type() != lex::EoF::TYPE);
-  return ret;
-}
-
-// The repr() of each token, so a whole token stream can be compared at once.
-std::vector<std::string> reprs(const std::string &text, pepp::tc::expr::Options options = {}) {
-  auto pool = std::make_shared<std::unordered_set<std::string>>();
+// The token_repr() of each token, so a whole token stream can be compared at once.
+std::vector<std::string> reprs(std::string text, pepp::tc::expr::Options options = {}) {
+  Lexer lexer(SeekableData(text), options);
   std::vector<std::string> ret;
-  for (const auto &token : lex_all(pool, text, Location(0, 0), options)) ret.push_back(token->repr());
+  for (const auto &token : lex_all(lexer, 100)) ret.push_back(pepp::tc::expr::token_repr(token));
   return ret;
 }
 } // namespace
 
 TEST_CASE("Expression lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  using V = std::vector<std::string>;
   SECTION("full-stop/. depends on the lexer's options") {
     using Identifiers = pepp::tc::expr::Options::Identifiers;
     // Disabled
-    CHECK(reprs("a.b .") == V{"Identifier(a)", "Invalid(.)", "Identifier(b)", "Invalid(.)", "EoF()"});
-    // Only leading, so a lone . is the location counter and .Lx a GNU local label.
-    CHECK(reprs("a.b . .Lx %hi", {.identifiers = Identifiers::LeadingDot, .percent_identifiers = true}) ==
-          V{"Identifier(a)", "Identifier(.b)", "Literal(.)", "Identifier(.Lx)", "Identifier(%hi)", "EoF()"});
+    CHECK(reprs("a.b .") ==
+          std::vector<std::string>{"Identifier(a)", "Invalid(.)", "Identifier(b)", "Invalid(.)", "Eof()"});
+    // A lone . is the location counter, .L1 a GNU local label and main.0 a static local in GCC's output.
+    CHECK(reprs("main.0 .L1 . a.b+1 x$ $x é2", {.identifiers = Identifiers::Gas}) ==
+          std::vector<std::string>{"Identifier(main.0)", "Identifier(.L1)", "Punctuator(.)", "Identifier(a.b)",
+                                   "Punctuator(+)", "IntegerConstant(1)", "Identifier(x$)", "Identifier($x)",
+                                   "Identifier(é2)", "Eof()"});
   }
   SECTION("% may start an identifier depending on lexer options") {
     CHECK(reprs("%hi a%b", {.percent_identifiers = true}) ==
-          V{"Identifier(%hi)", "Identifier(a)", "Identifier(%b)", "EoF()"});
-    // When free standing or percent is not in identifiers, % is a literal
-    CHECK(reprs("%hi a % b") ==
-          V{"Literal(%)", "Identifier(hi)", "Identifier(a)", "Literal(%)", "Identifier(b)", "EoF()"});
+          std::vector<std::string>{"Identifier(%hi)", "Identifier(a)", "Identifier(%b)", "Eof()"});
+    // Without percent_identifiers, % is a punctuator.
+    CHECK(reprs("%hi a % b") == std::vector<std::string>{"Punctuator(%)", "Identifier(hi)", "Identifier(a)",
+                                                         "Punctuator(%)", "Identifier(b)", "Eof()"});
   }
   SECTION("Various integers") {
-    CHECK(reprs("0 42 0x1F 0XfF") == V{"Integer(0)", "Integer(42)", "Integer(0x1F)", "Integer(0xFF)", "EoF()"});
+    CHECK(reprs("0 42 0x1F 0XfF") == std::vector<std::string>{"IntegerConstant(0)", "IntegerConstant(42)",
+                                                              "IntegerConstant(0x1F)", "IntegerConstant(0xFF)",
+                                                              "Eof()"});
     CHECK(reprs("18446744073709551615 0xFFFFFFFFFFFFFFFF") ==
-          V{"Integer(18446744073709551615)", "Integer(0xFFFFFFFFFFFFFFFF)", "EoF()"});
+          std::vector<std::string>{"IntegerConstant(18446744073709551615)", "IntegerConstant(0xFFFFFFFFFFFFFFFF)",
+                                   "Eof()"});
     // Signs are operators, not part of the integer.
-    CHECK(reprs("-5 +5") == V{"Literal(-)", "Integer(5)", "Literal(+)", "Integer(5)", "EoF()"});
+    CHECK(reprs("-5 +5") == std::vector<std::string>{"Punctuator(-)", "IntegerConstant(5)", "Punctuator(+)",
+                                                     "IntegerConstant(5)", "Eof()"});
     // Like the assembler's lexer, a digit run ends at the first non-digit.
-    CHECK(reprs("12ab") == V{"Integer(12)", "Identifier(ab)", "EoF()"});
+    CHECK(reprs("12ab") == std::vector<std::string>{"IntegerConstant(12)", "Identifier(ab)", "Eof()"});
   }
   SECTION("All operators") {
     CHECK(reprs("<< >> <= >= == != && || + - * / % < > & ^ | ~ ! ( ) ,") ==
-          V{"Literal(<<)", "Literal(>>)", "Literal(<=)", "Literal(>=)", "Literal(==)", "Literal(!=)", "Literal(&&)", "Literal(||)", "Literal(+)", "Literal(-)", "Literal(*)", "Literal(/)",
-            "Literal(%)", "Literal(<)", "Literal(>)", "Literal(&)", "Literal(^)", "Literal(|)", "Literal(~)", "Literal(!)", "Literal(()", "Literal())", "Literal(,)", "EoF()"});
-    CHECK(reprs("a<<<b") == V{"Identifier(a)", "Literal(<<)", "Literal(<)", "Identifier(b)", "EoF()"});
-    CHECK(reprs("a&&&b") == V{"Identifier(a)", "Literal(&&)", "Literal(&)", "Identifier(b)", "EoF()"});
+          std::vector<std::string>{"Punctuator(<<)", "Punctuator(>>)", "Punctuator(<=)", "Punctuator(>=)",
+                                   "Punctuator(==)", "Punctuator(!=)", "Punctuator(&&)", "Punctuator(||)",
+                                   "Punctuator(+)",  "Punctuator(-)",  "Punctuator(*)",  "Punctuator(/)",
+                                   "Punctuator(%)",  "Punctuator(<)",  "Punctuator(>)",  "Punctuator(&)",
+                                   "Punctuator(^)",  "Punctuator(|)",  "Punctuator(~)",  "Punctuator(!)",
+                                   "Punctuator(()",  "Punctuator())",  "Punctuator(,)",  "Eof()"});
+    CHECK(reprs("a<<<b") ==
+          std::vector<std::string>{"Identifier(a)", "Punctuator(<<)", "Punctuator(<)", "Identifier(b)", "Eof()"});
+    CHECK(reprs("a&&&b") ==
+          std::vector<std::string>{"Identifier(a)", "Punctuator(&&)", "Punctuator(&)", "Identifier(b)", "Eof()"});
   }
   SECTION("Identifiers and character constants") {
-    CHECK(reprs("foo _bar x2") == V{"Identifier(foo)", "Identifier(_bar)", "Identifier(x2)", "EoF()"});
-    // The token holds the text between the quotes; escapes are decoded by bits::escapedToByte().
-    CHECK(reprs(R"('a' '\n' '\x41' '\'')") == V{"CharacterConstant(a)", R"(CharacterConstant(\n))", R"(CharacterConstant(\x41))", R"(CharacterConstant(\'))", "EoF()"});
-    CHECK(reprs(R"('\"' '\f')") == V{R"(CharacterConstant(\"))", R"(CharacterConstant(\f))", "EoF()"});
+    CHECK(reprs("foo _bar x2") ==
+          std::vector<std::string>{"Identifier(foo)", "Identifier(_bar)", "Identifier(x2)", "Eof()"});
+    // The token holds the text between the quotes; escapes are decoded by bits::escaped_to_byte().
+    CHECK(reprs(R"('a' '\n' '\x41' '\'')") ==
+          std::vector<std::string>{"CharacterConstant(a)", R"(CharacterConstant(\n))", R"(CharacterConstant(\x41))",
+                                   R"(CharacterConstant(\'))", "Eof()"});
+    CHECK(reprs(R"('\"' '\f')") ==
+          std::vector<std::string>{R"(CharacterConstant(\"))", R"(CharacterConstant(\f))", "Eof()"});
   }
   SECTION("An assortment of invalid tokens") {
     CHECK(reprs(R"(; " = $ #)") ==
-          V{"Invalid(;)", "Invalid(\")", "Invalid(=)", "Invalid($)", "Invalid(#)", "EoF()"});
-    CHECK(reprs("0x") == V{"Invalid(0x)", "EoF()"});
-    CHECK(reprs("18446744073709551616") == V{"Invalid(18446744073709551616)", "EoF()"}); // Exceeds 64 bits.
-    CHECK(reprs("'ab'") == V{"Invalid(')", "Identifier(ab)", "Invalid(')", "EoF()"});
+          std::vector<std::string>{"Invalid(;)", "Invalid(\")", "Invalid(=)", "Invalid($)", "Invalid(#)", "Eof()"});
+    CHECK(reprs("0x") == std::vector<std::string>{"Invalid(0x)", "Eof()"});
+    CHECK(reprs("18446744073709551616") ==
+          std::vector<std::string>{"Invalid(18446744073709551616)", "Eof()"}); // Exceeds 64 bits.
+    CHECK(reprs("'ab'") == std::vector<std::string>{"Invalid(')", "Identifier(ab)", "Invalid(')", "Eof()"});
+    // No name may contain a no-break space, a curly quote, or a truncated UTF-8 sequence, so each byte becomes Invalid.
+    CHECK(reprs("\xC2\xA0 \xE2\x80\x99 \xC3", {.identifiers = pepp::tc::expr::Options::Identifiers::Gas}) ==
+          std::vector<std::string>{"Invalid(\xC2)", "Invalid(\xA0)", "Invalid(\xE2)", "Invalid(\x80)", "Invalid(\x99)",
+                                   "Invalid(\xC3)", "Eof()"});
   }
   SECTION("Whitespace and newlines") {
-    CHECK(reprs("") == V{"EoF()"});
-    CHECK(reprs(" \t a \r\n b ") == V{"Identifier(a)", "Empty()", "Identifier(b)", "EoF()"});
+    CHECK(reprs("") == std::vector<std::string>{"Eof()"});
+    CHECK(reprs(" \t a \r\n b ") == std::vector<std::string>{"Identifier(a)", "Newline()", "Identifier(b)", "Eof()"});
   }
   SECTION("Locations are relative to the start of the input") {
-    auto pool = std::make_shared<std::unordered_set<std::string>>();
-    const auto tokens = lex_all(pool, "  ab+0x10", Location(2, 5));
+    Lexer lexer(SeekableData("  ab+0x10", Location(2, 5)));
+    const auto start = lexer.first_character();
+    const auto tokens = lex_all(lexer, 100);
     REQUIRE(tokens.size() == 4);
-    CHECK(tokens[0]->location().lower() == Location(2, 7)); // ab
-    CHECK(tokens[0]->location().upper() == Location(2, 9));
-    CHECK(tokens[1]->location().lower() == Location(2, 9)); // +
-    CHECK(tokens[2]->location().lower() == Location(2, 10)); // 0x10
-    CHECK(tokens[2]->location().upper() == Location(2, 14));
+    CHECK(tokens[0].location.span.lower() == Location(2, 7)); // ab
+    CHECK(tokens[0].location.span.upper() == Location(2, 9));
+    CHECK(tokens[1].location.span.lower() == Location(2, 9));  // +
+    CHECK(tokens[2].location.span.lower() == Location(2, 10)); // 0x10
+    CHECK(tokens[2].location.span.upper() == Location(2, 14));
+    // Rewind as if a sub-parser had read ab.
+    auto after = start;
+    after.skip(2);
+    const auto *placeholder = lexer.resume_after(after, start);
+    CHECK(placeholder->category == lex::TokenCategory::ExpressionPlaceholder);
+    CHECK(placeholder->text == "ab");
+    CHECK(placeholder->location.span.lower() == Location(2, 7));
+    CHECK(lexer.next_token()->text == "+");
   }
 }

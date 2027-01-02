@@ -19,12 +19,12 @@
 #include <QImageReader>
 #include <iostream>
 
-ListImageFormatsTask::ListImageFormatsTask(QObject *parent) : Task(parent) {}
+ListImageFormatsTask::ListImageFormatsTask() {}
 
-void ListImageFormatsTask::run() {
+int ListImageFormatsTask::run() {
   const QByteArrayList fmts = QImageReader::supportedImageFormats();
   for (const auto &ba : fmts) std::cout << " " << ba.constData();
   std::cout << "\n";
   std::cout.flush();
-  return emit finished(0);
+  return 0;
 }

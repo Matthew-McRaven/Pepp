@@ -15,12 +15,13 @@
  */
 
 #pragma once
+#include <string>
 #include "../../task.hpp"
 
 class GetMacroTask : public Task {
 public:
-  GetMacroTask(int ed, std::string name, QObject *parent = nullptr);
-  void run() override;
+  GetMacroTask(int ed, std::string name);
+  int run() override;
 
 private:
   int ed;

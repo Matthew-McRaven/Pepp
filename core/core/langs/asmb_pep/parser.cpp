@@ -16,209 +16,43 @@
  */
 
 #include "core/langs/asmb_pep/parser.hpp"
-#include <algorithm>
+#include <bit>
 #include <optional>
-#include <stdexcept>
 #include <utility>
-#include "core/compile/ir_linear/attr_comment.hpp"
-#include "core/compile/ir_linear/line_comment.hpp"
-#include "core/compile/ir_linear/line_dot.hpp"
-#include "core/compile/ir_linear/line_empty.hpp"
-#include "core/compile/ir_linear/line_macro.hpp"
-#include "core/compile/ir_linear/line_symbol.hpp"
-#include "core/compile/ir_value/expression.hpp"
-#include "core/compile/ir_value/numeric.hpp"
-#include "core/compile/ir_value/symbolic.hpp"
-#include "core/compile/ir_value/text.hpp"
-#include "core/compile/macro/macro_replacement.hpp"
+#include "core/compile/ir_machine/line/directive.hpp"
 #include "core/compile/symbol/entry.hpp"
-#include "core/compile/symbol/leaf_table.hpp"
+#include "core/compile/symbol/symbol_table.hpp"
 #include "core/compile/symbol/types.hpp"
-#include "core/compile/symbol/value.hpp"
-#include "core/langs/asmb/asmb_tokens.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
+#include "core/langs/asmb/macros.hpp"
+#include "core/langs/asmb/parse/expression_operand.hpp"
+#include "core/langs/asmb/parse/parser_detail.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/lexer.hpp"
-#include "core/langs/asmb_pep/parser_error.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
-#include "core/macros.hpp"
-#include "core/langs/asmb/expression_operand.hpp"
-#include "core/langs/expr/nested.hpp"
-#include "core/math/bitmanip/mask.hpp"
-#include "core/math/bitmanip/strings.hpp"
-
-pepp::tc::parser::PepParser::PepParser(pepp::tc::support::SeekableData &&data, std::shared_ptr<MacroRegistry> reg,
-                                       const pep::Dialect &dialect)
-    : _pool(std::make_shared<std::unordered_set<std::string>>()),
-      _root_lexer(std::make_shared<lex::PepLexer>(_pool, std::move(data))),
-      _symtab(std::make_shared<pepp::core::symbol::LeafTable>(2)), _macros(reg), _dialect(&dialect) {
-  auto buffer = std::make_shared<lex::Buffer>(&*_root_lexer);
-  _lexer_stack.emplace(_root_lexer, buffer);
-}
-
-pepp::tc::IRProgram pepp::tc::parser::PepParser::parse(DiagnosticTable &diag) { return do_parse(diag, std::nullopt); }
-
-std::shared_ptr<pepp::core::symbol::LeafTable> pepp::tc::parser::PepParser::symbol_table() const { return _symtab; }
-
-void pepp::tc::parser::PepParser::debug_print_tokens(bool debug) { _root_lexer->print_tokens = debug; }
+#include "core/text/ascii.hpp"
 
 namespace {
+using pepp::tc::asmb::NullaryError;
+using pepp::tc::asmb::ParseError;
+using pepp::tc::asmb::UnaryError;
 using pepp::tc::expr::Options;
 constexpr Options expression_options{.default_type = {16, pepp::tc::expr::Signedness::Unsigned},
-                                     .identifiers = Options::Identifiers::LeadingDot};
-
-pepp::tc::PepParserError expression_error(const pepp::tc::expr::Error &error) {
-  return pepp::tc::PepParserError(pepp::tc::PepParserError::UnaryError::Expression_Invalid, error.message(),
-                                  error.location);
-}
+                                     .identifiers = Options::Identifiers::Gas};
+// The largest power of two in a 16-bit address space.
+constexpr u64 maximum_alignment = 0x8000;
 } // namespace
 
-std::string pepp::tc::parser::PepParser::location_counter() {
-  // Re-use existing location counter for this line if possible.
-  if (!_location_counter) _location_counter = _symtab->location_counter();
-  return std::string{_location_counter->name};
-}
-
-std::shared_ptr<pepp::ast::IRValue> pepp::tc::parser::PepParser::argument() {
-  auto buf = active_buffer();
-  const auto counter = [this] { return location_counter(); };
-  // Must try expression first, otherwise we might lex part of the expression searching for a string constant.
-  if (const auto expr = pepp::tc::expr::parse_nested(*buf, *active_lexer(), _pool, expression_options, counter); !expr)
-    throw expression_error(expr.error());
-  else if (*expr) {
-    if (const auto value = lower(**expr, _symtab, expression_options.default_type, 2); !value)
-      throw expression_error(value.error());
-    else return *value;
-  } else if (auto maybeStr = buf->match<lex::StringConstant>())
-    return std::make_shared<pepp::ast::String>(std::string{maybeStr->view()});
-  else return nullptr;
-}
-
-std::shared_ptr<pepp::ast::IRValue> pepp::tc::parser::PepParser::numeric_argument() {
-  return std::dynamic_pointer_cast<pepp::ast::Numeric>(argument());
-}
-
-std::shared_ptr<pepp::ast::IRValue> pepp::tc::parser::PepParser::literal_argument() {
-  auto arg = argument();
-  using namespace pepp::ast;
-  if (std::dynamic_pointer_cast<Numeric>(arg) || std::dynamic_pointer_cast<Symbolic>(arg) ||
-      std::dynamic_pointer_cast<Character>(arg))
-    return arg;
-  return nullptr;
-}
-
-std::shared_ptr<pepp::ast::IRValue> pepp::tc::parser::PepParser::hex_argument() {
-  return std::dynamic_pointer_cast<pepp::ast::Hexadecimal>(argument());
-}
-
-std::shared_ptr<pepp::ast::Symbolic> pepp::tc::parser::PepParser::identifier_argument() {
-  return std::dynamic_pointer_cast<pepp::ast::Symbolic>(argument());
-}
+pepp::tc::asmb_pep::Parser::Parser(asmb::Context &ctx, support::SeekableData &&data, const pep::Dialect &dialect,
+                                   support::SourceFileID file)
+    : asmb::Parser(ctx, std::move(data),
+                   {.lexer = lexer_options(), .expressions = expression_options, .max_symbol_length = 8}, file),
+      _dialect(&dialect) {}
 
 namespace {
-// Conditionals choose which lines are parsed, so like equates they are evaluated as they are parsed.
-bool condition_holds(pepp::ast::IRValue &arg, pepp::tc::support::LocationInterval location) {
-  using pepp::tc::PepParserError;
-
-  if (const auto value = pepp::tc::parser::equate_value(arg, location); !value)
-    throw PepParserError(PepParserError::UnaryError::Expression_Invalid, value.error().message(), value.error().location);
-  else if (!*value) throw PepParserError(PepParserError::NullaryError::Conditional_NotConstant, location);
-  else return (**value & bits::mask(2)) != 0;
-}
-
-pepp::tc::PepParserError conditional_error(pepp::tc::parser::Conditionals::Error error,
-                                           pepp::tc::support::LocationInterval location) {
-  using E = pepp::tc::parser::Conditionals::Error;
-  using NE = pepp::tc::PepParserError::NullaryError;
-  switch (error) {
-  case E::UnmatchedElseif: return pepp::tc::PepParserError(NE::Conditional_UnmatchedElseif, location);
-  case E::UnmatchedElse: return pepp::tc::PepParserError(NE::Conditional_UnmatchedElse, location);
-  case E::MultipleElse: return pepp::tc::PepParserError(NE::Conditional_MultipleElse, location);
-  case E::UnmatchedEndif: return pepp::tc::PepParserError(NE::Conditional_UnmatchedEndif, location);
-  }
-  PEPP_UNREACHABLE();
-}
-
-pepp::tc::PepParserError macro_error(const pepp::tc::parser::MacroCapture::Error &error) {
-  using K = pepp::tc::parser::MacroCapture::Error::Kind;
-  using PE = pepp::tc::PepParserError;
-  switch (error.kind) {
-  case K::MissingNewline: return PE(PE::NullaryError::Token_MissingNewline, error.location);
-  case K::Unterminated: return PE(PE::NullaryError::Macro_Unterminated, error.location);
-  case K::Redefinition: return PE(PE::UnaryError::Macro_Redefinition, error.macro, error.location);
-  }
-  PEPP_UNREACHABLE();
-}
-} // namespace
-
-static const u8 MAX_PARSE_DEPTH = 4;
-pepp::tc::IRProgram pepp::tc::parser::PepParser::do_parse(DiagnosticTable &diag,
-                                                          std::optional<support::LocationInterval> root_loc) {
-  // Prevent infinite recursion of macro expansions by arbitrarily bounding parse depth.
-  if (_lexer_stack.size() > MAX_PARSE_DEPTH) {
-    // We've only entered the loop n-1 times, but we need to pop n lexers.
-    // Pop an extra one here for that sake.
-    _lexer_stack.pop();
-    throw PepRecursionError(root_loc.value_or(support::LocationInterval()));
-  }
-  auto buf = active_buffer();
-  IRProgram lines;
-  while (buf->input_remains()) {
-    try {
-      if (auto line = statement(diag); line) {
-        // if(root_loc) line->source_interval = *root_loc;
-        lines.emplace_back(line);
-      }
-    } catch (PepRecursionError &e) {
-      if (_lexer_stack.size() == 2) {
-        // About to re-enter the root context, convert to a normal parser error so we can use the normal logging
-        _lexer_stack.pop();
-        throw PepParserError(PepParserError::NullaryError::Macro_ExcessiveRecursion, root_loc.value_or(e.loc));
-      } else {
-        // Bubble up error until we reach the root context.
-        _lexer_stack.pop();
-        throw;
-      }
-    } catch (PepParserError &e) {
-      synchronize();
-      diag.add_message(root_loc.value_or(e.loc), e.what(), Severity::Fatal);
-    }
-  }
-  // Pop the lexer for this context before returning to caller.
-  // Don't pop root context, we probably want it for later.
-  if (_lexer_stack.size() > 1) _lexer_stack.pop();
-  return lines;
-}
-
-std::shared_ptr<pepp::tc::LinearIR>
-pepp::tc::parser::PepParser::expand(DiagnosticTable &diag, std::shared_ptr<const MacroDefinition> definition,
-                                    std::vector<std::string> args) {
-  auto buf = active_buffer();
-  auto replacements = _counters.counters_for(definition->name);
-  for (std::size_t it = 0; it < definition->arguments.size(); it++) {
-    const auto &argument = definition->arguments[it];
-    replacements["\\" + argument.name] = it < args.size() ? args[it] : argument.default_value.value_or("");
-  }
-
-  auto new_body = bits::rtrimmed(replace_macro_arguments(definition->body, replacements));
-  auto new_lexer = std::make_shared<lex::PepLexer>(_pool, support::SeekableData{std::move(new_body)});
-  _lexer_stack.emplace(new_lexer, std::make_shared<lex::Buffer>(&*new_lexer));
-
-  auto ret = std::make_shared<MacroInstantiation>(definition, std::move(args));
-  ret->insert(std::make_unique<ExpansionComments>(definition->expansion_comments));
-  const auto floor = std::exchange(_conditional_floor, _conditionals.depth());
-  // do_parse pops the expansion's lexer.
-  ret->lines = do_parse(diag, buf->matched_interval());
-  _conditional_floor = floor;
-  return ret;
-}
-
-namespace {
-using pepp::tc::PepParserError;
 using OT = pep::MnemonicDescriptor::OperandType;
 
 // If an expression is a lone identifier, return that identifier's name. Otherwise return nullopt.
-std::optional<std::string> identifier_of(const pepp::tc::parser::ExpressionResult &op) {
+std::optional<std::string> identifier_of(const pepp::tc::asmb::ExpressionResult &op) {
   namespace expr = pepp::tc::expr;
   if (op->tree.kinds().size() != 1) return std::nullopt;
   else if (const auto *identifier = std::get_if<expr::Identifier>(&op->tree[0])) return identifier->name;
@@ -227,114 +61,86 @@ std::optional<std::string> identifier_of(const pepp::tc::parser::ExpressionResul
 
 // Why the written operands do not fit an alternative, or nullopt if they do. Nothing is lowered, so trying an
 // alternative has no effect on the symbol table.
-std::optional<PepParserError> mismatch(const pep::Dialect &dialect, const pep::MnemonicDescriptor &mn,
-                                       std::span<const pepp::tc::parser::ExpressionResult> ops,
-                                       pepp::tc::support::LocationInterval location) {
-  using NE = PepParserError::NullaryError;
+std::optional<ParseError> mismatch(const pep::Dialect &dialect, const pep::MnemonicDescriptor &mn,
+                                   std::span<const pepp::tc::asmb::ExpressionResult> ops,
+                                   const pepp::tc::support::SourceLocation &location) {
   const auto operands = mn.operands();
   for (std::size_t it = 0; it < operands.size(); it++) {
     const bool present = it < ops.size();
     switch (operands[it]) {
     case OT::Value:
-      if (!present) return PepParserError(NE::Argument_Missing, location);
+      if (!present) return ParseError(NullaryError::Operand_Missing, location);
       break;
     case OT::AddressingMode: {
-      if (!present) return PepParserError(NE::AddressingMode_Required, location);
+      if (!present) return ParseError(NullaryError::AddressingMode_Required, location);
       const auto name = identifier_of(ops[it]);
-      if (!name) return PepParserError(NE::AddressingMode_Missing, location);
+      if (!name) return ParseError(NullaryError::AddressingMode_Missing, location);
       else if (const auto mode = dialect.parse_addressing_mode(*name); !mode)
-        return PepParserError(NE::AddressingMode_Invalid, location);
+        return ParseError(NullaryError::AddressingMode_Invalid, location);
       else if (!mn.allows(*mode))
-        return PepParserError(PepParserError::UnaryError::AddressingMode_InvalidForMnemonic, bits::to_upper(*name),
-                              location);
+        return ParseError(UnaryError::AddressingMode_InvalidForMnemonic, location, bits::to_upper(*name));
       break;
     }
     case OT::None: break;
     }
   }
-  if (ops.size() > operands.size()) return PepParserError(NE::Token_MissingNewline, location);
+  if (ops.size() > operands.size()) return ParseError(NullaryError::Token_MissingNewline, location);
   return std::nullopt;
-}
-
-// Is there an alternative with is equivalent to the match operands that only differs by an implicit/default addressing
-// mode? If so, prefer that shorter alternative.
-template <typename It>
-It canonicalize(const pep::Dialect &dialect, It first, It last, It matched,
-                std::span<const pepp::tc::parser::ExpressionResult> ops) {
-  const auto operands = matched->second.operands();
-  const auto at = std::ranges::find(operands, OT::AddressingMode);
-  if (at == operands.end()) return matched;
-  const auto mode = dialect.parse_addressing_mode(*identifier_of(ops[at - operands.begin()]));
-  for (auto it = first; it != last; ++it)
-    if (it->second.operands().size() < operands.size() && it->second.default_addr == mode) return it;
-  return matched;
 }
 } // namespace
 
-std::vector<pepp::tc::parser::ExpressionResult> pepp::tc::parser::PepParser::mnemonic_operands() {
-  auto buf = active_buffer();
-  const auto counter = [this] { return location_counter(); };
-  std::vector<ExpressionResult> ret;
+std::vector<pepp::tc::asmb::ExpressionResult> pepp::tc::asmb_pep::Parser::parse_operands() {
+  std::vector<asmb::ExpressionResult> ret;
   // Operands are comma-separated, and only an addressing mode follows a comma.
-  while (ret.empty() || buf->match_literal(",")) {
-    if (const auto expr = pepp::tc::expr::parse_nested(*buf, *active_lexer(), _pool, expression_options, counter);
-        !expr)
-      throw expression_error(expr.error());
-    else if (*expr) ret.push_back(*expr);
+  while (ret.empty() || match_punct(active_tokens(), lex::Punct::Comma)) {
+    if (auto expression = parse_expression(); expression) ret.push_back(std::move(expression));
     else if (ret.empty()) break;
-    else throw PepParserError(PepParserError::NullaryError::AddressingMode_Missing, buf->matched_interval());
+    else throw error(NullaryError::AddressingMode_Missing);
   }
   return ret;
 }
 
-std::shared_ptr<pepp::tc::LinearIR>
-pepp::tc::parser::PepParser::match_alternative(const pep::MnemonicMap::value_type &entry,
-                                               std::span<const ExpressionResult> ops) {
-  const auto &[name, mn] = entry;
-  PepParsedOperands values{.mode = mn.default_addr};
+pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::match_alternative(const pep::MnemonicMap::value_type &entry,
+                                                                   std::span<const asmb::ExpressionResult> ops) {
+  const auto &mn = entry.second;
+  Instruction instruction{.row = mn.row, .mode = mn.default_addr};
   std::size_t next = 0;
   for (const auto operand : mn.operands()) {
     const auto &op = ops[next++];
     switch (operand) {
-    case OT::Value:
-      if (auto value = lower(*op, _symtab, expression_options.default_type, 2); !value)
-        throw expression_error(value.error());
-      else values.value = *value;
-      break;
-    case OT::AddressingMode: values.mode = *_dialect->parse_addressing_mode(*identifier_of(op)); break;
+    case OT::Value: instruction.operand = lower(*op); break;
+    case OT::AddressingMode: instruction.mode = *_dialect->parse_addressing_mode(*identifier_of(op)); break;
     case OT::None: break;
     }
   }
-  return make_instruction(name, mn, values);
+  return _ctx.make_line<InstructionLine>(instruction);
 }
 
-std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::mnemonic(DiagnosticTable &diag) {
-  auto buf = active_buffer();
-  auto lexer = active_lexer();
-  lex::Checkpoint cp(*buf);
-  const auto name = buf->match<lex::Identifier>();
-  if (!name) return cp.rollback(), nullptr;
+pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_instruction(DiagnosticTable &diag) {
+  auto &tokens = active_tokens();
+  auto &lexer = active_lexer();
+  const auto name = match(tokens, lex::TokenCategory::Identifier);
+  if (!name) return nullptr;
 
   // Determine if this matches an instruction and/or a macro. Names containing @ are never instructions.
-  const auto text = name->to_string();
+  const auto text = std::string(name->text);
   const auto none = std::pair{_dialect->mnemonics.end(), _dialect->mnemonics.end()};
   const auto [first, last] = text.contains('@') ? none : _dialect->alternatives(text);
-  const bool is_macro = _macros->contains(text);
-  if (first == last && !is_macro)
-    throw PepParserError(PepParserError::UnaryError::Mnemonic_Invalid, text, buf->matched_interval());
-  // Instructions and macros parse arguments differently, so we may need to backtrack to this marker.
-  lex::Checkpoint after_name(*buf);
+  const bool is_macro = _ctx.macros().contains(text);
+  if (first == last && !is_macro) throw error(UnaryError::Mnemonic_Invalid, text);
+  // A macro rereads everything after its name as text, even tokens already parsed as operands.
+  asmb::Tokens::Mark after_name(tokens);
 
   // Parse the operands once and try to match them against each alternative. On failure, keep the error of the
   // alternative with the most operands, since it is the most general.
-  std::optional<PepParserError> mismatch_error;
+  std::optional<asmb::ParseError> mismatch_error;
   if (first != last) {
-    const auto ops = mnemonic_operands();
+    const auto ops = parse_operands();
     std::size_t problem_arity = 0;
     for (auto candidate = first; candidate != last; ++candidate) {
       const auto arity = candidate->second.operands().size();
-      if (auto why = mismatch(*_dialect, candidate->second, ops, buf->matched_interval()); !why)
-        return match_alternative(*canonicalize(*_dialect, first, last, candidate, ops), ops);
+      if (auto why = mismatch(*_dialect, candidate->second, ops, {lexer.file(), matched_interval(tokens)}); !why)
+        return match_alternative(*candidate, ops);
       else if (!mismatch_error || arity >= problem_arity)
         mismatch_error.emplace(std::move(*why)), problem_arity = arity;
     }
@@ -342,327 +148,91 @@ std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::mnemonic(Diagno
     if (!is_macro) throw *mismatch_error;
   }
 
-  // Re-parse the arguments as a comma-separated list.
-  after_name.rollback();
-  while (buf->match_not<lex::Empty, lex::EoF, lex::InlineComment>());
-  auto args = split_arguments(buf->matched_tokens_after(after_name.marker()), *lexer);
-  // A name may have one definition per number of arguments.
-  const auto definition = _macros->find(text, args.size());
-  // If the macro shares a name with an instruction, prefer to return the instruction's error.
-  if (!definition && mismatch_error) throw *mismatch_error;
-  else if (!definition)
-    throw PepParserError(PepParserError::UnaryError::Macro_WrongArgumentCount, text, buf->matched_interval());
-
-  // Since we prefer instruction errors to macro errors, keep the expansion's errors out of the main table while the
-  // instruction's error might still be taken.
-  DiagnosticTable expansion;
-  auto ret = expand(mismatch_error ? expansion : diag, definition, std::move(args));
-  // True when macro expansion failed AND instruction parsing failed, in which case we should prefer instruction error.
-  if (expansion.count() > 0) throw *mismatch_error;
-  return ret;
+  return parse_macro_instantiation(diag, text, text, after_name.token_index(), mismatch_error);
 }
 
-std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::pseudo(OptionalSymbol symbol) {
-  auto buf = active_buffer();
-  auto lexer = active_lexer();
-  auto dot = buf->match<lex::DotCommand>();
-  if (!dot) return nullptr;
-  auto dot_str = bits::to_upper(dot->to_string());
-  const auto directive = _dialect->parse_directive(dot_str);
-  if (!directive) throw PepParserError(PepParserError::UnaryError::Dot_Invalid, dot_str, buf->matched_interval());
+pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_target_directive(std::string_view name,
+                                                                        core::symbol::Entry *symbol) {
+  const auto directive = _dialect->parse_directive(name);
+  if (!directive) throw error(UnaryError::Directive_Invalid, name);
 
   using D = pep::Directive;
   switch (*directive) {
   case D::ALIGN: {
-    auto arg = numeric_argument();
-    if (!arg) throw PepParserError(PepParserError::NullaryError::Argument_ExpectedInteger, buf->matched_interval());
-    u16 value;
-    bits::span<u8> byte_buf{(u8 *)&value, 2};
-    (void)arg->serialize(byte_buf, bits::hostOrder());
-    if (!(value == 1 || value == 2 || value == 4 || value == 8))
-      throw PepParserError(PepParserError::NullaryError::Argument_ExpectedPowerOfTwo, buf->matched_interval());
-    return std::make_shared<DotAlign>(DotAlign::Which::ByteCount, Argument{arg});
+    auto arg = parse_numeric_argument();
+    // Read the full value, since a u16 would truncate 0x10002 to 2.
+    const auto value = value_as<u64>(arg, _ctx.symbol_table());
+    if (!std::has_single_bit(value) || value > maximum_alignment)
+      throw error(NullaryError::Argument_ExpectedPowerOfTwo);
+    return _ctx.make_line<AlignDirective>(AlignDirective::Which::ByteCount, arg);
   }
-  case D::ASCII: {
-    if (auto maybeStr = buf->match<lex::StringConstant>(); !maybeStr)
-      throw PepParserError(PepParserError::NullaryError::Argument_ExpectedString, buf->matched_interval());
-    else {
-      const auto asStr = std::string{maybeStr->view()};
-      Argument arg{std::make_shared<pepp::ast::String>(asStr)};
-      return std::make_shared<DotLiteral>(DotLiteral::Which::ASCII, arg);
-    }
-  }
-  case D::BLOCK: {
-    auto arg = numeric_argument();
-    if (!arg) throw PepParserError(PepParserError::NullaryError::Argument_ExpectedInteger, buf->matched_interval());
-    return std::make_shared<DotBlock>(Argument{arg});
-  }
-  case D::BYTE: {
-    if (auto arg = literal_argument(); !arg)
-      throw PepParserError(PepParserError::NullaryError::Argument_ExpectedInteger, buf->matched_interval());
-    else return std::make_shared<DotLiteral>(DotLiteral::Which::Byte1, Argument{arg});
-  }
+  case D::BYTE: return parse_literal(LiteralDirective::Which::Byte1);
   case D::EQUATE: {
-    auto arg = argument();
-    if (!arg) throw PepParserError(PepParserError::NullaryError::Argument_ExpectedInteger, buf->matched_interval());
-    else if (!symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Required, buf->matched_interval());
+    auto arg = parse_argument();
+    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
+    else if (!symbol) throw error(NullaryError::SymbolDeclaration_Required);
     // Equates are assigned values as they are parsed. Their symbolic arguments must already be defined.
-    const auto value = equate_value(*arg, buf->matched_interval());
-    if (!value)
-      throw PepParserError(PepParserError::UnaryError::Expression_Invalid, value.error().message(), value.error().location);
-    else if (!*value)
-      throw PepParserError(PepParserError::NullaryError::Argument_SymbolicEquate, buf->matched_interval());
-    else if (arg->minimum_size() > 2)
-      throw PepParserError(PepParserError::NullaryError::Argument_Exceeded2Bytes, buf->matched_interval());
-    (*symbol)->value = std::make_shared<pepp::core::symbol::ConstantValue>(
-        bits::MaskedBits{.byteCount = 2, .bitPattern = **value & bits::mask(2), .mask = bits::mask(2)});
-    return std::make_shared<DotEquate>(SymbolDeclaration{*symbol}, Argument{arg});
+    const auto value = constant_value(arg, NullaryError::Argument_SymbolicEquate);
+    if (minimum_size(arg, _ctx.symbol_table()) > 2) throw error(NullaryError::Argument_Exceeded2Bytes);
+    symbol->value = asmb::to_constant(value, 2);
+    return _ctx.make_line<EquateDirective>(SymbolDeclaration{symbol}, arg);
   }
-  case D::END: {
-    if (symbol) throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, buf->matched_interval());
-    return std::make_shared<DotAnnotate>(DotAnnotate::Which::END, Argument{nullptr});
-  }
+  case D::END: return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::END, asmb::Operand{});
   case D::EXPORT: {
-    auto arg = identifier_argument();
-    if (!arg) throw PepParserError(PepParserError::NullaryError::Argument_ExpectedIdentifier, buf->matched_interval());
-    else if (symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, buf->matched_interval());
-    arg->symbol()->binding = pepp::core::symbol::Binding::Global;
-    return std::make_shared<DotAnnotate>(DotAnnotate::Which::EXPORT, Argument{arg});
+    auto arg = parse_identifier_argument();
+    entry_of(arg)->binding = pepp::core::symbol::Binding::Global;
+    return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::EXPORT, arg);
   }
   case D::INPUT: {
-    auto arg = identifier_argument();
-    if (!arg) throw PepParserError(PepParserError::NullaryError::Argument_ExpectedIdentifier, buf->matched_interval());
-    else if (symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, buf->matched_interval());
-    return std::make_shared<DotAnnotate>(DotAnnotate::Which::INPUT, Argument{arg});
-  }
-  case D::ORG: {
-    auto arg = hex_argument();
-    if (!arg) throw PepParserError(PepParserError::NullaryError::Argument_ExpectedHex, buf->matched_interval());
-    else if (symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, buf->matched_interval());
-    return std::make_shared<DotOrg>(DotOrg::Behavior::ORG, Argument{arg});
+    auto arg = parse_identifier_argument();
+    return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::INPUT, arg);
   }
   case D::OUTPUT: {
-    auto arg = identifier_argument();
-    if (!arg) throw PepParserError(PepParserError::NullaryError::Argument_ExpectedIdentifier, buf->matched_interval());
-    else if (symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, buf->matched_interval());
-    return std::make_shared<DotAnnotate>(DotAnnotate::Which::OUTPUT, Argument{arg});
+    auto arg = parse_identifier_argument();
+    return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::OUTPUT, arg);
   }
   case D::SCALL: {
-    auto arg = identifier_argument();
-    if (!arg) throw PepParserError(PepParserError::NullaryError::Argument_ExpectedIdentifier, buf->matched_interval());
-    else if (symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, buf->matched_interval());
-    return std::make_shared<DotAnnotate>(DotAnnotate::Which::SCALL, Argument{arg});
+    auto arg = parse_identifier_argument();
+    return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::SCALL, arg);
   }
-  case D::SECTION: {
-    if (auto maybeSecName = buf->match<lex::StringConstant>(); !maybeSecName)
-      throw PepParserError(PepParserError::NullaryError::Section_StringName, buf->matched_interval());
-    else if (!buf->match_literal(","))
-      throw PepParserError(PepParserError::NullaryError::Section_TwoArgs, buf->matched_interval());
-    else if (auto maybeFlags = buf->match<lex::StringConstant>(); !maybeFlags)
-      throw PepParserError(PepParserError::NullaryError::Section_StringFlags, buf->matched_interval());
-    else if (symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, buf->matched_interval());
-    else {
-      auto flags = bits::to_lower(maybeFlags->view());
-      using bits::contains;
-      bool r = contains(flags, "r"), w = contains(flags, "w"), x = contains(flags, "x"), z = contains(flags, "z");
-      return std::make_shared<DotSection>(Identifier(*maybeSecName->value), SectionFlags(r, w, x, z));
-    }
-  }
-  case D::WORD: {
-    if (auto arg = literal_argument(); !arg)
-      throw PepParserError(PepParserError::NullaryError::Argument_ExpectedInteger, buf->matched_interval());
-    else return std::make_shared<DotLiteral>(DotLiteral::Which::Byte2, Argument{arg});
-  }
-  case D::IF: {
-    auto arg = argument();
-    if (!arg) throw PepParserError(PepParserError::NullaryError::Argument_Missing, buf->matched_interval());
-    else if (symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, buf->matched_interval());
-    _conditionals.on_if(condition_holds(*arg, buf->matched_interval()));
-    return std::make_shared<DotConditional>(DotConditional::Behavior::IF, Argument{arg});
-  }
-  case D::ELSEIF: {
-    auto arg = argument();
-    if (!arg) throw PepParserError(PepParserError::NullaryError::Argument_Missing, buf->matched_interval());
-    else if (symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, buf->matched_interval());
-    const auto holds = [&] { return condition_holds(*arg, buf->matched_interval()); };
-    if (const auto ok = _conditionals.on_elseif(holds); !ok)
-      throw conditional_error(ok.error(), buf->matched_interval());
-    return std::make_shared<DotConditional>(DotConditional::Behavior::ELSEIF, Argument{arg});
-  }
-  case D::ELSE: {
-    if (symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, buf->matched_interval());
-    else if (const auto ok = _conditionals.on_else(); !ok)
-      throw conditional_error(ok.error(), buf->matched_interval());
-    return std::make_shared<DotConditional>(DotConditional::Behavior::ELSE);
-  }
-  case D::ENDIF: {
-    if (symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, buf->matched_interval());
-    else if (const auto ok = _conditionals.on_endif(); !ok)
-      throw conditional_error(ok.error(), buf->matched_interval());
-    return std::make_shared<DotConditional>(DotConditional::Behavior::ENDIF);
-  }
-  case D::MACRO: {
-    // A macro's name is not a symbol, and may use characters which expressions cannot (e.g., @TEST).
-    auto name = buf->match<lex::Identifier>();
-    if (!name) throw PepParserError(PepParserError::NullaryError::Argument_ExpectedIdentifier, buf->matched_interval());
-    // Mark the start of the macro's arguments
-    lex::Marker marker(*buf);
-    // Consume tokens until the EoL is reached, then attempt to split into arguments.
-    buf->match_until<lex::Empty, lex::EoF>();
-    auto definition = std::make_shared<InlineMacroDefinition>(
-        name->to_string(), split_arguments(buf->matched_tokens_after(marker), *lexer));
-    // The body follows, and is read once this line is parsed.
-    _macro_capture.begin(definition);
-    return definition;
-  }
-  case D::ENDM: {
-    throw PepParserError(PepParserError::NullaryError::Macro_UnmatchedEndm, buf->matched_interval());
-  }
+  case D::SECTION: return parse_section();
+  case D::WORD: return parse_literal(LiteralDirective::Which::Byte2);
   case D::ADDRSS: {
-    auto ident = std::dynamic_pointer_cast<pepp::ast::Symbolic>(argument());
-    if (!ident) throw PepParserError(PepParserError::NullaryError::Argument_ExpectedIdentifier, buf->matched_interval());
-    return std::make_shared<DotLiteral>(DotLiteral::Which::Address2, Argument{ident});
+    auto ident = parse_identifier_argument();
+    return _ctx.make_line<LiteralDirective>(LiteralDirective::Which::Address2, ident);
   }
   case D::BURN: {
-    auto arg = hex_argument();
-    if (!arg) throw PepParserError(PepParserError::NullaryError::Argument_ExpectedHex, buf->matched_interval());
-    else if (symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, buf->matched_interval());
-    // Declare a local symbol which is not possible to write in source, assigning it the value of the BURN argument.
+    auto arg = parse_hex_argument();
+    // Define a global symbol which is not possible to write in source, assigning it the value of the BURN argument.
     // This will allow the linker access to the value.
-    auto burn = _symtab->define(".BURN");
-    burn->value = std::make_shared<pepp::core::symbol::ConstantValue>(bits::MaskedBits{
-        .byteCount = 2, .bitPattern = arg->value_as<u16>() & bits::mask(2), .mask = bits::mask(2)});
+    auto *burn = _ctx.symbol_table().define(".BURN");
+    burn->value = pepp::core::symbol::Constant{value_as<u16>(arg, _ctx.symbol_table()), 2};
     burn->binding = pepp::core::symbol::Binding::Global;
-    return std::make_shared<DotOrg>(DotOrg::Behavior::BURN, Argument{arg});
+    return _ctx.make_line<OrgDirective>(OrgDirective::Which::BURN, arg);
   }
+  default: return nullptr;
   }
-  PEPP_UNREACHABLE();
 }
 
-namespace {
-// RAII helper to prevent a macro expansion for sharing its host line's location counter.
-struct Restore {
-  std::shared_ptr<pepp::core::symbol::Entry> &slot, saved;
-  ~Restore() { slot = std::move(saved); }
-};
-} // namespace
-
-std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::line(DiagnosticTable &diag, OptionalSymbol symbol) {
-  // This line gets its own location counter, and a macro expanded from it does not share the line's.
-  Restore restore{_location_counter, std::exchange(_location_counter, nullptr)};
-  auto buf = active_buffer();
-  std::shared_ptr<pepp::tc::LinearIR> ret = nullptr;
-  if (auto dot = pseudo(symbol); dot) ret = dot;
-  else if (auto named = mnemonic(diag); named) ret = named;
-
-  else return nullptr;
-
-  if (auto comment = buf->match<lex::InlineComment>(); comment) ret->insert(std::make_unique<Comment>(*comment->value));
-
-  // Avoid re-attaching existing symbol declaration (e.g., .EQUATE in pseudo).
-  if (symbol && !ret->has_attribute<SymbolDeclaration>()) ret->insert(std::make_unique<SymbolDeclaration>(*symbol));
-
-  if (_location_counter) { // If the line declared a symbol, alias the location counter to it.
-    if (symbol) _location_counter->value = std::make_shared<core::symbol::AliasValue>(2, *symbol);
-    ret->insert(std::make_unique<LocationCounterDeclaration>(_location_counter));
-  }
-  return ret;
-}
-
-std::shared_ptr<pepp::tc::LinearIR> pepp::tc::parser::PepParser::statement(DiagnosticTable &diag) {
-  auto buf = active_buffer();
-  auto lexer = active_lexer();
-  std::shared_ptr<pepp::tc::LinearIR> ret = nullptr;
-
-  {
-    // Limit lifetime of checkpoint to avoid clearing pushed-back token after skip loop.
-    lex::Checkpoint cp(*buf);
-    if (auto empty = buf->match<tc::lex::Empty>(); empty) {
-      auto line = std::make_shared<EmptyLine>();
-      line->source_interval = empty->location();
-      return line;
-    }
-    if (auto comment = buf->match<tc::lex::InlineComment>(); comment) {
-      auto line = std::make_shared<CommentLine>(Comment(*comment->value));
-      line->source_interval = comment->location();
-      ret = line;
-    }
-    // Avoid line() if no input remains (e.g., due to unterminated macro or conditional).
-    else if (buf->input_remains()) {
-      auto symbol = buf->match<lex::SymbolDeclaration>();
-      if (symbol && symbol->to_string().length() > 8)
-        throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_TooLong, buf->matched_interval());
-
-      auto symbol_decl = symbol ? OptionalSymbol(_symtab->define(symbol->to_string())) : std::nullopt;
-      // Lookahead for a comment or newline, which would indicate that this is a symbol-only line.
-      // Symbol-only lines share a prefix with "normal" lines with symbols
-      if (auto maybe_comment = buf->match<tc::lex::InlineComment>();
-          symbol_decl && (buf->peek<tc::lex::Empty>() || maybe_comment)) {
-        ret = std::make_shared<SymbolLine>(SymbolDeclaration{symbol_decl.value()});
-        if (maybe_comment) ret->insert(std::make_unique<Comment>(*maybe_comment->value));
-      } else ret = line(diag, symbol_decl);
-      if (!ret) {
-        auto next = buf->peek();
-        throw PepParserError(PepParserError::UnaryError::Token_Invalid, next->repr(), buf->matched_interval());
-      } else {
-        ret->source_interval = buf->matched_interval();
-      }
-    }
-
-    if (!buf->match<tc::lex::Empty>() && buf->input_remains())
-      throw PepParserError(PepParserError::NullaryError::Token_MissingNewline, buf->matched_interval());
-  }
-  // Start skip loop _after_ parsing the statement which entered the skip loop.
-  // This way we can preserve an invariant that the first token consumed by statement is a part of the returned IR line.
-  // This is particularly helpful for macros definitions where we need to associate the macro IR object with its inline
-  // body.
-  if (_macro_capture.capturing()) {
-    if (const auto ok = _macro_capture.capture(*lexer, *_macros); !ok) throw macro_error(ok.error());
-  }
-
-  const auto start_depth = _conditionals.depth();
-  const auto start_ival = lexer->current_location();
-  // Consume tokens directly from lexer without buffering to avoid buffer-clearing bugs.
-  while (_conditionals.skipping() && lexer->input_remains()) {
-    auto token = lexer->next_token();
-    // Do not consume a directive which may end the skip, so that it is parsed and emits its IR line.
-    if (token && _conditionals.resumes_at(*token, start_depth)) {
-      buf->push_token(token);
-      break;
-    }
-  }
-
-  if (!buf->input_remains() && _conditionals.depth() > _conditional_floor) {
-    const auto end_ival = lexer->current_location();
-    support::LocationInterval ival{start_ival, end_ival};
-    throw PepParserError(PepParserError::NullaryError::Conditional_Unterminated, ival);
-  }
-
-  return ret;
-}
-
-void pepp::tc::parser::PepParser::synchronize() {
-  auto buf = active_buffer();
-  // Scan until we reach a newline.
-  static const auto mask = ~(lex::Empty::TYPE | lex::EoF::TYPE);
-  while (buf->input_remains() && buf->match(mask));
-}
-
-pepp::tc::IRProgram pepp::tc::parser::flatten_macros(const IRProgram &program, bool macro_comments,
-                                                     bool definitions) {
+std::vector<pepp::tc::MachineIR *> pepp::tc::asmb_pep::flatten_macros(asmb::Context &ctx,
+                                                                      std::span<MachineIR *const> program,
+                                                                      bool macro_comments, bool definitions) {
   const auto comments =
-      macro_comments ? std::optional(MacroComments{format_as_columns, ';', ",", definitions}) : std::nullopt;
-  return flatten_macros(program, comments);
+      macro_comments ? std::optional(asmb::MacroComments{format_as_columns, ';', ",", definitions}) : std::nullopt;
+  return asmb::flatten_macros(ctx, program, comments);
+}
+
+pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_section() {
+  auto &tokens = active_tokens();
+  if (auto maybeSecName = match(tokens, lex::TokenCategory::StringLiteral); !maybeSecName)
+    throw error(NullaryError::Section_StringName);
+  else if (!match_punct(tokens, lex::Punct::Comma)) throw error(NullaryError::Section_TwoArgs);
+  else if (auto maybeFlags = match(tokens, lex::TokenCategory::StringLiteral); !maybeFlags)
+    throw error(NullaryError::Section_StringFlags);
+  else {
+    const auto flags = bits::to_lower(maybeFlags->text);
+    bool r = flags.contains('r'), w = flags.contains('w'), x = flags.contains('x'), z = flags.contains('z');
+    return _ctx.make_line<SectionDirective>(_ctx.arena().copy_text(maybeSecName->text),
+                                            SectionFlags{.r = r, .w = w, .x = x, .z = z});
+  }
 }

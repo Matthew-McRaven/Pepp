@@ -1,0 +1,23 @@
+#...
+define @record\(\.\.\.\) -> i16 \{
+#...
+  vastart %list : \(i16\) -> \(\)
+  %0 = load %list : \(i16\) -> i16
+  %1 = add %0, 4 : \(i16, i16\) -> i16
+  store %1, %list : \(i16, i16\) -> \(\)
+  blit %0, %t \{size = 3\} : \(i16, i16\) -> \(\)
+#...
+define @scalars\(%n: i16, \.\.\.\) -> i64 \{
+#...
+  vastart %list : \(i16\) -> \(\)
+  %0 = load %list : \(i16\) -> i16
+  store %0, %copy : \(i16, i16\) -> \(\)
+#...
+  %5 = load %copy : \(i16\) -> i16
+  %6 = add %5, 8 : \(i16, i16\) -> i16
+  store %6, %copy : \(i16, i16\) -> \(\)
+  %7 = load %5 : \(i16\) -> i64
+#...
+  %1 = call @record\(%t, %0, @\.str\) : \(\.\.\., i16 \{byval = !struct\.triple\}, i16, i16\) -> i16
+  %2 = call @scalars\(1, 2\) : \(i16, \.\.\., i64\) -> i64
+#...

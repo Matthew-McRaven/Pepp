@@ -45,7 +45,7 @@ public:
     virtual bool readonly() const noexcept = 0;
     virtual bits::span<u8> get() noexcept = 0;
     virtual bits::span<const u8> get() const noexcept = 0;
-    // Write changes to the file. Does nothing for a readonly or anonymous file.
+    // Write changes to the file, or throw if that fails. Does nothing for a readonly or anonymous file.
     virtual void flush() = 0;
 
   protected:

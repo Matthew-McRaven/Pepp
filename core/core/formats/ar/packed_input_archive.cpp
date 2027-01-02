@@ -24,7 +24,9 @@
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_io.hpp"
 #include "core/formats/elf/packed_storage.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/math/bitmanip/span.hpp"
+#include "core/text/ascii.hpp"
+#include "core/text/numbers.hpp"
 
 namespace {
 using namespace pepp::bts;
@@ -242,7 +244,7 @@ pepp::bts::ArSymbolIterator &pepp::bts::ArSymbolIterator::operator++() {
 }
 
 std::expected<pepp::bts::PackedInputArchive, pepp::bts::ArchiveError>
-pepp::bts::PackedInputArchive::open(std::shared_ptr<const AElfSource> source,
+pepp::bts::PackedInputArchive::open(std::shared_ptr<const AMemorySource> source,
                                     std::optional<std::filesystem::path> path) {
   if (!source) throw std::invalid_argument("PackedInputArchive: source must be non-null");
   PackedInputArchive ret;
@@ -317,7 +319,7 @@ pepp::bts::PackedInputArchive::member_storage(const PackedArMember &member) cons
   return _source->slice(member.data_offset(), _thin ? 0 : member.size);
 }
 
-std::expected<std::shared_ptr<const pepp::bts::AElfSource>, pepp::bts::ArchiveError>
+std::expected<std::shared_ptr<const pepp::bts::AMemorySource>, pepp::bts::ArchiveError>
 pepp::bts::PackedInputArchive::member_source(const PackedArMember &member) const {
   if (_thin && !_path) return fail(ThinMember, member.header_offset);
   else if (_thin) {

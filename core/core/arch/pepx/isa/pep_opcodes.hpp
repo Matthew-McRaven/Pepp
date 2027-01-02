@@ -15,8 +15,11 @@
  */
 #pragma once
 #include <array>
-#include "core/architectures.hpp"
+#include <initializer_list>
+#include <stdexcept>
+#include <utility>
 #include "core/arch/pepx/isa/pep_registers.hpp"
+#include "core/architectures.hpp"
 #include "core/integers.h"
 namespace pep {
 // The possible simulation behaviors of the pep CPU, formed by a union over all instructions of Pep8, 9, and 10.
@@ -96,6 +99,33 @@ enum class AddrMode : u8 {
 using AddrModeMask = u16;
 constexpr AddrModeMask mask_of(AddrMode mode) { return static_cast<AddrModeMask>(1u << static_cast<u8>(mode)); }
 
+// Returns a table mapping the first mode of each pair to the second, and every other mode to INVALID.
+constexpr auto addr_mode_table(std::initializer_list<std::pair<AddrMode, AddrMode>> pairs) {
+  std::array<AddrMode, static_cast<std::size_t>(AddrMode::INVALID) + 1> ret;
+  ret.fill(AddrMode::INVALID);
+  for (const auto &[from, to] : pairs) ret[static_cast<std::size_t>(from)] = to;
+  return ret;
+}
+// Indexed by the mode loading an address. The mode reading the memory at that address, or INVALID if no mode does.
+inline constexpr auto memory_modes =
+    addr_mode_table({{AddrMode::I, AddrMode::D}, {AddrMode::D, AddrMode::N}, {AddrMode::S, AddrMode::SF}});
+// Like memory_modes, but the mode also adds X to the address.
+inline constexpr auto indexed_memory_modes =
+    addr_mode_table({{AddrMode::I, AddrMode::X}, {AddrMode::S, AddrMode::SFX}});
+
+// Bits 0 to 5 of a mask are A, X, N, Z, V and C, in that order. SP, PC, IS and OS have no mask bit.
+constexpr u8 mask_of(Register reg) {
+  if (reg != Register::A && reg != Register::X) throw std::logic_error("Only A and X have a mask bit");
+  return static_cast<u8>(1u << static_cast<u8>(reg));
+}
+constexpr u8 mask_of(StatusBit bit) {
+  if (bit == StatusBit::INVALID) throw std::logic_error("Invalid status bit has no mask bit");
+  return static_cast<u8>(1u << (static_cast<u8>(Register::X) + 1 + static_cast<u8>(bit)));
+}
+inline constexpr u8 nz_bits = mask_of(StatusBit::N) | mask_of(StatusBit::Z);
+inline constexpr u8 nzvc_bits = nz_bits | mask_of(StatusBit::V) | mask_of(StatusBit::C);
+inline constexpr u8 all_bits = mask_of(Register::A) | mask_of(Register::X) | nzvc_bits;
+
 // How to interpret the low bits of the opcode?
 enum class LowBitSpecifiers {
   None,
@@ -108,7 +138,7 @@ enum class LowBitSpecifiers {
 using TargetRegister = Register;
 
 struct Operation {
-  SharedOpBehavior opcode = SharedOpBehavior::INVALID;
+  SharedOpBehavior behavior = SharedOpBehavior::INVALID;
   AddrMode addr_mode = AddrMode::INVALID;
   TargetRegister target = Register::INVALID;
 };
@@ -119,19 +149,43 @@ constexpr bool is_unary(Operation op) { return op.addr_mode == AddrMode::Unary; 
 constexpr bool is_trap(SharedOpBehavior op) {
   return op == SharedOpBehavior::NONUNARY_TRAP || op == SharedOpBehavior::UNARY_TRAP || op == SharedOpBehavior::SCALL;
 }
-constexpr bool is_trap(Operation op) { return is_trap(op.opcode); }
+constexpr bool is_trap(Operation op) { return is_trap(op.behavior); }
 // Calls and traps both push a return address, which matters to the debugger's step modes.
 constexpr bool is_call(SharedOpBehavior op) { return op == SharedOpBehavior::CALL || is_trap(op); }
 constexpr bool is_store(SharedOpBehavior op) { return op == SharedOpBehavior::STW || op == SharedOpBehavior::STB; }
+// Returns true if execution may continue somewhere other than the following instruction.
+constexpr bool is_control_transfer(SharedOpBehavior op) {
+  using enum SharedOpBehavior;
+  switch (op) {
+  case RET: [[fallthrough]];
+  case RETN: [[fallthrough]];
+  case SRET: [[fallthrough]];
+  case RETTR: [[fallthrough]];
+  case BR: [[fallthrough]];
+  case BRLE: [[fallthrough]];
+  case BRLT: [[fallthrough]];
+  case BREQ: [[fallthrough]];
+  case BRNE: [[fallthrough]];
+  case BRGE: [[fallthrough]];
+  case BRGT: [[fallthrough]];
+  case BRV: [[fallthrough]];
+  case BRC: return true;
+  default: return is_call(op);
+  }
+}
 constexpr u8 operand_width(Operation op) {
   if (is_unary(op)) return 0;
-  switch (op.opcode) {
+  switch (op.behavior) {
   case SharedOpBehavior::LDB:
   case SharedOpBehavior::LDB_PEP9:
   case SharedOpBehavior::CPB: return 1;
   default: return 2;
   }
 }
+// Returns the mask_of bits of the registers and flags read by the instruction.
+u8 registers_read(Operation op);
+// Returns the mask_of bits of the registers and flags written by the instruction. Traps return none.
+u8 registers_written(Operation op);
 constexpr bool operand_is_signed(Operation op) {
   using enum AddrMode;
   switch (op.addr_mode) {

@@ -23,15 +23,19 @@
 #include <string>
 #include <vector>
 #include "core/architectures.hpp"
+#include "core/resources/figures/fragment.hpp"
 
 namespace pepp {
-class Fragment;
-class Test;
 class Book;
 class Figure {
 public:
   Figure(pepp::Architecture arch, pepp::Abstraction level, pepp::Features features, std::string prefix,
          std::string chapter, std::string figure, bool is_problem = false);
+  ~Figure();
+  Figure(const Figure &) = delete;
+  Figure &operator=(const Figure &) = delete;
+  Figure(Figure &&) = delete;
+  Figure &operator=(Figure &&) = delete;
   pepp::Architecture arch() const;
   pepp::Abstraction level() const;
   pepp::Features features() const;
@@ -56,14 +60,13 @@ public:
   void set_default_os(const Figure *figure);
 
   const std::list<const Test *> &tests() const;
-  void add_test(const Test *test);
+  void add_test(std::unique_ptr<const Test> test);
 
   bool has_fragment(const std::string &name) const;
   const Fragment *find_fragment(const std::string &name) const;
   const std::vector<const Fragment *> &fragments() const;
   const std::map<std::string, const Fragment *> &named_fragments() const;
-  // Transfer ownership to this. Must be deleted in this object's destructor
-  bool add_fragment(const Fragment *fragment);
+  bool add_fragment(std::unique_ptr<const Fragment> fragment);
   std::string default_fragment_name() const;
   void set_default_fragment_name(std::string name);
 
@@ -82,7 +85,9 @@ private:
   std::string _description;
   bool _is_os = false, _is_hidden = false;
   const Figure *_default_os = nullptr;
+  std::vector<std::unique_ptr<const Test>> _owned_tests = {};
   std::list<const Test *> _tests = {};
+  std::vector<std::unique_ptr<const Fragment>> _owned_fragments = {};
   std::map<std::string, const Fragment *> _named_fragments = {};
   std::vector<const Fragment *> _all_fragments = {};
   std::string _default_fragment_name = {};

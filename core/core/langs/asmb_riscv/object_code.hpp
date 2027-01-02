@@ -1,0 +1,77 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+#include <optional>
+#include <span>
+#include "core/arch/riscv/isa/rv_extensions.hpp"
+#include "core/compile/ir_machine/line/macro.hpp"
+#include "core/compile/ir_machine/section_flags.hpp"
+#include "core/compile/symbol/entry.hpp"
+#include "core/langs/asmb/ir_program.hpp"
+#include "core/langs/asmb/object/elf_output.hpp"
+#include "core/langs/asmb/object/ir_constraints.hpp"
+#include "core/langs/asmb/object/listing.hpp"
+
+namespace pepp::core::symbol {
+class SymbolTable;
+}
+namespace pepp::tc::asmb {
+class Context;
+} // namespace pepp::tc::asmb
+namespace pepp::tc {
+class DiagnosticTable;
+} // namespace pepp::tc
+
+namespace pepp::tc::asmb_riscv {
+// Returns the default flags of a gABI special section (e.g., .data or .data.x), or nullopt for any other name.
+std::optional<SectionFlags> special_section_flags(std::string_view name);
+bool is_thread_local_section(std::string_view name);
+
+inline const asmb::SectionDescriptor text_section = {.name = ".text", .flags = *special_section_flags(".text")};
+
+// Returns the lines plus .bss space for the .comm symbols made .local, and sets the values of the others.
+std::vector<MachineIR *> allocate_commons(DiagnosticTable &diag, asmb::Context &ctx, std::span<MachineIR *const> prog);
+
+// Groups the lines by section, keeping program order in each. The result shares the input's lines, so the addresses
+// assigned to it also locate the lines of the caller's program (e.g., for a listing).
+std::vector<asmb::Section> split_to_sections(DiagnosticTable &diag, std::span<MachineIR *const> prog,
+                                             asmb::SectionDescriptor initial_section = text_section);
+
+// Marks as far, and so lengthens, each branch whose offset does not fit or is unknown until link time.
+asmb::AddressTable assign_addresses(DiagnosticTable &diag, std::vector<asmb::Section> &prog,
+                                    const pepp::core::symbol::SymbolTable &symtab);
+
+// Returns the constraint on a numeric data value or written immediate, or nullopt if the line has neither.
+std::optional<asmb::ArgumentConstraint> argument_constraint(const MachineIR &line);
+
+asmb::ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const asmb::AddressTable &,
+                                             std::vector<asmb::Section> &prog,
+                                             const pepp::core::symbol::SymbolTable &symtab);
+
+// Writes one listing line program per listing.
+asmb::ElfResult to_elf(std::vector<asmb::Section> &prog, const asmb::AddressTable &addrs,
+                       const asmb::ProgramObjectCodeResult &object_code, const pepp::core::symbol::SymbolTable &symbols,
+                       const asmb::DebugLineFiles &files = {},
+                       const std::vector<const InlineMacroDefinition *> &macros = {},
+                       bits::span<const asmb::Listing> listings = {});
+// Adds .riscv.attributes from the .attribute lines. The extensions supply a missing arch attribute.
+void write_attributes(asmb::ElfResult &result, std::span<MachineIR *const> prog, riscv::Extensions extensions);
+// Writes the .ident strings, if any, to .comment.
+void write_idents(asmb::ElfResult &result, std::span<MachineIR *const> prog);
+
+} // namespace pepp::tc::asmb_riscv
