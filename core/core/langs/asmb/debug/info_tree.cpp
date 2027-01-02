@@ -23,8 +23,16 @@
 #include <utility>
 #include <variant>
 #include "core/compile/symbol/entry.hpp"
+#include "core/langs/asmb/object/elf_symbol.hpp"
 
 namespace {
+// Returns the entry of a symbol with an address in the program, or null if there is none (e.g., after inlining).
+const pepp::core::symbol::Entry *find_placed_symbol(const pepp::core::symbol::SymbolTable &table,
+                                                    std::string_view name) {
+  const auto *entry = table.get(name);
+  return entry && location_of(*entry) ? entry : nullptr;
+}
+
 // Returns the symbol of an address or size, the function of a frame base or object, or otherwise an empty string.
 std::string_view symbol_of(const pepp::bts::DebugInfoTree::Value &value) {
   if (const auto *address = std::get_if<pepp::bts::SectionedAddress>(&value)) return address->symbol;
@@ -66,24 +74,21 @@ void append_block_ranges(pepp::bts::DebugInfoTree &tree, const pepp::tc::asmb::d
   using enum pepp::bts::AttributeNames;
   using enum pepp::bts::AttributeForms;
   const std::string symbol{function.symbol->name};
+  const u16 section = pepp::tc::asmb::elf_section_of(*function.symbol);
   for (auto &[block, ranges] : block_ranges(tree, function)) {
     if (ranges.size() > 1) {
-      tree.append_attribute(block, DW_AT_ranges, DW_FORM_sec_offset, pepp::bts::RangeList{symbol, std::move(ranges)});
+      tree.append_attribute(block, DW_AT_ranges, DW_FORM_sec_offset,
+                            pepp::bts::RangeList{symbol, std::move(ranges), section});
       continue;
     }
     const auto &range = ranges.front();
-    tree.append_attribute(block, DW_AT_low_pc, DW_FORM_addr, pepp::bts::SectionedAddress{symbol, range.lower()});
+    tree.append_attribute(block, DW_AT_low_pc, DW_FORM_addr,
+                          pepp::bts::SectionedAddress{symbol, range.lower(), section});
     // A DW_AT_high_pc of constant class is an offset from DW_AT_low_pc (DWARF 5 Section 2.17.2).
     tree.append_attribute(block, DW_AT_high_pc, DW_FORM_data4, u64{range.upper() - range.lower() + 1});
   }
 }
 } // namespace
-
-const pepp::core::symbol::Entry *
-pepp::tc::asmb::detail::find_placed_symbol(const pepp::core::symbol::SymbolTable &table, std::string_view name) {
-  const auto *entry = table.get(name);
-  return entry && location_of(*entry) ? entry : nullptr;
-}
 
 pepp::bts::DebugInfoTree pepp::tc::asmb::detail::resolve_values(pepp::bts::DebugInfoTree tree,
                                                                 const pepp::core::symbol::SymbolTable &table,
@@ -103,9 +108,11 @@ pepp::bts::DebugInfoTree pepp::tc::asmb::detail::resolve_values(pepp::bts::Debug
   for (auto &entry : tree.entries()) {
     std::erase_if(entry.attributes, is_unplaced);
     for (auto &attribute : entry.attributes) {
-      if (auto *address = std::get_if<pepp::bts::SectionedAddress>(&attribute.value))
-        address->offset = numeric_value(*find_placed_symbol(table, address->symbol));
-      else if (const auto *size = std::get_if<pepp::bts::SymbolSize>(&attribute.value))
+      if (auto *address = std::get_if<pepp::bts::SectionedAddress>(&attribute.value)) {
+        const auto &symbol = *find_placed_symbol(table, address->symbol);
+        address->offset = numeric_value(symbol);
+        address->section = elf_section_of(symbol);
+      } else if (const auto *size = std::get_if<pepp::bts::SymbolSize>(&attribute.value))
         attribute.value = functions_by_name.at(size->symbol)->size;
       else if (auto *object = std::get_if<pepp::bts::FrameObject>(&attribute.value))
         object->offset = *offset_of(*object);

@@ -27,6 +27,7 @@
 #include "core/compile/ir_machine/line/macro.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/symbol_table.hpp"
+#include "core/formats/dwarf/die_tree_output.hpp"
 #include "core/langs/asmb/debug/frame.hpp"
 #include "core/langs/asmb/debug/info_tree.hpp"
 #include "core/langs/asmb/debug/macro.hpp"
@@ -172,12 +173,24 @@ pepp::tc::asmb::write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size
   for (const auto *macro : macros) file_table.coordinates(macro->location);
   auto f = [&](auto &file) {
     if (!file) return;
-    DwarfOutput out(*file, address_size, address_relocation, offset_relocation, directory);
+    pepp::bts::DwarfOutput out(*file, address_size, address_relocation, offset_relocation, directory);
     const auto line_program = write_line_program(out, source_name, file_table.names().subspan(1), rows);
     const auto range_list = write_range_list(out, prog);
     const auto abbrev_offset = pepp::bts::write_abbreviations(out.abbrev.data, detail::unit_abbreviations);
-    if (compiled_tree) write_tree_unit(out, std::move(*compiled_tree), source_name, line_program, range_list, table);
-    else {
+    if (compiled_tree) {
+      using enum pepp::bts::AttributeNames;
+      using enum pepp::bts::AttributeForms;
+      const auto root = compiled_tree->root();
+      // Compilation unit attributes (Section 3.1.1).
+      compiled_tree->append_attribute(root, DW_AT_stmt_list, DW_FORM_sec_offset,
+                                      pepp::bts::SectionOffset{out.line.name, line_program});
+      compiled_tree->append_attribute(root, DW_AT_ranges, DW_FORM_sec_offset,
+                                      pepp::bts::SectionOffset{out.rnglists.name, range_list});
+      compiled_tree->append_attribute(root, DW_AT_name, DW_FORM_string, std::string(source_name));
+      compiled_tree->append_attribute(root, DW_AT_comp_dir, DW_FORM_string, std::string(out.directory));
+      compiled_tree->append_attribute(root, DW_AT_producer, DW_FORM_string, std::string(debugProducer));
+      pepp::bts::write_compile_unit(out, std::move(*compiled_tree));
+    } else {
       const auto macro_offset = write_macro_unit(out, line_program, file_table, macros);
       const auto declarations = detail::undefined_symbols(table);
       write_source_unit(out, abbrev_offset, source_name, line_program, range_list, macro_offset, symbols, declarations);

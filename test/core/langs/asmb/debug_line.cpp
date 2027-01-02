@@ -58,7 +58,7 @@ TEST_CASE("ET_REL and .debug_line", "[scope:core][scope:core.langs][kind:unit][a
       symbols.add_symbol(std::move(symbol));
     }
   }
-  const auto line = add_named_section(elf, asmb::debugLineSection, SectionTypes::SHT_PROGBITS);
+  const auto line = add_named_section(elf, debugLineSection, SectionTypes::SHT_PROGBITS);
   LineProgramWriter<ElfEndian::le> writer(*elf.section_data[line],
                                           pepp::tc::asmb::detail::debug_line_header(4, ".", asmb::debugLineSourceFile));
   writer.row(0x0, 4, 1, 1);
@@ -73,8 +73,8 @@ TEST_CASE("ET_REL and .debug_line", "[scope:core][scope:core.langs][kind:unit][a
   const auto &operands = writer.address_operands();
   REQUIRE(operands.size() == 2);
   REQUIRE(second.address_operands().size() == 1);
-  pepp::tc::asmb::detail::write_section_relocations<ElfBits::b32, ElfEndian::le>(
-      elf, line, asmb::debugLineSection,
+  pepp::bts::detail::write_section_relocations<ElfBits::b32, ElfEndian::le>(
+      elf, line, debugLineSection,
       {{operands[0].offset, text, 0, bits::to_underlying(RelocationsRISCV::R_RISCV_32)},
        {operands[1].offset, data, 0, bits::to_underlying(RelocationsRISCV::R_RISCV_32)},
        {second.address_operands()[0].offset, text, 0, bits::to_underlying(RelocationsRISCV::R_RISCV_32)}});

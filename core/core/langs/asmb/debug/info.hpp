@@ -23,11 +23,11 @@
 #include "core/formats/dwarf/abbrev.hpp"
 #include "core/formats/dwarf/die_cu.hpp"
 #include "core/formats/dwarf/rnglists.hpp"
+#include "core/formats/dwarf/sections.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb/debug/line.hpp"
-#include "core/langs/asmb/debug/sections.hpp"
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/math/bitmanip/span.hpp"
 
@@ -40,6 +40,8 @@ class SymbolTable;
 }
 
 namespace pepp::tc::asmb {
+static inline const auto debugProducer = "Pepp";
+
 namespace detail {
 // The source unit, line-tables-only unit, label, variable, constant, declaration and function abbreviations, in that
 // order. The variable must precede the declaration, since write_symbol_entry selects the first abbreviation with a
@@ -68,7 +70,8 @@ std::vector<std::string_view> undefined_symbols(const pepp::core::symbol::Symbol
 
 // Write the attributes shared by every compilation unit.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-void describe_unit(const DwarfOutput<B, E> &out, pepp::bts::DebugInfoEntryWriter<E> &unit, std::string_view name) {
+void describe_unit(const pepp::bts::DwarfOutput<B, E> &out, pepp::bts::DebugInfoEntryWriter<E> &unit,
+                   std::string_view name) {
   unit.value({.string = name});
   unit.value({.string = out.directory});
   unit.value({.string = debugProducer});
@@ -77,7 +80,8 @@ void describe_unit(const DwarfOutput<B, E> &out, pepp::bts::DebugInfoEntryWriter
 
 // Write a child of unit for symbol. Relocate the address of a function, label or variable against its section.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-void write_symbol_entry(DwarfOutput<B, E> &out, pepp::bts::DebugInfoEntryWriter<E> &unit, const DefinedSymbol &symbol) {
+void write_symbol_entry(pepp::bts::DwarfOutput<B, E> &out, pepp::bts::DebugInfoEntryWriter<E> &unit,
+                        const DefinedSymbol &symbol) {
   using enum pepp::bts::Tags;
   const auto abbreviation = std::ranges::find(unit_abbreviations, symbol.tag, &pepp::bts::Abbreviation::tag);
   if (abbreviation == unit_abbreviations.end()) throw std::logic_error("no abbreviation for the symbol's tag");
@@ -102,7 +106,7 @@ void write_symbol_entry(DwarfOutput<B, E> &out, pepp::bts::DebugInfoEntryWriter<
 
 // Write a range list into .debug_rnglists with one range per section in prog, and return the list's offset.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-size_t write_range_list(DwarfOutput<B, E> &out, const std::vector<Section> &prog) {
+size_t write_range_list(pepp::bts::DwarfOutput<B, E> &out, const std::vector<Section> &prog) {
   pepp::bts::RangeListWriter<E> ranges(out.rnglists.data, out.address_size);
   const auto list = ranges.list_offset();
   for (const auto &[desc, lines] : prog) {
@@ -120,8 +124,9 @@ size_t write_range_list(DwarfOutput<B, E> &out, const std::vector<Section> &prog
 // .debug_abbrev, .debug_line, .debug_rnglists, and .debug_macro. Write symbols, then a declaration for each name in
 // declarations, as children of the unit.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-void write_source_unit(DwarfOutput<B, E> &out, size_t abbrev_offset, std::string_view name, size_t line_offset,
-                       size_t range_list, size_t macro_offset, bits::span<const detail::DefinedSymbol> symbols,
+void write_source_unit(pepp::bts::DwarfOutput<B, E> &out, size_t abbrev_offset, std::string_view name,
+                       size_t line_offset, size_t range_list, size_t macro_offset,
+                       bits::span<const detail::DefinedSymbol> symbols,
                        bits::span<const std::string_view> declarations) {
   pepp::bts::CompileUnitWriter<E> unit(out.info.data, detail::unit_abbreviations[0], out.address_size,
                                        static_cast<u32>(abbrev_offset));
@@ -138,7 +143,7 @@ void write_source_unit(DwarfOutput<B, E> &out, size_t abbrev_offset, std::string
 
 // Write a compilation unit with a line table but no DW_AT_ranges or DW_AT_macros.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-void write_line_tables_only_unit(DwarfOutput<B, E> &out, size_t abbrev_offset, std::string_view name,
+void write_line_tables_only_unit(pepp::bts::DwarfOutput<B, E> &out, size_t abbrev_offset, std::string_view name,
                                  size_t line_offset) {
   pepp::bts::CompileUnitWriter<E> unit(out.info.data, detail::unit_abbreviations[1], out.address_size,
                                        static_cast<u32>(abbrev_offset));

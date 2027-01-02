@@ -216,7 +216,7 @@ TEST_CASE("Pepp ASM object code elf", "[scope:core][scope:core.langs][level:asmb
     }
 
     // .debug_line holds two DWARF 5 units, each mapping addresses back to 1-indexed lines.
-    const auto encoded = bytes_of(elf, pepp::tc::asmb::debugLineSection);
+    const auto encoded = bytes_of(elf, pepp::bts::debugLineSection);
     const auto source_unit = pepp::bts::parse_line_program_unit<pepp::bts::ElfEndian::be>(encoded, 0);
     REQUIRE(source_unit.has_value());
     CHECK(source_unit->header.address_size == 2);
@@ -303,7 +303,7 @@ TEST_CASE("Pepp ASM object code elf", "[scope:core][scope:core.langs][level:asmb
     const auto symbols = symbols_of(elf);
     // The null symbol and a section symbol per section, then per reserved DWARF section, are local. a is global via
     // .EXPORT, while d and i are global because they are undefined.
-    const auto named = 1 + sections.size() + asmb::debugSections.size();
+    const auto named = 1 + sections.size() + pepp::bts::debugSections.size();
     REQUIRE(symbols.size() == named + 3);
     CHECK(symbols[0].name.empty());
     // Every section gets one, in order, so prog section i is symbol [1 + i]
@@ -315,10 +315,10 @@ TEST_CASE("Pepp ASM object code elf", "[scope:core][scope:core.langs][level:asmb
       CHECK(sym.bind == ELFIO::STB_LOCAL);
       CHECK(sym.shndx == elf.sections[sections[it].descriptor.name]->get_index());
     }
-    for (size_t it = 0; it < asmb::debugSections.size(); ++it) {
-      INFO(asmb::debugSections[it]);
+    for (size_t it = 0; it < pepp::bts::debugSections.size(); ++it) {
+      INFO(pepp::bts::debugSections[it]);
       CHECK(symbols.at(1 + sections.size() + it).type == ELFIO::STT_SECTION);
-      CHECK(symbols.at(1 + sections.size() + it).shndx == elf.sections[asmb::debugSections[it]]->get_index());
+      CHECK(symbols.at(1 + sections.size() + it).shndx == elf.sections[pepp::bts::debugSections[it]]->get_index());
     }
     CHECK(symbols[named].name == "a");
     CHECK(symbols[named].bind == ELFIO::STB_GLOBAL);
@@ -704,14 +704,14 @@ x:.WORD loop
     CHECK(relocations_of(elf, ".rela.data", symbols) == std::vector<Rela>{{2, ".text", abs16, 3}});
 
     // The source unit, then the listing unit, each with one sequence per section starting at offset 0.
-    const auto rela_line = std::string(".rela") + asmb::debugLineSection;
+    const auto rela_line = std::string(".rela") + debugLineSection;
     REQUIRE(elf.sections[rela_line] != nullptr);
-    CHECK(elf.sections[rela_line]->get_info() == elf.sections[asmb::debugLineSection]->get_index());
+    CHECK(elf.sections[rela_line]->get_info() == elf.sections[debugLineSection]->get_index());
     const auto line_relocations = relocations_of(elf, rela_line, symbols);
     REQUIRE(line_relocations.size() == 4);
     for (size_t it = 0; it < line_relocations.size(); ++it)
       CHECK(line_relocations[it] == Rela{line_relocations[it].offset, it % 2 == 0 ? ".text" : ".data", abs16, 0});
-    const auto *line_section = elf.sections[asmb::debugLineSection];
+    const auto *line_section = elf.sections[debugLineSection];
     const auto line_bytes = bits::span<const u8>(reinterpret_cast<const u8 *>(line_section->get_data()),
                                                  static_cast<size_t>(line_section->get_size()));
     const auto source_unit = parse_line_program_unit<ElfEndian::be>(line_bytes, 0);
@@ -721,8 +721,8 @@ x:.WORD loop
           std::vector<Rela>{{13, ".text", abs16, 0}, {17, ".data", abs16, 0}});
     // The source unit's abbreviation offset, DW_AT_stmt_list, DW_AT_ranges, and DW_AT_macros, then the addresses of
     // main, mid, loop, and x. The listing unit follows with only an abbreviation offset and DW_AT_stmt_list.
-    const auto *info_section = elf.sections[asmb::debugInfoSection];
-    const auto *abbrev_section = elf.sections[asmb::debugAbbrevSection];
+    const auto *info_section = elf.sections[debugInfoSection];
+    const auto *abbrev_section = elf.sections[debugAbbrevSection];
     const auto info_bytes = bits::span<const u8>(reinterpret_cast<const u8 *>(info_section->get_data()),
                                                  static_cast<size_t>(info_section->get_size()));
     const auto abbrev_bytes = bits::span<const u8>(reinterpret_cast<const u8 *>(abbrev_section->get_data()),
@@ -735,20 +735,18 @@ x:.WORD loop
     // Zero the offsets of the symbol relocations, which depend on the lengths of earlier names.
     for (size_t it = 4; it < 8; ++it) info_relocations[it].offset = 0;
     CHECK(info_relocations ==
-          std::vector<Rela>{
-              {8, asmb::debugAbbrevSection, abs32, 0},
-              {13, asmb::debugLineSection, abs32, 0},
-              {17, asmb::debugRnglistsSection, abs32, sizeof(PackedRangeListHeader<ElfEndian::be>)},
-              {21, asmb::debugMacroSection, abs32, 0},
-              {0, ".text", abs16, 0},
-              {0, ".text", abs16, 3},
-              {0, ".text", abs16, 3},
-              {0, ".data", abs16, 2},
-              {listing_unit + 8, asmb::debugAbbrevSection, abs32, 0},
-              {listing_unit + 13, asmb::debugLineSection, abs32, static_cast<Addend>(source_unit->next_unit)}});
+          std::vector<Rela>{{8, debugAbbrevSection, abs32, 0},
+                            {13, debugLineSection, abs32, 0},
+                            {17, debugRnglistsSection, abs32, sizeof(PackedRangeListHeader<ElfEndian::be>)},
+                            {21, debugMacroSection, abs32, 0},
+                            {0, ".text", abs16, 0},
+                            {0, ".text", abs16, 3},
+                            {0, ".text", abs16, 3},
+                            {0, ".data", abs16, 2},
+                            {listing_unit + 8, debugAbbrevSection, abs32, 0},
+                            {listing_unit + 13, debugLineSection, abs32, static_cast<Addend>(source_unit->next_unit)}});
     // The macro unit's debug_line_offset follows its version and flags.
-    CHECK(relocations_of(elf, ".rela.debug_macro", symbols) ==
-          std::vector<Rela>{{3, asmb::debugLineSection, abs32, 0}});
+    CHECK(relocations_of(elf, ".rela.debug_macro", symbols) == std::vector<Rela>{{3, debugLineSection, abs32, 0}});
 
     // Ensure that the listing rows are assigned section-relative offsets.
     const auto input = to_input_elf(*result.elf());

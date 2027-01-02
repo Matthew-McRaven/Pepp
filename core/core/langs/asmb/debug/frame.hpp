@@ -19,8 +19,8 @@
 #include <optional>
 #include "core/compile/symbol/entry.hpp"
 #include "core/formats/dwarf/call_frame.hpp"
+#include "core/formats/dwarf/sections.hpp"
 #include "core/integers.h"
-#include "core/langs/asmb/debug/sections.hpp"
 #include "core/langs/asmb/debug/sized_function.hpp"
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/asmb/object/elf_symbol.hpp"
@@ -29,7 +29,7 @@
 namespace pepp::tc::asmb {
 // Write a CIE and an FDE per function, with a row at each change of MachineIR::cfa_offset (Section 6.4).
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-void write_call_frames(DwarfOutput<B, E> &out, const pepp::bts::CommonInformationEntry &cie,
+void write_call_frames(pepp::bts::DwarfOutput<B, E> &out, const pepp::bts::CommonInformationEntry &cie,
                        bits::span<const detail::SizedFunction> functions, const AddressTable &addrs) {
   using enum pepp::bts::CallFrameOpcodes;
   using Writer = pepp::bts::CallFrameEntryWriter<E>;

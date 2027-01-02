@@ -25,11 +25,11 @@
 #include "core/compile/ir_machine/line/macro.hpp"
 #include "core/compile/macro/macro_table.hpp"
 #include "core/formats/dwarf/macro.hpp"
+#include "core/formats/dwarf/sections.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb/debug/line.hpp"
-#include "core/langs/asmb/debug/sections.hpp"
 
 namespace pepp::tc::asmb {
 namespace detail {
@@ -43,7 +43,7 @@ std::expected<std::shared_ptr<MacroDefinition>, std::string> parse_define_string
 // Write a macro unit into .debug_macro and return its offset. source_unit is the source's offset in .debug_line. The
 // macros are written in vector order.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-size_t write_macro_unit(DwarfOutput<B, E> &out, size_t source_unit, DebugFileTable &file_table,
+size_t write_macro_unit(pepp::bts::DwarfOutput<B, E> &out, size_t source_unit, DebugFileTable &file_table,
                         const std::vector<const InlineMacroDefinition *> &macros) {
   // Refer to the source unit, so that DW_MACRO_start_file names the source rather than the listing.
   pepp::bts::MacroUnitWriter<E> unit(out.macro.data, static_cast<u32>(source_unit));
@@ -75,7 +75,7 @@ struct DebugMacro {
 // 6.3.2.4). A DW_MACRO_undef removes the earlier definitions of its name.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 std::expected<std::vector<DebugMacro>, std::string> read_macros(const pepp::bts::PackedElf<B, E> &elf) {
-  const auto data = pepp::bts::section_bytes(elf, debugMacroSection);
+  const auto data = pepp::bts::section_bytes(elf, pepp::bts::debugMacroSection);
   std::vector<DebugMacro> ret;
   for (const auto &unit : pepp::bts::MacroUnitReader<E>(data)) {
     if (!unit) return std::unexpected(unit.error());

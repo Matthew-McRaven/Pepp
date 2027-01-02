@@ -24,9 +24,9 @@
 #include <vector>
 #include "core/formats/dwarf/line_program.hpp"
 #include "core/formats/dwarf/line_table.hpp"
+#include "core/formats/dwarf/sections.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb/context.hpp"
-#include "core/langs/asmb/debug/sections.hpp"
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/asmb/object/elf_output.hpp"
 #include "core/langs/asmb/object/listing.hpp"
@@ -99,8 +99,8 @@ std::vector<pepp::bts::LineRow> assembly_line_rows(const std::vector<Section> &p
 
 // Append a line program to .debug_line and return its offset. Advances assume the linker does not apply relaxations.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-size_t write_line_program(DwarfOutput<B, E> &out, std::string_view name, bits::span<const std::string> other_files,
-                          bits::span<const pepp::bts::LineRow> rows) {
+size_t write_line_program(pepp::bts::DwarfOutput<B, E> &out, std::string_view name,
+                          bits::span<const std::string> other_files, bits::span<const pepp::bts::LineRow> rows) {
   pepp::bts::LineProgramWriter<E> writer(out.line.data,
                                          detail::debug_line_header(out.address_size, out.directory, name, other_files));
   for (size_t first = 0, last = 0; first < rows.size(); first = last) {

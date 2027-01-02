@@ -40,6 +40,8 @@ struct SectionedAddress {
   std::string symbol;
   // An offset in the symbol's section (e.g., where a block starts). Callers must set it before writing the unit.
   u64 offset = 0;
+  // The ELF index of the symbol's section. Callers relocating the address must set it before writing the unit.
+  u16 section = 0;
 };
 // Takes only DW_FORM_data4. Callers must replace it with a number before writing the unit.
 struct SymbolSize {
@@ -62,11 +64,12 @@ struct FrameObject {
   u32 alignment = 1;
 };
 
-// Offsets in the symbol's section (Section 2.17.3). Takes only DW_FORM_sec_offset. Callers must replace it before
-// writing.
+// Offsets in the symbol's section (Section 2.17.3). Takes only DW_FORM_sec_offset.
 struct RangeList {
   std::string symbol;
   std::vector<core::Interval<u64>> ranges;
+  // The ELF index of the symbol's section. Callers must set it before writing the unit.
+  u16 section = 0;
 };
 
 // Takes only DW_FORM_udata. Callers must replace this source table ID with a file number before writing the unit.

@@ -23,11 +23,11 @@
 #include <stdexcept>
 #include "core/compile/ir_machine/line/directive.hpp"
 #include "core/compile/symbol/entry.hpp"
+#include "core/formats/dwarf/sections.hpp"
 #include "core/formats/elf/enums_sections.hpp"
 #include "core/formats/elf/packed_access_relocations.hpp"
 #include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/formats/elf/packed_ops.hpp"
-#include "core/langs/asmb/debug/sections.hpp"
 #include "core/langs/asmb/object/elf_symbol.hpp"
 #include "spdlog/spdlog.h"
 
@@ -236,8 +236,8 @@ void reserve_debug_sections(PackedGrowableElfFile<B, E> &elf, const pepp::tc::as
     const auto index = add_named_section(elf, name, SectionTypes::SHT_PROGBITS);
     elf.section_headers[index].sh_addralign = 1;
   };
-  for (const auto *name : pepp::tc::asmb::debugSections) reserve(name);
-  if (files.cie) reserve(pepp::tc::asmb::debugFrameSection);
+  for (const auto *name : pepp::bts::debugSections) reserve(name);
+  if (files.cie) reserve(pepp::bts::debugFrameSection);
 }
 
 template <ElfBits B, ElfEndian E>

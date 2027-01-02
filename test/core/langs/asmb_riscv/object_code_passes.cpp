@@ -97,7 +97,7 @@ TEST_CASE("RISCV ASM DWARF 5 .debug_line output",
     REQUIRE(sec != nullptr);
     return bits::span<const u8>(reinterpret_cast<const u8 *>(sec->get_data()), static_cast<size_t>(sec->get_size()));
   };
-  const auto encoded = bytes_of(pepp::tc::asmb::debugLineSection);
+  const auto encoded = bytes_of(pepp::bts::debugLineSection);
 
   const auto source = pepp::bts::parse_line_program_unit<pepp::bts::ElfEndian::le>(encoded, 0);
   REQUIRE(source.has_value());
@@ -119,7 +119,7 @@ TEST_CASE("RISCV ASM DWARF 5 .debug_line output",
   CHECK(listing->next_unit == encoded.size());
 
   // The compilation unit is named after the source unit's file
-  const auto *info = elf.sections[pepp::tc::asmb::debugInfoSection];
+  const auto *info = elf.sections[pepp::bts::debugInfoSection];
   REQUIRE(info != nullptr);
   const auto info_bytes = std::string_view(info->get_data(), info->get_size());
   CHECK(info_bytes.find("prog.s") != std::string_view::npos);

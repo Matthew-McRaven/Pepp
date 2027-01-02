@@ -26,8 +26,8 @@
 #include <fmt/ranges.h>
 #include "./helpers.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/langs/asmb/debug/sections.hpp"
 #include "core/driver/executable.hpp"
+#include "core/formats/dwarf/sections.hpp"
 #include "core/langs/ldscript/parser.hpp"
 #include "core/link/linker_passes.hpp"
 #include "spdlog/spdlog.h"

@@ -30,20 +30,18 @@
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/integers.h"
 
-namespace pepp::tc::asmb {
+namespace pepp::bts {
 
 static inline const auto debugAbbrevSection = ".debug_abbrev";
 static inline const auto debugInfoSection = ".debug_info";
 static inline const auto debugLineSection = ".debug_line";
 static inline const auto debugMacroSection = ".debug_macro";
 static inline const auto debugRnglistsSection = ".debug_rnglists";
-// The sections required by write_debug_info(). Only assembly source fills .debug_macro.
+// The sections required by DwarfOutput. Only assembly source fills .debug_macro.
 static inline const std::array<const char *, 5> debugSections{debugAbbrevSection, debugInfoSection, debugLineSection,
-                                                               debugRnglistsSection, debugMacroSection};
+                                                              debugRnglistsSection, debugMacroSection};
 // The call frame information of compiled functions. Assembly source gets no such section.
 static inline const auto debugFrameSection = ".debug_frame";
-// The producer named by DW_AT_producer.
-static inline const auto debugProducer = "Pepp";
 
 namespace detail {
 // An address or offset at `offset` in a DWARF section, relocated against the STT_SECTION symbol of `section`.
@@ -58,16 +56,15 @@ struct SectionRelocation {
 struct DwarfSection {
   const char *name;
   u16 index;
-  pepp::bts::AStorage &data;
+  AStorage &data;
   // Written to .rela<name> by DwarfOutput::relocate.
   std::vector<SectionRelocation> relocations;
 };
 
 // Writes .rela<name of target>, relocating each entry against its requested section's symbol.
-template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-void write_section_relocations(pepp::bts::PackedGrowableElfFile<B, E> &elf, u16 rel_target_shndx, std::string_view name,
+template <ElfBits B, ElfEndian E>
+void write_section_relocations(PackedGrowableElfFile<B, E> &elf, u16 rel_target_shndx, std::string_view name,
                                const std::vector<SectionRelocation> &relocations) {
-  using namespace pepp::bts;
   if (relocations.empty()) return;
   u16 symtab = 0;
   for (u16 it = 1; it < elf.section_headers.size() && symtab == 0; ++it)
@@ -83,7 +80,7 @@ void write_section_relocations(pepp::bts::PackedGrowableElfFile<B, E> &elf, u16 
         section_symbol.at(symbol.st_shndx) = static_cast<u32>(it.index());
   }
   const auto rela = add_named_rela(elf, ".rela" + std::string(name), symtab, rel_target_shndx);
-  elf.section_headers[rela].sh_flags = bits::to_underlying(pepp::bts::SectionFlags::SHF_INFO_LINK);
+  elf.section_headers[rela].sh_flags = bits::to_underlying(SectionFlags::SHF_INFO_LINK);
   elf.section_headers[rela].sh_addralign = sizeof(word<B>);
   PackedRelocationWriter<B, E> writer(elf, rela);
   for (const auto &[offset, section, addend, type] : relocations) {
@@ -94,16 +91,16 @@ void write_section_relocations(pepp::bts::PackedGrowableElfFile<B, E> &elf, u16 
 }
 } // namespace detail
 
-// The ELF file and DWARF sections written by write_debug_info.
-template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E> struct DwarfOutput {
-  // Throws if sections_to_elf did not reserve every section in debugSections.
-  DwarfOutput(pepp::bts::PackedGrowableElfFile<B, E> &file, u8 address_size, u32 address_relocation,
-              u32 offset_relocation, std::string_view directory)
+// The DWARF sections of an ELF file being written.
+template <ElfBits B, ElfEndian E> struct DwarfOutput {
+  // Throws if the file lacks a section in debugSections.
+  DwarfOutput(PackedGrowableElfFile<B, E> &file, u8 address_size, u32 address_relocation, u32 offset_relocation,
+              std::string_view directory)
       : file(file), address_size(address_size), address_relocation(address_relocation),
         offset_relocation(offset_relocation), directory(directory), abbrev(reserved(debugAbbrevSection)),
         info(reserved(debugInfoSection)), line(reserved(debugLineSection)), rnglists(reserved(debugRnglistsSection)),
         macro(reserved(debugMacroSection)) {
-    if (pepp::bts::find_named_section(file, debugFrameSection) != 0) frame.emplace(reserved(debugFrameSection));
+    if (find_named_section(file, debugFrameSection) != 0) frame.emplace(reserved(debugFrameSection));
   }
 
   // Write the .rela section of each DWARF section that has relocations.
@@ -112,21 +109,21 @@ template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E> struct DwarfOutput {
       if (section) detail::write_section_relocations<B, E>(file, section->index, section->name, section->relocations);
   }
 
-  pepp::bts::PackedGrowableElfFile<B, E> &file;
+  PackedGrowableElfFile<B, E> &file;
   u8 address_size;
   // The machine's relocation types for address fields and section-offset fields.
   u32 address_relocation, offset_relocation;
   // DW_AT_comp_dir, and the directory of every line program.
   std::string_view directory;
   detail::DwarfSection abbrev, info, line, rnglists, macro;
-  // Set only if sections_to_elf() reserved debugFrameSection.
+  // Set only if the file has debugFrameSection.
   std::optional<detail::DwarfSection> frame;
 
 private:
   detail::DwarfSection reserved(const char *name) const {
-    const auto index = pepp::bts::find_named_section(file, name);
-    if (index == 0) throw std::logic_error(std::string("sections_to_elf did not reserve ") + name);
+    const auto index = find_named_section(file, name);
+    if (index == 0) throw std::logic_error(std::string("DwarfOutput: the file has no section ") + name);
     return {name, index, *file.section_data[index]};
   }
 };
-} // namespace pepp::tc::asmb
+} // namespace pepp::bts
