@@ -29,6 +29,7 @@
 #include "core/compile/symbol/symbol_table.hpp"
 #include "core/formats/elf/enums.hpp"
 #include "core/langs/asmb/debug_info.hpp"
+#include "core/langs/asmb/elf_symbol.hpp"
 #include "core/langs/asmb/object_code.hpp"
 #include "core/langs/asmb/object_code_error.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"

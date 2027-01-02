@@ -175,7 +175,7 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag, std::vecto
   }
 
   // Establish flat_map invariant, which is that the container is sorted.
-  std::sort(ret.container.begin(), ret.container.end(), detail::IRComparator<Address>{});
+  std::ranges::sort(ret.container, {}, &IRMemoryAddressPair<Address>::first);
 
   // Resolve all values of symbol-only lines, and give each a size-0 entry that places it in its section.
   std::vector<IRMemoryAddressPair<Address>> symbol_lines;
@@ -204,7 +204,7 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag, std::vecto
     }
   }
   ret.container.insert(ret.container.end(), symbol_lines.begin(), symbol_lines.end());
-  std::sort(ret.container.begin(), ret.container.end(), detail::IRComparator<Address>{});
+  std::ranges::sort(ret.container, {}, &IRMemoryAddressPair<Address>::first);
   return ret;
 }
 

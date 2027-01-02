@@ -29,4 +29,6 @@ u64 elf_size_of(const core::symbol::Entry &entry) noexcept;
 u64 elf_value_of(const core::symbol::Entry &entry) noexcept;
 // Returns a section header index, or SHN_UNDEF, SHN_ABS or SHN_COMMON.
 u16 elf_section_of(const core::symbol::Entry &entry) noexcept;
+// Returns true if the symbol has Local binding and a ".L" prefix.
+bool is_local_label(const core::symbol::Entry &entry) noexcept;
 } // namespace pepp::tc::asmb

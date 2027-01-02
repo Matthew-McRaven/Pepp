@@ -27,7 +27,6 @@
 #include "core/formats/elf/packed_access_relocations.hpp"
 #include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/formats/elf/packed_ops.hpp"
-#include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/debug_sections.hpp"
 #include "core/langs/asmb/elf_symbol.hpp"
 #include "spdlog/spdlog.h"

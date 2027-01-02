@@ -14,7 +14,6 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
-#include <optional>
 #include <string>
 #include "core/integers.h"
 #include "core/langs/expr/value.hpp"

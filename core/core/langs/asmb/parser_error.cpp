@@ -27,11 +27,9 @@ std::string pepp::tc::asmb::to_string(NullaryError err) {
   case NullaryError::Argument_ExpectedString: return "argument must be a string";
   case NullaryError::Argument_SymbolicEquate: return "an .EQUATE must be constant or previously-EQUATE'd symbol";
   case NullaryError::Argument_Exceeded4Bytes: return "argument exceeds 4 bytes";
-  case NullaryError::Section_StringName: return ".SECTION name must be a string";
-  case NullaryError::Section_TwoArgs: return ".SECTION requires two arguments";
-  case NullaryError::Section_StringFlags: return ".SECTION flags must be a string";
-  case NullaryError::SymbolDeclaration_Required: return "requires a symbol declaration";
   case NullaryError::SymbolDeclaration_Forbidden: return "does not allow a symbol declaration";
+  case NullaryError::SymbolDeclaration_TooLong: return "symbol declaration too long";
+  case NullaryError::Token_MissingComma: return "expected ','";
   case NullaryError::Token_MissingNewline: return "expected a newline";
   case NullaryError::Conditional_UnmatchedEndif: return "unmatched .ENDIF directive";
   case NullaryError::Conditional_UnmatchedElseif: return "unmatched .ELSEIF directive";
@@ -51,7 +49,10 @@ std::string pepp::tc::asmb::to_string(NullaryError err) {
   case NullaryError::AddressingMode_Required: return "addressing mode required for this instruction";
   case NullaryError::AddressingMode_Invalid: return "invalid addressing mode";
   case NullaryError::AddressingMode_Missing: return "expected addressing mode";
-  case NullaryError::SymbolDeclaration_TooLong: return "symbol declaration too long";
+  case NullaryError::Section_StringName: return ".SECTION name must be a string";
+  case NullaryError::Section_TwoArgs: return ".SECTION requires two arguments";
+  case NullaryError::Section_StringFlags: return ".SECTION flags must be a string";
+  case NullaryError::SymbolDeclaration_Required: return "requires a symbol declaration";
   case NullaryError::Alignment_NotPowerOfTwo: return "alignment must be a power of two";
   case NullaryError::Alignment_TooLarge: return "alignment must be at most 2^31";
   case NullaryError::Operand_ExpectedRD: return "expected register rd";
@@ -61,7 +62,6 @@ std::string pepp::tc::asmb::to_string(NullaryError err) {
   case NullaryError::Operand_ExpectedImm: return "expected immediate operand";
   case NullaryError::Operand_ExpectedFenceOrdering: return "expected fence ordering of 'iorw' or '0'";
   case NullaryError::Section_MissingName: return "expected a section name";
-  case NullaryError::Token_MissingComma: return "expected ','";
   }
   PEPP_UNREACHABLE();
 }

@@ -72,7 +72,8 @@ pepp::tc::asmb::Parser::Input::Input(support::SeekableData &&data, const LexerOp
                                      std::optional<support::SourceLocation> instantiation_location)
     : lexer(std::move(data), options, file), tokens(lexer), instantiation_location(instantiation_location) {}
 
-pepp::tc::asmb::Parser::Parser(Context &ctx, support::SeekableData &&data, Options options, support::SourceFileID file)
+pepp::tc::asmb::Parser::Parser(Context &ctx, support::SeekableData &&data, ParserOptions options,
+                               support::SourceFileID file)
     : _ctx(ctx), _options(std::move(options)) {
   _inputs.emplace(std::move(data), _options.lexer, file);
 }

@@ -43,7 +43,7 @@ struct MacroDefinition;
 namespace pepp::tc::asmb {
 
 // Syntax and target facts that differ between the assemblers.
-struct Options {
+struct ParserOptions {
   LexerOptions lexer;
   // The default type must be as wide as an address.
   expr::Options expressions;
@@ -62,13 +62,11 @@ public:
   std::span<MachineIR *const> parse(DiagnosticTable &);
 
 protected:
-  Parser(Context &ctx, support::SeekableData &&data, Options options, support::SourceFileID file);
+  Parser(Context &ctx, support::SeekableData &&data, ParserOptions options, support::SourceFileID file);
 
-  // In your implementations, you should call the shared parse_directive() for those which are shared across all
-  // architectures. Afterwards, parse directives with special syntax or semantics for your targets. Return nullptr for a
-  // directive which does not exist, and throw an error when there is a syntax or semantic error. Returns nullptr to try
-  // the shared directives, and throws to reject the name. Names are uppercase. If the line declares a symbol, then a
-  // pointer to it.
+  // Parse a directive with special syntax or semantics for the target. Returns nullptr to try the shared directives,
+  // and throws to reject the name or its arguments. The name is upper case, and the symbol is null unless the line
+  // declares one.
   virtual MachineIR *parse_target_directive(std::string_view name, core::symbol::Entry *symbol) = 0;
   // Returns nullptr if the line does not start with an identifier. For an unknown name, throws or returns nullptr.
   virtual MachineIR *parse_instruction(DiagnosticTable &) = 0;
@@ -151,7 +149,7 @@ private:
   MachineIR *parse_elseif();
   MachineIR *parse_else();
   MachineIR *parse_endif();
-  // Parse `.file NUMBER NAME`. Reject the directory and MD5 operands added by GNU as for DWARF 5.
+  // Parse `.file [NUMBER] NAME`. Reject the directory and MD5 operands added by GNU as for DWARF 5.
   MachineIR *parse_file();
   // Parse `.loc FILE LINE [COLUMN]`. Reject the options of GNU as (e.g., is_stmt).
   MachineIR *parse_loc();
@@ -180,7 +178,7 @@ private:
   // Returns the outermost instantiation's location in a macro expansion, otherwise the given location.
   support::SourceLocation diagnostic_location(const support::SourceLocation &location);
 
-  const Options _options;
+  const ParserOptions _options;
   std::stack<Input> _inputs;
   // The location counter (`.`) of the line being parsed. Null until the line uses it.
   core::symbol::Entry *_location_counter = nullptr;

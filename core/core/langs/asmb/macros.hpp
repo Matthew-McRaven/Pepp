@@ -39,7 +39,7 @@ struct MacroComments {
 // Replace each macro instantiation with its lines, and drop macro definitions unless listing them is requested. An
 // instantiation's symbol goes on its own line before its lines. Modifies function nodes in place.
 std::vector<MachineIR *> flatten_macros(Context &ctx, std::span<MachineIR *const> program,
-                                        std::optional<MacroComments> comments = std::nullopt);
+                                        const std::optional<MacroComments> &comments = std::nullopt);
 // Return each .MACRO in an unflattened program, in source order. After flattening, a definition inside an expansion
 // has the location of the outermost instantiation.
 std::vector<const InlineMacroDefinition *> defined_macros(std::span<MachineIR *const> program);

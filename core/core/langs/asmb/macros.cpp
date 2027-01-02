@@ -14,7 +14,6 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/asmb/macros.hpp"
-#include <deque>
 #include <fmt/ranges.h>
 #include <ranges>
 #include "core/compile/ir_machine/attr/comment.hpp"
@@ -29,71 +28,87 @@
 #include "core/compile/symbol/entry.hpp"
 #include "core/langs/asmb/context.hpp"
 
-std::vector<pepp::tc::MachineIR *> pepp::tc::asmb::flatten_macros(Context &ctx, std::span<MachineIR *const> program,
-                                                                  std::optional<MacroComments> comments) {
+namespace pepp::tc::asmb {
+namespace {
+// Returns a comment line holding a copy of the text.
+CommentLine *make_comment_line(Context &ctx, std::string_view text) {
+  return ctx.make_line<CommentLine>(Comment(ctx.arena().copy_text(text)));
+}
+
+// Returns a definition's source as comment lines.
+std::vector<MachineIR *> definition_lines(Context &ctx, const InlineMacroDefinition &definition) {
   std::vector<MachineIR *> ret;
-  // Nested expansions are pushed to the front of the queue so they can be recursively flattened.
-  std::deque<MachineIR *> work_queue(program.begin(), program.end());
+  // A leading space becomes the comment leader. Otherwise, the leader is prepended.
+  for (const auto row : std::views::split(definition.source, '\n')) {
+    std::string_view text(row.begin(), row.end());
+    if (text.starts_with(' ')) text.remove_prefix(1);
+    auto *comment = make_comment_line(ctx, text);
+    comment->location = definition.location;
+    ret.emplace_back(comment);
+  }
+  return ret;
+}
+
+// Returns the lines replacing an instantiation. The caller must flatten any macros among them.
+std::vector<MachineIR *> expansion_lines(Context &ctx, const MacroInstantiation &instantiation,
+                                         const std::optional<MacroComments> &comments) {
+  using namespace bits;
+  std::vector<MachineIR *> ret;
+  if (const auto symbol = instantiation.typed_attribute<SymbolDeclaration>(); symbol)
+    ret.emplace_back(ctx.make_line<SymbolLine>(SymbolDeclaration{symbol->entry}));
+  // Allow individual macros to opt out of start/end comments
+  const bool enable_comments =
+      comments && !any(instantiation.line_flags & MachineIR::Flags::ExpansionCommentsSuppressed);
   // The leader only reserves the comment's column, since the comment line adds its own.
   const std::string leader(1, comments ? comments->comment_leader : ' ');
-  const auto comment_line = [&ctx](std::string_view text) {
-    return ctx.make_line<CommentLine>(Comment(ctx.arena().copy_text(text)));
-  };
-  while (!work_queue.empty()) {
-    auto *line = work_queue.front();
-    work_queue.pop_front();
+  if (enable_comments) {
+    const auto comment = instantiation.typed_attribute<Comment>();
+    const auto args = fmt::format("{}", fmt::join(instantiation.arguments, comments->argument_separator));
+    auto start = comments->columns(leader, instantiation.macro->name, args,
+                                   comment ? fmt::format("{}{}", leader, comment->value) : "");
+    ret.emplace_back(make_comment_line(ctx, start.substr(1)));
+  }
+  // Omit the EmptyLine parsed from a line marker at the end of the body.
+  const auto &body = instantiation.lines;
+  const bool trailing_empty_line = !body.empty() && body.back()->type() == EmptyLine::TYPE;
+  ret.insert(ret.end(), body.begin(), body.end() - (trailing_empty_line ? 1 : 0));
+  if (enable_comments) {
+    auto end = comments->columns(leader, "End " + instantiation.macro->name, "", "");
+    ret.emplace_back(make_comment_line(ctx, end.substr(1)));
+  }
+  // Rows in a macro body are not rows of the original source file. Map the inner lines back to the source.
+  const auto *scope = instantiation.typed_attribute<DebugScope>();
+  for (auto *line : ret) {
+    line->location = instantiation.location;
+    if (scope) line->insert<DebugScope>(ctx.arena(), scope->id);
+  }
+  return ret;
+}
+} // namespace
+} // namespace pepp::tc::asmb
+
+std::vector<pepp::tc::MachineIR *> pepp::tc::asmb::flatten_macros(Context &ctx, std::span<MachineIR *const> program,
+                                                                  const std::optional<MacroComments> &comments) {
+  std::vector<MachineIR *> ret;
+  for (auto *line : program) {
     switch (line->type()) {
-    case InlineMacroDefinition::TYPE: {
-      if (!comments || !comments->list_definition) continue;
-      // A leading space becomes the comment leader. Otherwise, the leader is prepended.
-      const auto *definition = static_cast<const InlineMacroDefinition *>(line);
-      for (const auto row : std::views::split(definition->source, '\n')) {
-        std::string_view text(row.begin(), row.end());
-        if (text.starts_with(' ')) text.remove_prefix(1);
-        auto comment = comment_line(text);
-        comment->location = definition->location;
-        ret.emplace_back(comment);
+    case InlineMacroDefinition::TYPE:
+      if (comments && comments->list_definition) {
+        const auto comment_lines = definition_lines(ctx, *static_cast<const InlineMacroDefinition *>(line));
+        ret.insert(ret.end(), comment_lines.begin(), comment_lines.end());
       }
-      continue;
-    }
+      break;
     case MachineFunction::TYPE: {
       auto *function = static_cast<MachineFunction *>(line);
       function->lines = ctx.arena().copy_array<MachineIR *>(flatten_macros(ctx, function->lines, comments));
       ret.emplace_back(function);
-      continue;
+      break;
     }
     case MacroInstantiation::TYPE: {
-      // The symbol, an opening comment, the body, and a closing comment.
-      using namespace bits;
-      const auto *macro = static_cast<const MacroInstantiation *>(line);
-      std::vector<MachineIR *> expansion;
-      if (const auto symbol = macro->typed_attribute<SymbolDeclaration>(); symbol)
-        expansion.emplace_back(ctx.make_line<SymbolLine>(SymbolDeclaration{symbol->entry}));
-      // Allow individual macros to opt out of start/end comments
-      const bool enable_comments = comments && !any(macro->line_flags & MachineIR::Flags::ExpansionCommentsSuppressed);
-      if (enable_comments) {
-        const auto comment = macro->typed_attribute<Comment>();
-        const auto args = fmt::format("{}", fmt::join(macro->arguments, comments->argument_separator));
-        auto start = comments->columns(leader, macro->macro->name, args,
-                                       comment ? fmt::format("{}{}", leader, comment->value) : "");
-        expansion.emplace_back(comment_line(start.substr(1)));
-      }
-      // Drop the body's final newline for nicer listing output.
-      const auto &body = macro->lines;
-      const bool trailing_newline = !body.empty() && body.back()->type() == EmptyLine::TYPE;
-      expansion.insert(expansion.end(), body.begin(), body.end() - (trailing_newline ? 1 : 0));
-      if (enable_comments) {
-        auto end = comments->columns(leader, "End " + macro->macro->name, "", "");
-        expansion.emplace_back(comment_line(end.substr(1)));
-      }
-      // Rows in a macro body are not rows of the original source file. Map the inner lines back to the source.
-      const auto *scope = macro->typed_attribute<DebugScope>();
-      for (const auto &expanded : expansion) {
-        expanded->location = macro->location;
-        if (scope) expanded->insert<DebugScope>(ctx.arena(), scope->id);
-      }
-      work_queue.insert(work_queue.begin(), expansion.begin(), expansion.end());
-      continue;
+      const auto *instantiation = static_cast<const MacroInstantiation *>(line);
+      const auto flat_lines = flatten_macros(ctx, expansion_lines(ctx, *instantiation, comments), comments);
+      ret.insert(ret.end(), flat_lines.begin(), flat_lines.end());
+      break;
     }
     default: ret.emplace_back(line);
     }

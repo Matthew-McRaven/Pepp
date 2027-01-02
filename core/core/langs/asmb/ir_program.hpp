@@ -43,18 +43,7 @@ struct Section {
 };
 
 template <typename Address> using IRMemoryAddressPair = std::pair<const MachineIR *, Address>;
-namespace detail {
-// Orders entries by the line's pointer alone.
-template <typename Address> struct IRComparator {
-  bool operator()(const IRMemoryAddressPair<Address> &lhs, const IRMemoryAddressPair<Address> &rhs) const {
-    return lhs.first < rhs.first;
-  }
-  bool operator()(MachineIR *const lhs, MachineIR *const &rhs) const { return lhs < rhs; }
-  bool operator()(const MachineIR *const lhs, const MachineIR *const &rhs) const { return lhs < rhs; }
-};
-} // namespace detail
-template <typename Address>
-using IRMemoryAddressTable = fc::flat_map<std::vector<IRMemoryAddressPair<Address>>, detail::IRComparator<Address>>;
+template <typename Address> using IRMemoryAddressTable = fc::flat_map<std::vector<IRMemoryAddressPair<Address>>>;
 
 // Replace each function node with its lines.
 std::vector<MachineIR *> flatten_functions(std::span<MachineIR *const> program);

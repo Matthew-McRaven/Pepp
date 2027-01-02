@@ -24,7 +24,6 @@
 #include "core/compile/ir_machine/attr/symbol.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/symbol_table.hpp"
-#include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/elf_symbol.hpp"
 
 namespace {

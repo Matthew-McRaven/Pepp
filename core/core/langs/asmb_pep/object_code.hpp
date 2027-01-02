@@ -16,6 +16,7 @@
  */
 
 #pragma once
+#include <optional>
 #include "core/compile/ir_machine/line/macro.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb/elf_output.hpp"

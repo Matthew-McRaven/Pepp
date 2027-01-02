@@ -18,6 +18,7 @@
 #pragma once
 #include <core/compile/symbol/entry.hpp>
 #include <map>
+#include <optional>
 #include <span>
 #include <zpp_bits.h>
 #include "core/arch/riscv/isa/rv_extensions.hpp"

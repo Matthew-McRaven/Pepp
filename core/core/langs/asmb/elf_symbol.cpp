@@ -76,3 +76,7 @@ u16 pepp::tc::asmb::elf_section_of(const core::symbol::Entry &entry) noexcept {
   else if (std::holds_alternative<Common>(value)) return bits::to_underlying(SHN_COMMON);
   return bits::to_underlying(SHN_UNDEF);
 }
+
+bool pepp::tc::asmb::is_local_label(const core::symbol::Entry &entry) noexcept {
+  return entry.binding == core::symbol::Binding::Local && entry.name.starts_with(".L");
+}

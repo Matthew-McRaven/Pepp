@@ -24,6 +24,7 @@
 #include "core/compile/ir_machine/operand.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/symbol_table.hpp"
+#include "core/langs/asmb/elf_symbol.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_riscv/ir_lines.hpp"
 

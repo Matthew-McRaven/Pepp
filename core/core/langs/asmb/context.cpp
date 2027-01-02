@@ -21,7 +21,6 @@
 #include <stdexcept>
 #include <string>
 #include "core/compile/ir_machine/line/function.hpp"
-#include "core/compile/symbol/entry.hpp"
 
 namespace pepp::tc::asmb {
 
@@ -62,9 +61,5 @@ core::symbol::Entry *Context::local_symbol() {
 
 std::span<MachineIR *const> Context::lines() const noexcept { return _lines; }
 void Context::append_line(MachineIR *line) { _lines.push_back(line); }
-
-bool is_local_label(const core::symbol::Entry &entry) noexcept {
-  return entry.binding == core::symbol::Binding::Local && entry.name.starts_with(".L");
-}
 
 } // namespace pepp::tc::asmb
