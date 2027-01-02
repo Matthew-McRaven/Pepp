@@ -20,7 +20,6 @@
 #include "core/compile/source/seekable.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/langs/asmb/debug/line.hpp"
-#include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/asmb/macros.hpp"
 #include "core/langs/asmb/object/listing.hpp"
 #include "core/langs/asmb_riscv/object_code.hpp"
@@ -41,8 +40,7 @@ DriverResult assemble_context(DriverResult result, const asmb::DebugLineFiles &d
   if (formatting.listings.contains(asmb::ListingKind::Assembler))
     comments = asmb::MacroComments{asmb_riscv::format_as_columns, '#', ", ",
                                    formatting.listing_options.list_macro_definitions};
-  const auto expanded = asmb::flatten_macros(ctx, program, comments);
-  auto flattened = asmb::flatten_functions(expanded);
+  auto flattened = asmb::flatten_macros(ctx, program, comments);
   // Leave the flattened lines unchanged, since the listing shows them.
   const auto allocated = asmb_riscv::allocate_commons(result.diagnostics, ctx, flattened);
   auto sections = asmb_riscv::split_to_sections(result.diagnostics, allocated);

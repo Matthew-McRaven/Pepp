@@ -549,9 +549,7 @@ TEST_CASE("Grouping lines into a function", "[scope:core][scope:core.langs][kind
   ctx.make_function(1);
   REQUIRE(ctx.lines().size() == 2);
   CHECK(asmb_pep::format_source(pep::pep10::dialect(), ctx.lines()) == text);
-  const auto expanded = asmb::flatten_macros(ctx, ctx.lines());
-  CHECK(std::ranges::equal(expanded, ctx.lines()));
-  const auto flat = asmb::flatten_functions(expanded);
+  const auto flat = asmb::flatten_macros(ctx, ctx.lines());
   REQUIRE(flat == ungrouped);
   for (u32 i = 0; i < flat.size(); ++i) CHECK(flat[i]->location == location_of(i));
 }

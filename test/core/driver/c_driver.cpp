@@ -16,6 +16,7 @@
  */
 
 #include "core/driver/c_driver.hpp"
+#include <array>
 #include <catch/catch.hpp>
 #include <fmt/format.h>
 #include <fmt/ranges.h>
@@ -40,8 +41,9 @@
 namespace {
 using namespace pepp::tc;
 
-DriverResult compile_string(std::string source, const CDriverOptions &options) {
-  c::CompileContext ctx(pep10_data_layout());
+DriverResult compile_string(std::string source, const CDriverOptions &options,
+                            const DataLayout &layout = pep10_data_layout()) {
+  c::CompileContext ctx(layout);
   c::Preprocessor pp(ctx);
   return compile(ctx, pp, pp.open_string("main.c", std::move(source)), options);
 }
@@ -162,34 +164,47 @@ TEST_CASE("C driver", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
   CHECK(without_object.elf() == nullptr);
 }
 
-TEST_CASE("Source lines of a C program", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
-  const std::string source =
-      "int g(int);\nint f(int n) {\n  int sum;\n  sum = g(n);\n  return\n    sum;\n}\nint h(void) { return 1; }\n";
-  CDriverOptions options{.debug_files = {.source = "main.c"}, .formatting = {.source = true}};
-  auto plain = compile_string(source, options);
-  const auto rows = rows_of(asmb_test::line_tables(plain, "main.c").at(0), 1);
-  std::vector<u32> lines;
-  for (const auto &[address, line] : rows)
-    if (lines.empty() || lines.back() != line) lines.push_back(line);
-  // No row covers line 3, and the whole return statement gets line 5.
-  CHECK(lines == std::vector<u32>{2, 4, 5, 8});
+TEST_CASE("Source lines of a C program", "[scope:core][scope:core.driver][kind:int][arch:*]") {
+  const std::string source = "int g(int);\nvoid k(void);\nint f(int n) {\n  int sum;\n  sum = g(n);\n  k();\n"
+                             "  return\n    sum;\n}\nint h(void) { return 1; }\n";
+  struct Target {
+    std::string_view name;
+    DataLayout layout;
+    DriverOptions assembler_options;
+    std::string_view loc_directive, file_directive;
+  };
+  const std::array targets{
+      Target{"pep10", pep10_data_layout(), Pep10DriverOptions{.debug_files = {.source = "main.s"}}, ".LOC", ".FILE"},
+      Target{"rv32", rv32_data_layout(), RISCVDriverOptions{.debug_files = {.source = "main.s"}}, ".loc", ".file"}};
+  for (const auto &target : targets) {
+    CAPTURE(target.name);
+    CDriverOptions options{.debug_files = {.source = "main.c"}, .formatting = {.source = true}};
+    auto plain = compile_string(source, options, target.layout);
+    const auto rows = rows_of(asmb_test::line_tables(plain, "main.c").at(0), 1);
+    std::vector<u32> lines;
+    for (const auto &[address, line] : rows)
+      if (lines.empty() || lines.back() != line) lines.push_back(line);
+    // No row covers line 4, and the whole return statement gets line 7.
+    CHECK(lines == std::vector<u32>{3, 5, 6, 7, 10});
 
-  options.debug_files.loc_directives = true;
-  auto located = compile_string(source, options);
-  CHECK(rows_of(asmb_test::line_tables(located, "main.c").at(0), 1) == rows);
-  REQUIRE(located.formatted_source.has_value());
-  auto text = *located.formatted_source;
-  auto reassembled =
-      assemble_pep10({.debug_files = {.source = "main.s"}}, {}, fmt::format("{}\n", fmt::join(text, "\n")));
-  const auto tables = asmb_test::line_tables(reassembled, "main.s");
-  REQUIRE(tables.size() == 2);
-  CHECK(rows_of(tables[0], 2) == rows);
-  // An object's assembly unit numbers the lines of the -S text.
-  const auto assembly = asmb_test::line_tables(located, "main.s");
-  REQUIRE(assembly.size() == 1);
-  CHECK(assembly[0] == tables[1]);
-  std::erase_if(text, [](const std::string &line) { return line.contains(".LOC") || line.contains(".FILE"); });
-  CHECK(text == plain.formatted_source);
+    options.debug_files.loc_directives = true;
+    auto located = compile_string(source, options, target.layout);
+    CHECK(rows_of(asmb_test::line_tables(located, "main.c").at(0), 1) == rows);
+    REQUIRE(located.formatted_source.has_value());
+    auto text = *located.formatted_source;
+    auto reassembled = assemble(target.assembler_options, {}, fmt::format("{}\n", fmt::join(text, "\n")));
+    const auto tables = asmb_test::line_tables(reassembled, "main.s");
+    REQUIRE(tables.size() == 2);
+    CHECK(rows_of(tables[0], 2) == rows);
+    // An object's assembly unit numbers the lines of the -S text.
+    const auto assembly = asmb_test::line_tables(located, "main.s");
+    REQUIRE(assembly.size() == 1);
+    CHECK(assembly[0] == tables[1]);
+    std::erase_if(text, [&](const std::string &line) {
+      return line.contains(target.loc_directive) || line.contains(target.file_directive);
+    });
+    CHECK(text == plain.formatted_source);
+  }
 }
 
 TEST_CASE("Call frame information of a C program", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {

@@ -99,9 +99,8 @@ std::vector<pepp::tc::MachineIR *> pepp::tc::asmb::flatten_macros(Context &ctx, 
       }
       break;
     case MachineFunction::TYPE: {
-      auto *function = static_cast<MachineFunction *>(line);
-      function->lines = ctx.arena().copy_array<MachineIR *>(flatten_macros(ctx, function->lines, comments));
-      ret.emplace_back(function);
+      const auto flat_lines = flatten_macros(ctx, line->children(), comments);
+      ret.insert(ret.end(), flat_lines.begin(), flat_lines.end());
       break;
     }
     case MacroInstantiation::TYPE: {

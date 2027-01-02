@@ -88,7 +88,7 @@ std::unordered_map<const MachineIR *, support::PresumedLocation> loc_locations(c
 std::vector<pepp::bts::LineRow> source_line_rows(const std::vector<Section> &prog, const AddressTable &addrs,
                                                  const DebugLineFiles &files, DebugFileTable &file_table);
 
-// Returns the 1-based position of each line in the output of format_source().
+// Returns each line's 1-based position in the output of format_source(). Expansion lines share their instantiation's.
 std::unordered_map<const MachineIR *, u32> compiled_line_numbers(std::span<MachineIR *const> program);
 
 // Returns the assembly's line table, or nothing for preprocessed text or a copy of the source's rows.

@@ -17,7 +17,11 @@
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/compile/ir_machine/line/function.hpp"
 
-std::vector<pepp::tc::MachineIR *> pepp::tc::asmb::flatten_functions(std::span<MachineIR *const> program) {
+namespace {
+using namespace pepp::tc;
+
+// Returns the program with each function node replaced by its lines.
+std::vector<MachineIR *> flatten_functions(std::span<MachineIR *const> program) {
   std::vector<MachineIR *> ret;
   for (auto *line : program) {
     if (line->type() != MachineFunction::TYPE) ret.emplace_back(line);
@@ -25,6 +29,7 @@ std::vector<pepp::tc::MachineIR *> pepp::tc::asmb::flatten_functions(std::span<M
   }
   return ret;
 }
+} // namespace
 
 std::vector<pepp::tc::MachineIR *> pepp::tc::asmb::formatted_lines(std::span<MachineIR *const> program) {
   using namespace bits;

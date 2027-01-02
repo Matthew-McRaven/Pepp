@@ -84,7 +84,10 @@ std::unordered_map<const pepp::tc::MachineIR *, u32>
 pepp::tc::asmb::detail::compiled_line_numbers(std::span<MachineIR *const> program) {
   std::unordered_map<const MachineIR *, u32> ret;
   u32 number = 1;
-  for (const auto *line : formatted_lines(program)) ret.emplace(line, number++);
+  for (const auto *line : formatted_lines(program)) {
+    for_each_line(line->children(), [&](const MachineIR *nested) { ret.emplace(nested, number); });
+    ret.emplace(line, number++);
+  }
   return ret;
 }
 

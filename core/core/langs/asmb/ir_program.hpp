@@ -50,8 +50,6 @@ struct AddressRange {
 };
 using AddressTable = fc::flat_map<std::vector<std::pair<const MachineIR *, AddressRange>>>;
 
-// Replace each function node with its lines.
-std::vector<MachineIR *> flatten_functions(std::span<MachineIR *const> program);
 // Returns the lines printed by format_source(), in order. Omits hidden lines and function nodes.
 std::vector<MachineIR *> formatted_lines(std::span<MachineIR *const> program);
 } // namespace pepp::tc::asmb

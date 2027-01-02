@@ -25,7 +25,6 @@
 #include "core/compile/source/seekable.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/langs/asmb/debug/line.hpp"
-#include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/asmb/macros.hpp"
 #include "core/langs/asmb/object/listing.hpp"
 #include "core/langs/asmb_pep/object_code.hpp"
@@ -51,9 +50,8 @@ DriverResult assemble_context(DriverResult result, const pep::Dialect &dialect, 
   const auto program = ctx.lines();
   if (formatting.source) result.formatted_source = asmb_pep::format_source(dialect, program);
 
-  const auto expanded = asmb_pep::flatten_macros(ctx, program, !formatting.listings.empty(),
-                                                 formatting.listing_options.list_macro_definitions);
-  auto flattened = asmb::flatten_functions(expanded);
+  auto flattened = asmb_pep::flatten_macros(ctx, program, !formatting.listings.empty(),
+                                            formatting.listing_options.list_macro_definitions);
   auto split = asmb_pep::split_to_sections(result.diagnostics, flattened);
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
 

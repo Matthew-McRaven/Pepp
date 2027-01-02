@@ -31,8 +31,10 @@ public:
   void run(MachineFunction &function) {
     std::vector<MachineIR *> lines;
     for (auto *line : function.lines) {
-      // Only a line with object code has a row in the line table.
-      if (line->object_code_size(0).value_or(0) != 0) append_loc(line->location, lines);
+      // A line has rows in the line table only if it or its expansion has object code.
+      bool has_code = false;
+      for_each_line({&line, 1}, [&](const MachineIR *part) { has_code |= part->object_code_size(0).value_or(0) != 0; });
+      if (has_code) append_loc(line->location, lines);
       lines.push_back(line);
     }
     function.lines = _ctx.arena().copy_array(std::span<MachineIR *const>(lines));
