@@ -23,7 +23,7 @@
 #include <vector>
 #include "core/arch/pepx/asmb/pep_dialect.hpp"
 #include "core/langs/asmb/ir_program.hpp"
-#include "core/langs/asmb/listing.hpp"
+#include "core/langs/asmb/object/listing.hpp"
 #include "core/math/bitmanip/span.hpp"
 
 namespace pepp::tc::asmb_pep {

@@ -19,11 +19,11 @@
 #include <optional>
 #include <span>
 #include "core/compile/ir_machine/line/macro.hpp"
-#include "core/langs/asmb/elf_output.hpp"
-#include "core/langs/asmb/ir_constraints.hpp"
 #include "core/langs/asmb/ir_program.hpp"
-#include "core/langs/asmb/listing.hpp"
-#include "core/langs/asmb/mmio.hpp"
+#include "core/langs/asmb/object/elf_output.hpp"
+#include "core/langs/asmb/object/ir_constraints.hpp"
+#include "core/langs/asmb/object/listing.hpp"
+#include "core/langs/asmb/object/mmio.hpp"
 
 namespace pepp::core::symbol {
 class SymbolTable;

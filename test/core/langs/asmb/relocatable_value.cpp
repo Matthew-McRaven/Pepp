@@ -13,7 +13,7 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/asmb/relocatable_value.hpp"
+#include "core/langs/asmb/object/relocatable_value.hpp"
 #include <catch.hpp>
 #include <fmt/format.h>
 #include <optional>
@@ -22,7 +22,7 @@
 #include "core/compile/ir_machine/line/directive.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/symbol_table.hpp"
-#include "core/langs/asmb/object_code_error.hpp"
+#include "core/langs/asmb/object/object_code_error.hpp"
 #include "core/langs/asmb_riscv/parser.hpp"
 #include "core/langs/expr/options.hpp"
 

@@ -15,7 +15,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/langs/asmb/debug_line.hpp"
 #include <catch.hpp>
 #include <fmt/format.h>
 #include <fmt/ranges.h>
@@ -25,7 +24,8 @@
 #include "assemble.hpp"
 #include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/formats/elf/packed_ops.hpp"
-#include "core/langs/asmb/debug_macro.hpp"
+#include "core/langs/asmb/debug/line.hpp"
+#include "core/langs/asmb/debug/macro.hpp"
 
 namespace {
 // Returns the rows of each table of the default source, as "address: file:line" (e.g., "0: 1:1, 4: 2:9").

@@ -22,10 +22,10 @@
 #include "core/compile/ir_machine/line/macro.hpp"
 #include "core/compile/ir_machine/section_flags.hpp"
 #include "core/compile/symbol/entry.hpp"
-#include "core/langs/asmb/elf_output.hpp"
-#include "core/langs/asmb/ir_constraints.hpp"
 #include "core/langs/asmb/ir_program.hpp"
-#include "core/langs/asmb/listing.hpp"
+#include "core/langs/asmb/object/elf_output.hpp"
+#include "core/langs/asmb/object/ir_constraints.hpp"
+#include "core/langs/asmb/object/listing.hpp"
 
 namespace pepp::core::symbol {
 class SymbolTable;

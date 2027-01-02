@@ -20,7 +20,7 @@
 #include "assemble.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/macro/macro_table.hpp"
-#include "core/langs/asmb/object_code_error.hpp"
+#include "core/langs/asmb/object/object_code_error.hpp"
 #include "core/langs/asmb_pep/object_code.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 

@@ -18,7 +18,7 @@
 #pragma once
 #include <elfio/elfio.hpp>
 #include <vector>
-#include "core/langs/asmb/mmio.hpp"
+#include "core/langs/asmb/object/mmio.hpp"
 
 namespace obj {
 

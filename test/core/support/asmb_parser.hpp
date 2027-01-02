@@ -21,7 +21,7 @@
 #include <string_view>
 #include <vector>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/langs/asmb/parser.hpp"
+#include "core/langs/asmb/parse/parser.hpp"
 
 namespace asmb_test {
 

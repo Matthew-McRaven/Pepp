@@ -15,7 +15,7 @@
  */
 
 #include "asmb_parser.hpp"
-#include "core/langs/asmb/parser_error.hpp"
+#include "core/langs/asmb/parse/parser_error.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 #include "core/langs/expr/error.hpp"
 

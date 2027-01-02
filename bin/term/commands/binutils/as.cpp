@@ -6,7 +6,7 @@
 #include "core/driver/figure_build.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_io.hpp"
-#include "core/langs/asmb/debug_macro.hpp"
+#include "core/langs/asmb/debug/macro.hpp"
 
 namespace {
 // Like term::write_output(), but for a list of lines.

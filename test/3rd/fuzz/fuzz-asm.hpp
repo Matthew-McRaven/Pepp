@@ -27,7 +27,7 @@
 #include <vector>
 #include "core/arch/pepx/asmb/pep_dialect.hpp"
 #include "core/compile/source/seekable.hpp"
-#include "core/langs/asmb/lexer.hpp"
+#include "core/langs/asmb/parse/lexer.hpp"
 #include "lex_all.hpp"
 
 namespace fuzz_asm {

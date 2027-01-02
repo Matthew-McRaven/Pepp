@@ -16,7 +16,7 @@
  */
 
 #pragma once
-#include "core/langs/asmb/lexer.hpp"
+#include "core/langs/asmb/parse/lexer.hpp"
 
 namespace pepp::tc::asmb_pep {
 

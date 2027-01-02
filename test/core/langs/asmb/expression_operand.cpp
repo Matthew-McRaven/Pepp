@@ -15,9 +15,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/langs/asmb/expression_operand.hpp"
+#include "core/langs/asmb/parse/expression_operand.hpp"
 #include <catch.hpp>
-#include "core/langs/asmb/lexer.hpp"
+#include "core/langs/asmb/parse/lexer.hpp"
 
 TEST_CASE("An expression operand's token covers its parentheses", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc;

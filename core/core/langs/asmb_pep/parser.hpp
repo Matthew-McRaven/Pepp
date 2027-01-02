@@ -20,7 +20,7 @@
 #include <vector>
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/arch/pepx/asmb/pep_dialect.hpp"
-#include "core/langs/asmb/parser.hpp"
+#include "core/langs/asmb/parse/parser.hpp"
 
 namespace pepp::tc::asmb_pep {
 // Reads the instructions and directives of a Pep dialect. asmb::Parser reads the statement around them.

@@ -22,7 +22,7 @@
 #include <variant>
 #include <fmt/format.h>
 #include "core/formats/elf/packed_io.hpp"
-#include "core/langs/asmb/debug_line.hpp"
+#include "core/langs/asmb/debug/line.hpp"
 #include "core/langs/c/pp/preproc.hpp"
 #include "core/link/linker_passes.hpp"
 #include "core/link/map_file.hpp"

@@ -19,7 +19,7 @@
 #include <memory>
 #include <string>
 #include <vector>
-#include "core/langs/asmb/lexer.hpp"
+#include "core/langs/asmb/parse/lexer.hpp"
 #include "core/langs/asmb_riscv/lexer.hpp"
 #include "core/langs/expr/parser.hpp"
 #include "lex_all.hpp"

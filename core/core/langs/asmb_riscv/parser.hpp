@@ -22,7 +22,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include "core/langs/asmb/parser.hpp"
+#include "core/langs/asmb/parse/parser.hpp"
 #include "core/langs/asmb_riscv/ir_lines.hpp"
 
 /*

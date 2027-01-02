@@ -24,7 +24,7 @@
 #include "core/formats/dwarf/symbols.hpp"
 #include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/formats/elf/packed_ops.hpp"
-#include "core/langs/asmb/debug_macro.hpp"
+#include "core/langs/asmb/debug/macro.hpp"
 #include "core/link/link_options.hpp"
 
 TEST_CASE("Assembler symbols in .debug_info", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {

@@ -13,7 +13,7 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/asmb/ir_constraints.hpp"
+#include "core/langs/asmb/object/ir_constraints.hpp"
 #include <catch.hpp>
 
 namespace {

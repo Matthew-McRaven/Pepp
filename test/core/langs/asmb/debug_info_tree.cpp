@@ -15,13 +15,13 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/langs/asmb/debug_info_tree.hpp"
 #include <catch/catch.hpp>
 #include <utility>
 #include <variant>
 #include <vector>
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/symbol_table.hpp"
+#include "core/langs/asmb/debug/info_tree.hpp"
 
 using namespace pepp::bts;
 using namespace pepp::tc;

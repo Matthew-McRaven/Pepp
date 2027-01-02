@@ -29,8 +29,8 @@
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/macro/macro_table.hpp"
 #include "core/langs/asmb/context.hpp"
-#include "core/langs/asmb/elf_output.hpp"
-#include "core/langs/asmb/listing.hpp"
+#include "core/langs/asmb/object/elf_output.hpp"
+#include "core/langs/asmb/object/listing.hpp"
 
 namespace pepp::tc {
 
