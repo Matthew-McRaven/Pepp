@@ -618,6 +618,8 @@ d: .word 0)";
              {"addi x1, x1, %pcrel_lo(l)\nl: nop", Argument_UnpairedPcrelLo},       // Not an auipc
              {"l: lui x1, 1\naddi x1, x1, %pcrel_lo(l)", Argument_UnpairedPcrelLo}, // No %pcrel_hi
              {"l: auipc x1, %call_plt(f)\naddi x1, x1, %pcrel_lo(l)\nf:", Argument_UnpairedPcrelLo}, // Not %pcrel_hi
+             // The label has the offset of the auipc, but in another section.
+             {"auipc x1, %pcrel_hi(l)\naddi x1, x1, %pcrel_lo(l)\n.data\nl: .word 0", Argument_UnpairedPcrelLo},
          }) {
       CAPTURE(source);
       const auto rejected = assemble(source);

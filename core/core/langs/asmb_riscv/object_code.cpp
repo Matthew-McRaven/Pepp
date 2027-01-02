@@ -423,7 +423,7 @@ std::optional<u32> pepp::tc::asmb_riscv::ObjectVisitor::fixup_value(const Machin
   case R_RISCV_PCREL_LO12_I: [[fallthrough]];
   case R_RISCV_PCREL_LO12_S: {
     const auto auipc = numeric_value(*target.symbol);
-    const auto hi = target.symbol->is_undefined() ? std::nullopt : pcrel_hi_value(auipc);
+    const auto hi = known(target) ? pcrel_hi_value(auipc) : std::nullopt;
     if (!hi) {
       diag.add_message(line.location, to_string(asmb::ObjectCodeError::Argument_UnpairedPcrelLo), Severity::Error);
       return std::nullopt;
