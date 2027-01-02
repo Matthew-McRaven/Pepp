@@ -69,8 +69,6 @@ public:
       : _context(files.context), _names{std::string(source_unit_name(files))} {}
   // Returns the presumed coordinates of a location, and adds its file to the table if new.
   DeclarationCoordinates coordinates(const support::SourceLocation &location);
-  // Like coordinates(), but .loc directives override it. Returns nullopt before a file's first .loc.
-  std::optional<DeclarationCoordinates> instruction_coordinates(const support::SourceLocation &location);
   // Returns the file number, and adds the file to the table if new.
   u32 file_number(support::SourceFileID file);
   // The source, then each other file in order of first use.
@@ -109,16 +107,22 @@ line_rows(const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *
   return ret;
 }
 
+// Returns the .loc location in effect at each line. Lines before the first .loc are absent, so empty means no .loc.
+std::unordered_map<const MachineIR *, support::PresumedLocation> loc_locations(const Context &context);
+
 // Returns the source line table of prog, in section order.
 template <typename Address>
 std::vector<pepp::bts::LineRow>
 source_line_rows(const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                 const IRMemoryAddressTable<Address> &addrs, DebugFileTable &file_table) {
+                 const IRMemoryAddressTable<Address> &addrs, const DebugLineFiles &files, DebugFileTable &file_table) {
+  std::unordered_map<const MachineIR *, support::PresumedLocation> locations;
+  if (files.context) locations = loc_locations(*files.context);
   const auto coordinates_of = [&](const SectionDescriptor &desc,
                                   const MachineIR &line) -> std::optional<DeclarationCoordinates> {
     if (line.location.physical_line() == 0) return std::nullopt;
-    else if (desc.flags.x) return file_table.instruction_coordinates(line.location);
-    else return file_table.coordinates(line.location);
+    else if (!desc.flags.x || locations.empty()) return file_table.coordinates(line.location);
+    else if (const auto it = locations.find(&line); it == locations.end()) return std::nullopt;
+    else return DeclarationCoordinates{file_table.file_number(it->second.file), it->second.line};
   };
   return line_rows(prog, addrs, coordinates_of);
 }

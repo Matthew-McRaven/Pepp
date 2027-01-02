@@ -83,7 +83,10 @@ TEST_CASE("Assembler directives",
     CHECK(file->number == 1);
     CHECK(file->operands() == "1 \"a\\\\b.c\"");
     CHECK(!parse_line<FileDirective, Parser>(ctx, ".FILE \"a.c\"")->number);
-    const auto *loc = parse_line<LocDirective, Parser>(ctx, ".LOC 1 22 5");
+    const auto lines = parse<Parser>(ctx, ".FILE 1 \"a.c\"\n.LOC 1 22 5");
+    REQUIRE(lines.size() == 2);
+    const auto *loc = dynamic_cast<const LocDirective *>(lines[1]);
+    REQUIRE(loc);
     CHECK(loc->operands() == "1 22 5");
 
     const auto [source, message] = GENERATE(
@@ -94,9 +97,9 @@ TEST_CASE("Assembler directives",
                                           {".LOC 1 22 5 is_stmt 1", to_string(NullaryError::Token_MissingNewline)},
                                           {".LOC 2 1", to_string(NullaryError::Loc_UnassignedFile)}}));
     CAPTURE(source);
-    CHECK(parse_errors<Parser>(ctx, source) == std::vector<std::string>{"1: " + message});
-    CHECK(parse_errors<Parser>(ctx, ".MACRO m\n.LOC 1 5\n.ENDM\nm") ==
-          std::vector<std::string>{"4: " + to_string(NullaryError::Loc_InMacro)});
+    // Each call uses a new parser, so assign file 1 again.
+    CHECK(parse_errors<Parser>(ctx, std::string(".FILE 1 \"a.c\"\n") + source) ==
+          std::vector<std::string>{"2: " + message});
   }
   SECTION(".SIZE") {
     const auto *size = parse_line<SizeDirective, Parser>(ctx, ".SIZE f, .-f+1");

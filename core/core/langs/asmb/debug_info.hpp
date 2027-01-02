@@ -167,7 +167,7 @@ write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_re
   const auto directory = detail::name_or(files.directory, ".");
   // Map every row, symbol, entry and macro before writing the source's line program, whose header lists the files.
   DebugFileTable file_table(files);
-  auto rows = detail::source_line_rows(prog, addrs, file_table);
+  auto rows = detail::source_line_rows(prog, addrs, files, file_table);
   if (!files.debug_info) return rows;
   const auto assembly_rows = detail::assembly_line_rows(prog, addrs, files, rows);
   std::vector<detail::SizedFunction> functions;

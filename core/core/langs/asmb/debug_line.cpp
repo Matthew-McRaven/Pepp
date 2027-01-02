@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <filesystem>
 #include "core/compile/ir_machine/attr/comment.hpp"
+#include "core/compile/ir_machine/line/directive.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/macros.hpp"
 
@@ -29,21 +30,30 @@ pepp::tc::asmb::DebugFileTable::coordinates(const support::SourceLocation &locat
   return {file_number(file), line};
 }
 
-std::optional<pepp::tc::asmb::DeclarationCoordinates>
-pepp::tc::asmb::DebugFileTable::instruction_coordinates(const support::SourceLocation &location) {
-  if (!_context || !_context->loc_directives().contains(location.file)) return coordinates(location);
-  const auto *loc = _context->loc_directives().find(location.file, location.physical_line());
-  if (!loc) return std::nullopt;
-  // Unlike #line, .loc gives every line up to the next .loc the same location.
-  return DeclarationCoordinates{file_number(loc->location.file), loc->location.line};
-}
-
 u32 pepp::tc::asmb::DebugFileTable::file_number(support::SourceFileID file) {
   const auto name = _context->sources().name(file);
   auto it = std::ranges::find(_names, name);
   if (it == _names.end()) it = _names.emplace(it, name);
   // File 0 repeats the source, so a name's file number is one more than its index.
   return static_cast<u32>(it - _names.begin()) + 1;
+}
+
+std::unordered_map<const pepp::tc::MachineIR *, pepp::tc::support::PresumedLocation>
+pepp::tc::asmb::detail::loc_locations(const Context &context) {
+  std::unordered_map<const MachineIR *, support::PresumedLocation> ret;
+  std::unordered_map<u32, support::SourceFileID> files;
+  std::optional<support::PresumedLocation> current;
+  for_each_line(context.lines(), [&](const MachineIR *line) {
+    if (line->type() == FileDirective::TYPE) {
+      const auto *file = static_cast<const FileDirective *>(line);
+      if (file->number) files[*file->number] = context.sources().find(file->name.bytes);
+    } else if (line->type() == LocDirective::TYPE) {
+      const auto *loc = static_cast<const LocDirective *>(line);
+      current = support::PresumedLocation{files.at(loc->file), loc->line};
+    }
+    if (current) ret.emplace(line, *current);
+  });
+  return ret;
 }
 
 std::unordered_map<const pepp::tc::MachineIR *, u32>

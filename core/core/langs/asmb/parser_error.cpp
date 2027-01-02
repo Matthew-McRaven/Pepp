@@ -44,7 +44,6 @@ std::string pepp::tc::asmb::to_string(NullaryError err) {
   case NullaryError::File_NumberZero: return "file number must be at least 1";
   case NullaryError::File_NumberReassigned: return "file number is already assigned to a different file";
   case NullaryError::Loc_UnassignedFile: return "no .FILE directive assigned this file number";
-  case NullaryError::Loc_InMacro: return "a macro cannot contain a .LOC directive";
   case NullaryError::Operand_Missing: return "expected an operand";
   case NullaryError::Argument_Exceeded2Bytes: return "argument must fit in two bytes";
   case NullaryError::Argument_ExpectedPowerOfTwo: return "argument must be a power of two from 1 to 32768";

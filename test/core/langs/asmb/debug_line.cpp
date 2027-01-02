@@ -94,11 +94,12 @@ TEST_CASE("ET_REL and .debug_line", "[scope:core][scope:core.langs][kind:unit][a
 TEST_CASE("Line tables of an assembly file", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   using namespace pepp::tc;
   using asmb_test::assemble;
-  // Like GNU as, omit the instructions before the first .loc. Other sections keep their own lines.
+  // Like GNU as, omit instructions before the first .loc, and keep a macro's .loc in effect after its expansion.
   const char *pep = "ASLA\n.FILE 1 \"a.c\"\n.FILE 2 \"a.h\"\n.LOC 1 5\nASLA\nASLA\n.LOC 2 9\nASLA\n"
-                    ".SECTION \".data\", \"rw\"\n.BYTE 1\n";
+                    ".MACRO m\nASLA\n.LOC 1 7\nASLA\n.ENDM\nm\nASLA\n.SECTION \".data\", \"rw\"\n.BYTE 1\n";
   CHECK(format_tables(assemble(pep)) ==
-        std::vector<std::string>{"1: 2:5, 2: 2:5, 3: 3:9, 0: 1:10", "0: 1:1, 1: 1:5, 2: 1:6, 3: 1:8, 0: 1:10"});
+        std::vector<std::string>{"1: 2:5, 2: 2:5, 3: 3:9, 4: 3:9, 5: 2:7, 6: 2:7, 0: 1:17",
+                                 "0: 1:1, 1: 1:5, 2: 1:6, 3: 1:8, 4: 1:14, 5: 1:14, 6: 1:15, 0: 1:17"});
   const char *riscv = "nop\n.file 1 \"a.c\"\n.loc 1 5\nnop\n";
   CHECK(format_tables(assemble<RISCVDriverOptions>(riscv)) == std::vector<std::string>{"4: 2:5", "0: 1:1, 4: 1:4"});
 

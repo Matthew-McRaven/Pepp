@@ -400,7 +400,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_file() {
   const auto name = decode_string(parse_string_argument());
   if (number) {
     const auto file = _ctx.sources().find_or_add(std::string(name.bytes));
-    if (_ctx.files_by_number().try_emplace(*number, file).first->second != file)
+    if (_files_by_number.try_emplace(*number, file).first->second != file)
       throw error(NullaryError::File_NumberReassigned);
   }
   return _ctx.make_line<FileDirective>(number, name);
@@ -408,15 +408,10 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_file() {
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_loc() {
   const u32 number = parse_integer_constant();
-  const auto numbered = _ctx.files_by_number().find(number);
-  if (numbered == _ctx.files_by_number().end()) throw error(NullaryError::Loc_UnassignedFile);
+  if (!_files_by_number.contains(number)) throw error(NullaryError::Loc_UnassignedFile);
   const u32 line = parse_integer_constant();
   std::optional<u32> column;
   if (active_tokens().peek().category == lex::TokenCategory::IntegerConstant) column = parse_integer_constant();
-  // Every line of an expansion has the location of its instantiation.
-  if (_inputs.top().instantiation_location) throw error(NullaryError::Loc_InMacro);
-  const support::SourceLocation location{active_lexer().file(), matched_interval(active_tokens())};
-  _ctx.loc_directives().add(location.file, location.physical_line() + 1, {numbered->second, line});
   return _ctx.make_line<LocDirective>(number, line, column);
 }
 

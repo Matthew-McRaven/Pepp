@@ -22,7 +22,6 @@
 #include <span>
 #include <string>
 #include <type_traits>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 #include "core/compile/ir_machine/line/base.hpp"
@@ -71,10 +70,6 @@ public:
   const support::SourceFileTable &sources() const noexcept;
   support::LineDirectives &line_directives() noexcept;
   const support::LineDirectives &line_directives() const noexcept;
-  support::LineDirectives &loc_directives() noexcept { return _loc_directives; }
-  const support::LineDirectives &loc_directives() const noexcept { return _loc_directives; }
-  // Keyed by the number in each .file directive.
-  std::unordered_map<u32, support::SourceFileID> &files_by_number() noexcept { return _files_by_number; }
   std::shared_ptr<core::symbol::SymbolTable> symbol_table() noexcept;
   std::shared_ptr<const core::symbol::SymbolTable> symbol_table() const noexcept;
   std::shared_ptr<MacroTable> macros() noexcept;
@@ -101,8 +96,6 @@ private:
   std::optional<support::SourceFileTable> _owned_sources;
   support::SourceFileTable &_sources;
   support::LineDirectives _line_directives;
-  support::LineDirectives _loc_directives;
-  std::unordered_map<u32, support::SourceFileID> _files_by_number;
   std::shared_ptr<core::symbol::SymbolTable> _symtab = std::make_shared<core::symbol::SymbolTable>();
   // Declared before _arena, so the definitions outlive the lines that point to them. A purge frees a definition that a
   // line still points to.

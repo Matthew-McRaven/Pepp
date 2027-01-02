@@ -23,6 +23,7 @@
 #include <stack>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 #include "core/compile/ir_machine/line/directive.hpp"
 #include "core/compile/macro/macro_replacement.hpp"
@@ -173,6 +174,8 @@ private:
   StreamerBase _streamer;
   std::stack<Input> _inputs;
   MacroCounters _counters;
+  // Keyed by the number in each .file directive.
+  std::unordered_map<u32, support::SourceFileID> _files_by_number;
   // The location counter (`.`) of the line being parsed. Null until the line uses it.
   core::symbol::Entry *_location_counter = nullptr;
 };
