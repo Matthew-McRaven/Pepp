@@ -24,35 +24,23 @@
 
 namespace riscv {
 enum class Directive : u8 {
-  ASCII,
   ASCIZ,
   ATTRIBUTE,
   BALIGN,
-  BLOCK,
   BSS,
   BYTE,
   COMM,
   DATA,
-  ELSE,
-  ELSEIF,
-  ENDIF,
-  ENDM,
   EQUATE,
-  FILE,
   GLOBAL,
   HALF,
   HIDDEN,
   IDENT,
-  IF,
-  LOC,
   LOCAL,
-  MACRO,
   OPTION,
-  ORG,
   P2ALIGN,
   RODATA,
   SECTION,
-  SIZE,
   TEXT,
   TYPE,
   USER_ERROR,
@@ -60,22 +48,18 @@ enum class Directive : u8 {
   WORD,
 };
 
+// asmb::Parser parses the directives shared with the other targets (e.g., .ascii).
 // As in GNU as for RISC-V, .align takes a power of two.
 inline constexpr auto directive_names = std::to_array<std::pair<std::string_view, Directive>>({
-    {"ASCII", Directive::ASCII},   {"ASCIZ", Directive::ASCIZ},     {"ATTRIBUTE", Directive::ATTRIBUTE},
-    {"BALIGN", Directive::BALIGN}, {"BLOCK", Directive::BLOCK},     {"BSS", Directive::BSS},
-    {"BYTE", Directive::BYTE},     {"COMM", Directive::COMM},       {"DATA", Directive::DATA},
-    {"ELSE", Directive::ELSE},     {"ELSEIF", Directive::ELSEIF},   {"ENDIF", Directive::ENDIF},
-    {"ENDM", Directive::ENDM},     {"EQUATE", Directive::EQUATE},   {"ERROR", Directive::USER_ERROR},
-    {"FILE", Directive::FILE},     {"GLOBAL", Directive::GLOBAL},   {"HALF", Directive::HALF},
-    {"HIDDEN", Directive::HIDDEN}, {"IDENT", Directive::IDENT},     {"IF", Directive::IF},
-    {"LOC", Directive::LOC},       {"LOCAL", Directive::LOCAL},     {"MACRO", Directive::MACRO},
-    {"OPTION", Directive::OPTION}, {"ORG", Directive::ORG},         {"P2ALIGN", Directive::P2ALIGN},
-    {"RODATA", Directive::RODATA}, {"SECTION", Directive::SECTION}, {"SIZE", Directive::SIZE},
-    {"TEXT", Directive::TEXT},     {"TYPE", Directive::TYPE},       {"WEAK", Directive::WEAK},
-    {"WORD", Directive::WORD},     {"ALIGN", Directive::P2ALIGN},   {"EQU", Directive::EQUATE},
-    {"GLOBL", Directive::GLOBAL},  {"SET", Directive::EQUATE},      {"SKIP", Directive::BLOCK},
-    {"SPACE", Directive::BLOCK},   {"STRING", Directive::ASCIZ},    {"ZERO", Directive::BLOCK},
+    {"ASCIZ", Directive::ASCIZ},     {"ATTRIBUTE", Directive::ATTRIBUTE}, {"BALIGN", Directive::BALIGN},
+    {"BSS", Directive::BSS},         {"BYTE", Directive::BYTE},           {"COMM", Directive::COMM},
+    {"DATA", Directive::DATA},       {"EQUATE", Directive::EQUATE},       {"ERROR", Directive::USER_ERROR},
+    {"GLOBAL", Directive::GLOBAL},   {"HALF", Directive::HALF},           {"HIDDEN", Directive::HIDDEN},
+    {"IDENT", Directive::IDENT},     {"LOCAL", Directive::LOCAL},         {"OPTION", Directive::OPTION},
+    {"P2ALIGN", Directive::P2ALIGN}, {"RODATA", Directive::RODATA},       {"SECTION", Directive::SECTION},
+    {"TEXT", Directive::TEXT},       {"TYPE", Directive::TYPE},           {"WEAK", Directive::WEAK},
+    {"WORD", Directive::WORD},       {"ALIGN", Directive::P2ALIGN},       {"EQU", Directive::EQUATE},
+    {"GLOBL", Directive::GLOBAL},    {"SET", Directive::EQUATE},          {"STRING", Directive::ASCIZ},
 });
 
 // Returns nullopt for an unknown name. Callers must pass it in upper case.

@@ -29,7 +29,6 @@
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/lexer.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
-#include "core/macros.hpp"
 #include "core/text/ascii.hpp"
 
 namespace {
@@ -152,13 +151,10 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_instruction(DiagnosticTab
   return parse_macro_instantiation(diag, text, text, after_name.token_index(), mismatch_error);
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(core::symbol::Entry *symbol) {
-  auto &tokens = active_tokens();
-  auto dot = match(tokens, asmb::Category::Directive);
-  if (!dot) return nullptr;
-  auto dot_str = bits::to_upper(dot->text);
-  const auto directive = _dialect->parse_directive(dot_str);
-  if (!directive) throw error(UnaryError::Directive_Invalid, dot_str);
+pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_target_directive(std::string_view name,
+                                                                        core::symbol::Entry *symbol) {
+  const auto directive = _dialect->parse_directive(name);
+  if (!directive) throw error(UnaryError::Directive_Invalid, name);
 
   using D = pep::Directive;
   switch (*directive) {
@@ -170,8 +166,6 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(core::symbol::E
       throw error(NullaryError::Argument_ExpectedPowerOfTwo);
     return _ctx.make_line<AlignDirective>(AlignDirective::Which::ByteCount, arg);
   }
-  case D::ASCII: return parse_ascii();
-  case D::BLOCK: return parse_block();
   case D::BYTE: return parse_literal(LiteralDirective::Which::Byte1);
   case D::EQUATE: {
     auto arg = parse_argument();
@@ -193,7 +187,6 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(core::symbol::E
     auto arg = parse_identifier_argument();
     return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::INPUT, arg);
   }
-  case D::ORG: return parse_org();
   case D::OUTPUT: {
     auto arg = parse_identifier_argument();
     return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::OUTPUT, arg);
@@ -203,16 +196,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(core::symbol::E
     return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::SCALL, arg);
   }
   case D::SECTION: return parse_section();
-  case D::FILE: return parse_file();
-  case D::LOC: return parse_loc();
-  case D::SIZE: return parse_size();
   case D::WORD: return parse_literal(LiteralDirective::Which::Byte2);
-  case D::IF: return parse_if();
-  case D::ELSEIF: return parse_elseif();
-  case D::ELSE: return parse_else();
-  case D::ENDIF: return parse_endif();
-  case D::MACRO: return parse_macro_definition();
-  case D::ENDM: throw error(NullaryError::Macro_UnmatchedEndm);
   case D::ADDRSS: {
     auto ident = parse_identifier_argument();
     return _ctx.make_line<LiteralDirective>(LiteralDirective::Which::Address2, ident);
@@ -226,8 +210,8 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(core::symbol::E
     burn->binding = pepp::core::symbol::Binding::Global;
     return _ctx.make_line<OrgDirective>(OrgDirective::Which::BURN, arg);
   }
+  default: return nullptr;
   }
-  PEPP_UNREACHABLE();
 }
 
 std::vector<pepp::tc::MachineIR *> pepp::tc::asmb_pep::flatten_macros(asmb::Context &ctx,

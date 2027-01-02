@@ -16,6 +16,7 @@
  */
 #include "core/langs/asmb/parser.hpp"
 #include <algorithm>
+#include <array>
 #include <functional>
 #include <limits>
 #include <utility>
@@ -32,6 +33,7 @@
 #include "core/langs/asmb/parser_detail.hpp"
 #include "core/macros.hpp"
 #include "core/math/bitmanip/mask.hpp"
+#include "core/text/ascii.hpp"
 
 namespace pepp::tc::asmb {
 bool match_line_end(Tokens &tokens) {
@@ -219,6 +221,34 @@ void pepp::tc::asmb::Parser::skip_untaken_group() {
   }
 }
 
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_directive(core::symbol::Entry *symbol) {
+  static constexpr auto shared_directives = std::to_array<std::pair<std::string_view, MachineIR *(Parser::*)()>>({
+      {"ASCII", &Parser::parse_ascii},
+      {"BLOCK", &Parser::parse_block},
+      {"SKIP", &Parser::parse_block},
+      {"SPACE", &Parser::parse_block},
+      {"ZERO", &Parser::parse_block},
+      {"ORG", &Parser::parse_org},
+      {"IF", &Parser::parse_if},
+      {"ELSEIF", &Parser::parse_elseif},
+      {"ELSE", &Parser::parse_else},
+      {"ENDIF", &Parser::parse_endif},
+      {"FILE", &Parser::parse_file},
+      {"LOC", &Parser::parse_loc},
+      {"SIZE", &Parser::parse_size},
+      {"MACRO", &Parser::parse_macro_definition},
+      {"ENDM", &Parser::parse_endm},
+  });
+  const auto dot = match(active_tokens(), Category::Directive);
+  if (!dot) return nullptr;
+  const auto name = bits::to_upper(dot->text);
+  // Ask the target first, since a dialect may reject a shared directive.
+  if (auto *line = parse_target_directive(name, symbol); line) return line;
+  const auto it = std::ranges::find(shared_directives, name, [](const auto &entry) { return entry.first; });
+  if (it == shared_directives.end()) throw error(UnaryError::Directive_Invalid, name);
+  return (this->*it->second)();
+}
+
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_line(DiagnosticTable &diag, core::symbol::Entry *symbol) {
   // This line gets its own location counter, and a macro expanded from it does not share the line's.
   Restore restore{_location_counter, std::exchange(_location_counter, nullptr)};
@@ -231,7 +261,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_line(DiagnosticTable &diag, c
   if (auto comment = match(tokens, lex::TokenCategory::Comment); comment)
     ret->insert<Comment>(_ctx.arena(), _ctx.arena().copy_text(comment->text));
 
-  // Avoid re-attaching existing symbol declaration (e.g., .EQUATE in parse_directive).
+  // Avoid re-attaching existing symbol declaration (e.g., .EQUATE in parse_target_directive).
   if (symbol && !ret->has_attribute<SymbolDeclaration>()) ret->insert<SymbolDeclaration>(_ctx.arena(), symbol);
 
   if (_location_counter) {

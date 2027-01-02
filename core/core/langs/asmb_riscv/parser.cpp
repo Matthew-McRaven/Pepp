@@ -183,13 +183,10 @@ namespace {
 constexpr u64 max_alignment_exponent = 31;
 } // namespace
 
-pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_directive(core::symbol::Entry *symbol) {
-  auto &tokens = active_tokens();
-  auto dot = match(tokens, asmb::Category::Directive);
-  if (!dot) return nullptr;
-  auto dot_str = bits::to_upper(dot->text);
-  const auto directive = riscv::parse_directive(dot_str);
-  if (!directive) throw error(UnaryError::Directive_Invalid, dot_str);
+pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_target_directive(std::string_view name,
+                                                                          core::symbol::Entry *symbol) {
+  const auto directive = riscv::parse_directive(name);
+  if (!directive) return nullptr;
 
   using D = riscv::Directive;
   switch (*directive) {
@@ -228,28 +225,16 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_directive(core::symbol:
     return _ctx.make_line<SymbolDirective>(w, arg);
   }
 
-  case D::ASCII: return parse_ascii();
   case D::ASCIZ: {
     const auto text = std::string{parse_string_argument()} + '\0';
     return _ctx.make_line<LiteralDirective>(LiteralDirective::Which::ASCII, decode_string(text));
   }
-  case D::BLOCK: return parse_block();
   case D::BYTE: return parse_literal(LiteralDirective::Which::Byte1);
   case D::HALF: return parse_literal(LiteralDirective::Which::Byte2);
   case D::WORD: return parse_literal(LiteralDirective::Which::Byte4);
   case D::EQUATE: return parse_equate(symbol);
-  case D::IF: return parse_if();
-  case D::ELSEIF: return parse_elseif();
-  case D::ELSE: return parse_else();
-  case D::ENDIF: return parse_endif();
   case D::USER_ERROR: throw error(UnaryError::Directive_UserError, parse_string_argument());
-  case D::MACRO: return parse_macro_definition();
-  case D::ENDM: throw error(NullaryError::Macro_UnmatchedEndm);
-  case D::ORG: return parse_org();
   case D::SECTION: return parse_section();
-  case D::FILE: return parse_file();
-  case D::LOC: return parse_loc();
-  case D::SIZE: return parse_size();
   case D::TEXT: return select_section(".text");
   case D::OPTION: return parse_option();
   case D::ATTRIBUTE: return parse_attribute();
@@ -260,7 +245,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_directive(core::symbol:
   case D::RODATA: return select_section(".rodata");
   case D::DATA: return select_section(".data");
   }
-  throw std::logic_error("parse_directive: unhandled directive");
+  throw std::logic_error("parse_target_directive: unhandled directive");
 }
 
 namespace {

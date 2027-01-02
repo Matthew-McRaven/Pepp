@@ -58,13 +58,14 @@ NOTA
     const std::vector<u8> expected{0x00, 0x02, 0x26, 0x31, 0x00, 0x10, 0x4C, 0x00, 0x20, 0x28, 0x00, 0x05, 0x06};
     CHECK(bytes_of(result, ".text") == expected);
   }
-  SECTION("Reject invalid addressing modes for traps") {
+  SECTION("Reject invalid addressing modes, mnemonics and directives") {
     using UE = asmb::UnaryError;
     auto [source, expected] =
         GENERATE(std::make_tuple("DECI 1,i", asmb::to_string(UE::AddressingMode_InvalidForMnemonic, "I")),
                  std::make_tuple("STRO 1,sx", asmb::to_string(UE::AddressingMode_InvalidForMnemonic, "SX")),
                  std::make_tuple("NOP 1,d", asmb::to_string(UE::AddressingMode_InvalidForMnemonic, "D")),
-                 std::make_tuple("SCALL 1,i", asmb::to_string(UE::Mnemonic_Invalid, "SCALL")));
+                 std::make_tuple("SCALL 1,i", asmb::to_string(UE::Mnemonic_Invalid, "SCALL")),
+                 std::make_tuple(".IF 1", asmb::to_string(UE::Directive_Invalid, "IF")));
     CAPTURE(source);
     CHECK(parse_errors<Parser>(ctx, source, dialect) == std::vector<std::string>{"1: " + expected});
   }

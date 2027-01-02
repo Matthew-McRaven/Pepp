@@ -64,7 +64,7 @@ private:
   IntegerInstruction *match_alternative(const riscv::Mnemonic &entry, std::span<const Operand> ops);
   // A name may be both an instruction and a macro (e.g., lw). Reports the instruction's error if neither fits.
   MachineIR *parse_instruction(DiagnosticTable &) override;
-  MachineIR *parse_directive(core::symbol::Entry *symbol) override;
+  MachineIR *parse_target_directive(std::string_view name, core::symbol::Entry *symbol) override;
   // Parse `.section NAME [, FLAGS [, TYPE [, ENTRY_SIZE]]]`.
   MachineIR *parse_section();
   struct AttributeTag {

@@ -106,6 +106,8 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_macro_definition() {
                                                _ctx.arena().copy_texts(split_remaining_arguments()));
 }
 
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_endm() { throw error(NullaryError::Macro_UnmatchedEndm); }
+
 void pepp::tc::asmb::Parser::parse_macro_body(DiagnosticTable &diag, InlineMacroDefinition &definition) {
   auto &tokens = active_tokens();
   const auto &lexer = active_lexer();

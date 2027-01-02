@@ -34,7 +34,7 @@ private:
   MachineIR *match_alternative(const pep::MnemonicMap::value_type &entry, std::span<const asmb::ExpressionResult> ops);
   // Always treats a name containing @ as a macro.
   MachineIR *parse_instruction(DiagnosticTable &) override;
-  MachineIR *parse_directive(core::symbol::Entry *symbol) override;
+  MachineIR *parse_target_directive(std::string_view name, core::symbol::Entry *symbol) override;
   // Parse `.SECTION "NAME", "FLAGS"`.
   MachineIR *parse_section();
 

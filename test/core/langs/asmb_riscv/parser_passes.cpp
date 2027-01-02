@@ -141,10 +141,12 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
   SECTION("Constant expressions are checked as they are parsed") {
     CHECK(parse_errors<Parser>(ctx, "addi x1, x2, 1 / 0").size() == 1);
   }
-  SECTION("Unknown mnemonics and missing operands") {
+  SECTION("Unknown mnemonics and directives, and missing operands") {
     CHECK(parse_errors<Parser>(ctx, "foo x1\nadd x1") ==
           std::vector<std::string>{"1: " + asmb::to_string(asmb::UnaryError::Token_Invalid, "Identifier(foo)"),
                                    "2: add: " + asmb::to_string(asmb::NullaryError::Operand_ExpectedRS1)});
+    CHECK(parse_errors<Parser>(ctx, ".nope") ==
+          std::vector<std::string>{"1: " + asmb::to_string(asmb::UnaryError::Directive_Invalid, "NOPE")});
   }
 }
 

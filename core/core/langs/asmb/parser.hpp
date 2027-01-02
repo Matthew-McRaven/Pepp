@@ -64,29 +64,17 @@ public:
 protected:
   Parser(Context &ctx, support::SeekableData &&data, Options options, support::SourceFileID file);
 
-  // Returns nullptr if the line does not start with a directive. The symbol is null unless the line declares one.
-  virtual MachineIR *parse_directive(core::symbol::Entry *symbol) = 0;
+  // In your implementations, you should call the shared parse_directive() for those which are shared across all
+  // architectures. Afterwards, parse directives with special syntax or semantics for your targets. Return nullptr for a
+  // directive which does not exist, and throw an error when there is a syntax or semantic error. Returns nullptr to try
+  // the shared directives, and throws to reject the name. Names are uppercase. If the line declares a symbol, then a
+  // pointer to it.
+  virtual MachineIR *parse_target_directive(std::string_view name, core::symbol::Entry *symbol) = 0;
   // Returns nullptr if the line does not start with an identifier. For an unknown name, throws or returns nullptr.
   virtual MachineIR *parse_instruction(DiagnosticTable &) = 0;
-  // Directives shared by the assemblers.
-  MachineIR *parse_ascii();
   MachineIR *parse_literal(LiteralDirective::Which width);
-  MachineIR *parse_block();
-  MachineIR *parse_org();
-  MachineIR *parse_if();
-  MachineIR *parse_elseif();
-  MachineIR *parse_else();
-  MachineIR *parse_endif();
-  // Parse `.file NUMBER NAME`. Reject the directory and MD5 operands added by GNU as for DWARF 5.
-  MachineIR *parse_file();
-  // Parse `.loc FILE LINE [COLUMN]`. Reject the options of GNU as (e.g., is_stmt).
-  MachineIR *parse_loc();
-  // Parse `.size NAME, EXPRESSION`.
-  MachineIR *parse_size();
 
   // parser_macro.cpp defines the macro members.
-  // Parse a .MACRO line. The parser reads the body from the lines that follow.
-  MachineIR *parse_macro_definition();
   // Expands a macro. If an instruction shares its name, pass the operand error to throw if the macro fails too.
   MachineIR *parse_macro_instantiation(DiagnosticTable &, const std::string &macro, std::string_view written_name,
                                        Tokens::TokenIndex arguments_start,
@@ -100,7 +88,7 @@ protected:
   ExpressionResult parse_expression();
   // Adds each identifier in the expression to the symbol table.
   Operand lower(const expr::Parsed &expression);
-  // Returns an empty operand if there is no argument. When eavluated is false, symbols are not added to symtab.
+  // Returns an empty operand if there is no argument. When evaluated is false, symbols are not added to symtab.
   Operand parse_argument(bool evaluated = true);
   // The parse_*_argument functions below throw a ParseError for a missing or mistyped argument.
   Operand parse_numeric_argument();
@@ -149,6 +137,26 @@ private:
   std::string location_counter();
   MachineIR *parse_line(DiagnosticTable &, core::symbol::Entry *symbol);
   MachineIR *parse_statement(DiagnosticTable &);
+  // Returns nullptr if the line does not start with a directive. Throws for an unknown name.
+  MachineIR *parse_directive(core::symbol::Entry *symbol);
+  // Directives shared by the assemblers.
+  MachineIR *parse_ascii();
+  MachineIR *parse_block();
+  MachineIR *parse_org();
+  MachineIR *parse_if();
+  MachineIR *parse_elseif();
+  MachineIR *parse_else();
+  MachineIR *parse_endif();
+  // Parse `.file NUMBER NAME`. Reject the directory and MD5 operands added by GNU as for DWARF 5.
+  MachineIR *parse_file();
+  // Parse `.loc FILE LINE [COLUMN]`. Reject the options of GNU as (e.g., is_stmt).
+  MachineIR *parse_loc();
+  // Parse `.size NAME, EXPRESSION`.
+  MachineIR *parse_size();
+  // Parse a .MACRO line. The parser reads the body from the lines that follow.
+  MachineIR *parse_macro_definition();
+  // Always throws, since parse_macro_body() consumes the .ENDM of every definition.
+  MachineIR *parse_endm();
   // Parse the rest of the active input. Append each line to the given vector, or to the context if there is none.
   void parse_statements(DiagnosticTable &, std::vector<MachineIR *> *lines);
   // Consume an untaken group up to the next line which may end the skip.
