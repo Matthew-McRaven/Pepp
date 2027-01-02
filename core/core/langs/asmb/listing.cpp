@@ -18,9 +18,10 @@
 #include "core/langs/asmb/listing.hpp"
 #include <fmt/format.h>
 #include <algorithm>
-#include <functional>
 #include <optional>
+#include <ranges>
 #include "core/formats/elf/enums_sections.hpp"
+#include "core/text/ascii.hpp"
 #include "core/text/hex_dump.hpp"
 
 namespace {
@@ -45,49 +46,48 @@ std::expected<bits::span<const u8>, std::string> row_bytes(const PackedElf<B, E>
   return *bytes;
 }
 
+// Returns each row's bytes, and one empty row if there are no bytes.
+std::vector<bits::span<const u8>> split_into_rows(bits::span<const u8> bytes, size_t bytes_per_row) {
+  std::vector<bits::span<const u8>> ret;
+  do {
+    ret.push_back(bytes.first(std::min(bytes_per_row, bytes.size())));
+    bytes = bytes.subspan(ret.back().size());
+  } while (!bytes.empty());
+  return ret;
+}
+
+// Returns two hex digits per byte.
+std::string format_hex(bits::span<const u8> bytes) {
+  std::string ret(2 * bytes.size(), '\0');
+  bits::bytes_to_ascii_hex(bits::span<char>(ret.data(), ret.size()), bytes, {});
+  return ret;
+}
+
 // Place the address and object code columns before the text, and continue object code onto further rows.
 std::vector<std::string> source_rows(pepp::tc::asmb::ListingStyle style, std::optional<u64> start,
                                      bits::span<const u8> bytes, std::string_view source) {
   const int address_width = style.address_width, object_width = 2 * style.bytes_per_row;
   const std::string gap(style.address_gap, ' ');
-  std::vector<char> hex(object_width);
-  const auto hex_of = [&](bits::span<const u8> chunk) {
-    return std::string(hex.data(), bits::bytes_to_ascii_hex(hex, chunk, {}));
-  };
-  std::vector<std::string> ret;
-  if (!start) {
-    ret.emplace_back(fmt::format("{:<{}}{}{:<{}} {}", "", address_width, gap, "", object_width, source));
-    return ret;
-  }
-  const auto first = bytes.first(std::min<size_t>(style.bytes_per_row, bytes.size()));
-  const auto address = fmt::format("{:0{}X}", *start, address_width);
-  ret.emplace_back(fmt::format("{:<{}}{}{:<{}} {}", address, address_width, gap, hex_of(first), object_width, source));
-  for (auto rest = bytes.subspan(first.size()); !rest.empty();) {
-    const auto chunk = rest.first(std::min<size_t>(style.bytes_per_row, rest.size()));
-    ret.emplace_back(fmt::format("{:<{}}{}{}", "", address_width, gap, hex_of(chunk)));
-    rest = rest.subspan(chunk.size());
-  }
+  const auto address = start ? fmt::format("{:0{}X}", *start, address_width) : std::string();
+  const auto byte_rows = split_into_rows(bytes, style.bytes_per_row);
+  std::vector<std::string> ret{fmt::format("{:<{}}{}{:<{}} {}", address, address_width, gap,
+                                           format_hex(byte_rows.front()), object_width, source)};
+  for (const auto row : byte_rows | std::views::drop(1))
+    ret.emplace_back(fmt::format("{:<{}}{}{}", "", address_width, gap, format_hex(row)));
   return ret;
-}
-
-std::string rstrip(std::string row) {
-  while (!row.empty() && row.back() == ' ') row.pop_back();
-  return row;
 }
 
 // Only the first row is right-stripped. Continuation rows keep their padding, as in the book's exported figures.
 std::vector<std::string> object_rows(pepp::tc::asmb::ListingStyle style, std::optional<u64> address,
                                      bits::span<const u8> bytes, std::string_view suffix, size_t width,
-                                     const std::function<std::string(bits::span<const u8>)> &chunk) {
-  const auto first = bytes.first(std::min<size_t>(style.bytes_per_row, bytes.size()));
+                                     std::string (*format_bytes)(bits::span<const u8>)) {
+  const auto byte_rows = split_into_rows(bytes, style.bytes_per_row);
   const auto prefix = address ? fmt::format("{:0{}X}", *address, style.address_width) : std::string();
-  std::vector<std::string> ret{
-      rstrip(fmt::format("{:>{}}     {:<{}}{}", prefix, style.address_width, chunk(first), width, suffix))};
-  for (auto rest = bytes.subspan(first.size()); !rest.empty();) {
-    const auto next = rest.first(std::min<size_t>(style.bytes_per_row, rest.size()));
-    ret.emplace_back(fmt::format("{:>{}}     {:<{}}", "", style.address_width, chunk(next), width));
-    rest = rest.subspan(next.size());
-  }
+  const auto first =
+      fmt::format("{:>{}}     {:<{}}{}", prefix, style.address_width, format_bytes(byte_rows.front()), width, suffix);
+  std::vector<std::string> ret{std::string(bits::rtrimmed_view(first, ' '))};
+  for (const auto row : byte_rows | std::views::drop(1))
+    ret.emplace_back(fmt::format("{:>{}}     {:<{}}", "", style.address_width, format_bytes(row), width));
   return ret;
 }
 
@@ -95,13 +95,8 @@ std::vector<std::string> object_rows(pepp::tc::asmb::ListingStyle style, std::op
 // Comments are included on the first line only.
 std::vector<std::string> hex_rows(pepp::tc::asmb::ListingStyle style, std::optional<u64> address,
                                   bits::span<const u8> bytes, std::string_view comment) {
-  const auto hex = [](bits::span<const u8> chunk) {
-    std::string ret(2 * chunk.size(), '\0');
-    bits::bytes_to_ascii_hex(bits::span<char>(ret.data(), ret.size()), chunk, {});
-    return ret;
-  };
   const auto suffix = comment.empty() ? std::string(" ") : fmt::format(" ;{}", comment);
-  return object_rows(style, address, bytes, suffix, 2 * style.bytes_per_row, hex);
+  return object_rows(style, address, bytes, suffix, 2 * style.bytes_per_row, format_hex);
 }
 
 // As hex_rows, but in binary nybbles (e.g., `0000     1101 0001 1111 1111`) and without the comment.

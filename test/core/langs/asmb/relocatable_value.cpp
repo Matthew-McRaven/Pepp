@@ -50,9 +50,8 @@ TEST_CASE("An operand evaluates to a relocatable value", "[scope:core][scope:cor
     std::optional<asmb::OperandForm> form;
   };
   const std::string unrelocatable = "unrelocatable";
-  using E = asmb::ObjectCodeError;
-  const auto division_by_zero =
-      E::to_string(E::UnaryError::Expression_Invalid, expr::to_string(expr::NullaryError::Evaluation_DivisionByZero));
+  const auto division_by_zero = to_string(asmb::ObjectCodeError::Expression_Invalid,
+                                          expr::to_string(expr::NullaryError::Evaluation_DivisionByZero));
   const Case cases[] = {
       {"a", "a+0", Symbol},
       {"a + 3", "a+3", Symbol},

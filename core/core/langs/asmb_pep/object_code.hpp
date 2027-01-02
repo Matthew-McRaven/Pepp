@@ -19,7 +19,6 @@
 #include <optional>
 #include <span>
 #include "core/compile/ir_machine/line/macro.hpp"
-#include "core/integers.h"
 #include "core/langs/asmb/elf_output.hpp"
 #include "core/langs/asmb/ir_constraints.hpp"
 #include "core/langs/asmb/ir_program.hpp"

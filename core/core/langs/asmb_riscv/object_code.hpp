@@ -16,21 +16,16 @@
  */
 
 #pragma once
-#include <core/compile/symbol/entry.hpp>
-#include <map>
 #include <optional>
 #include <span>
-#include <zpp_bits.h>
 #include "core/arch/riscv/isa/rv_extensions.hpp"
 #include "core/compile/ir_machine/line/macro.hpp"
 #include "core/compile/ir_machine/section_flags.hpp"
-#include "core/integers.h"
+#include "core/compile/symbol/entry.hpp"
 #include "core/langs/asmb/elf_output.hpp"
 #include "core/langs/asmb/ir_constraints.hpp"
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/asmb/listing.hpp"
-#include "core/math/bitmanip/leb128.hpp"
-#include "fmt/format.h"
 #include "ir_attributes.hpp"
 
 namespace pepp::core::symbol {

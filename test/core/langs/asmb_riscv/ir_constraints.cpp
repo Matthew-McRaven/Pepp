@@ -63,21 +63,20 @@ TEST_CASE("RISC-V data arguments are validated while generating object code",
     CHECK(assemble<pepp::tc::RISCVDriverOptions>(source).ok());
   }
 
-  using UE = E::UnaryError;
-  for (const auto &[source, error, bits] : std::vector<std::tuple<const char *, UE, const char *>>{
-           {".byte 256", UE::Argument_ValueDoesNotFit, "8 bits"},
-           {".byte 255 + 1", UE::Argument_ValueDoesNotFit, "8 bits"},
-           {".byte k\nk: .equ 300", UE::Argument_ValueDoesNotFit, "8 bits"},
+  for (const auto &[source, error, bits] : std::vector<std::tuple<const char *, E, const char *>>{
+           {".byte 256", E::Argument_ValueDoesNotFit, "8 bits"},
+           {".byte 255 + 1", E::Argument_ValueDoesNotFit, "8 bits"},
+           {".byte k\nk: .equ 300", E::Argument_ValueDoesNotFit, "8 bits"},
            // A hexadecimal equate stays unsigned.
-           {".equ u, 0xFFFFFFFF\n.byte u", UE::Argument_ValueDoesNotFit, "8 bits"},
-           {".half 0x10000", UE::Argument_ValueDoesNotFit, "16 bits"},
-           {"l: .half l", UE::Argument_AddressDoesNotFit, "16 bits"},
-           {".byte undefined", UE::Argument_AddressDoesNotFit, "8 bits"},
+           {".equ u, 0xFFFFFFFF\n.byte u", E::Argument_ValueDoesNotFit, "8 bits"},
+           {".half 0x10000", E::Argument_ValueDoesNotFit, "16 bits"},
+           {"l: .half l", E::Argument_AddressDoesNotFit, "16 bits"},
+           {".byte undefined", E::Argument_AddressDoesNotFit, "8 bits"},
        }) {
     CAPTURE(source);
     const auto result = assemble<pepp::tc::RISCVDriverOptions>(source);
     REQUIRE(result.diagnostics.count() == 1);
-    CHECK(result.diagnostics.cbegin()->second.message == E::to_string(error, bits));
+    CHECK(result.diagnostics.cbegin()->second.message == to_string(error, bits));
   }
 }
 
@@ -92,20 +91,19 @@ TEST_CASE("RISC-V instruction arguments are validated while generating object co
     CHECK(assemble<pepp::tc::RISCVDriverOptions>(source).ok());
   }
 
-  using UE = E::UnaryError;
-  for (const auto &[source, error, bits] : std::vector<std::tuple<const char *, UE, const char *>>{
-           {"addi x1, x1, 2048", UE::Argument_ValueDoesNotFit, "signed 12 bits"},
-           {"slli x1, x1, 32", UE::Argument_ValueDoesNotFit, "unsigned 5 bits"},
-           {"lui x1, 0x100000", UE::Argument_ValueDoesNotFit, "unsigned 20 bits"},
-           {"beq x1, x2, 4096", UE::Argument_ValueDoesNotFit, "signed 13 bits"},
-           {"l: addi x1, x1, l", UE::Argument_AddressDoesNotFit, "signed 12 bits"},
+  for (const auto &[source, error, bits] : std::vector<std::tuple<const char *, E, const char *>>{
+           {"addi x1, x1, 2048", E::Argument_ValueDoesNotFit, "signed 12 bits"},
+           {"slli x1, x1, 32", E::Argument_ValueDoesNotFit, "unsigned 5 bits"},
+           {"lui x1, 0x100000", E::Argument_ValueDoesNotFit, "unsigned 20 bits"},
+           {"beq x1, x2, 4096", E::Argument_ValueDoesNotFit, "signed 13 bits"},
+           {"l: addi x1, x1, l", E::Argument_AddressDoesNotFit, "signed 12 bits"},
        }) {
     CAPTURE(source);
     const auto result = assemble<pepp::tc::RISCVDriverOptions>(source);
     REQUIRE(result.diagnostics.count() == 1);
-    CHECK(result.diagnostics.cbegin()->second.message == E::to_string(error, bits));
+    CHECK(result.diagnostics.cbegin()->second.message == to_string(error, bits));
   }
   const auto odd = assemble<pepp::tc::RISCVDriverOptions>("beq x1, x2, 3");
   REQUIRE(odd.diagnostics.count() == 1);
-  CHECK(odd.diagnostics.cbegin()->second.message == E::to_string(E::NullaryError::Argument_OddOffset));
+  CHECK(odd.diagnostics.cbegin()->second.message == to_string(E::Argument_OddOffset));
 }

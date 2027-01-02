@@ -16,9 +16,7 @@
  */
 
 #include "core/langs/asmb_pep/object_code.hpp"
-#include <list>
-#include <numeric>
-#include <ranges>
+#include <algorithm>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_machine/line/comment.hpp"
 #include "core/compile/ir_machine/line/directive.hpp"
@@ -34,10 +32,7 @@
 #include "core/langs/asmb/relocatable_value.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/ir_visitor.hpp"
-#include "core/langs/asmb_pep/text_format.hpp"
-#include "core/math/bitmanip/copy.hpp"
 #include "spdlog/spdlog.h"
-#include "zpp_bits.h"
 
 namespace {
 // Returns the line if it is an instruction with an operand specifier, otherwise nullptr.
@@ -59,8 +54,7 @@ void append_scall_or_port(DiagnosticTable &diag, const AnnotateDirective &line, 
   if (line.which == SCALL) results.system_calls.emplace_back(name);
   // A port's ELF note needs a symbol, and .symtab omits local labels.
   else if (!symbol.is_undefined() && asmb::is_local_label(symbol)) {
-    using E = asmb::ObjectCodeError;
-    diag.add_message(line.location, E::to_string(E::UnaryError::Port_LocalLabel, name), Severity::Error);
+    diag.add_message(line.location, to_string(asmb::ObjectCodeError::Port_LocalLabel, name), Severity::Error);
   } else if (line.which == INPUT) results.mmios.emplace_back(asmb::IO{.name = name, .type = asmb::IO::Type::kInput});
   else if (line.which == OUTPUT) results.mmios.emplace_back(asmb::IO{.name = name, .type = asmb::IO::Type::kOutput});
 }
@@ -70,8 +64,7 @@ void check_sp_increment(DiagnosticTable &diag, const InstructionLine &line) {
   const auto behavior = line.instruction.row->behavior;
   if ((behavior == pep::SharedOpBehavior::ADDSP || behavior == pep::SharedOpBehavior::SUBSP) &&
       line.instruction.mode != pep::AddrMode::I)
-    diag.add_message(line.location, "stack trace not possible unless immediate addressing is specified",
-                     Severity::Warning);
+    diag.add_message(line.location, to_string(asmb::ObjectCodeError::StackTrace_NotImmediate), Severity::Warning);
 }
 
 // Returns true for a .BURN directive, but not for a .ORG.
@@ -100,7 +93,7 @@ pepp::tc::asmb_pep::split_to_sections(DiagnosticTable &diag, std::span<MachineIR
     case AnnotateDirective::TYPE: append_scall_or_port(diag, static_cast<const AnnotateDirective &>(*line), ret); break;
     case OrgDirective::TYPE:
       if (is_burn(*line) && burn_count++ > 0)
-        diag.add_message(line->location, "only one .BURN is allowed", Severity::Fatal);
+        diag.add_message(line->location, to_string(asmb::ObjectCodeError::Burn_Repeated), Severity::Fatal);
       break;
     case InstructionLine::TYPE:
       if (const auto *instr = with_operand_specifier(*line)) check_sp_increment(diag, *instr);
@@ -160,7 +153,6 @@ pepp::tc::asmb_pep::ObjectVisitor::ObjectVisitor(DiagnosticTable &diag,
 
 bool pepp::tc::asmb_pep::ObjectVisitor::check_and_relocate(const MachineIR &line, const asmb::Operand &arg,
                                                            asmb::ArgumentConstraint constraint, u16 offset) {
-  using E = asmb::ObjectCodeError;
   using enum pepp::bts::RelocationsPep;
   const auto value = asmb::evaluate_as_relocatable(arg, symtab);
   if (value && value->is_absolute()) return asmb::validate_value(diag, line, value->constant, constraint);
@@ -171,7 +163,7 @@ bool pepp::tc::asmb_pep::ObjectVisitor::check_and_relocate(const MachineIR &line
     relocations.push_back({.target = value->target(), .section_offset = offset, .type = bits::to_underlying(type)});
     return true;
   }
-  const auto not_symbol_offset = E::to_string(E::NullaryError::Argument_NotSymbolOffset);
+  const auto not_symbol_offset = to_string(asmb::ObjectCodeError::Argument_NotSymbolOffset);
   const auto message =
       value ? not_symbol_offset : asmb::evaluation_error_message(arg, value.error(), not_symbol_offset);
   diag.add_message(line.location, message, Severity::Error);

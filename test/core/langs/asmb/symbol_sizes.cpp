@@ -66,14 +66,14 @@ TEST_CASE("Symbol sizes from .SIZE", "[scope:core][scope:core.langs][kind:int][a
                                                   ".size g, .Lfunc_end1-g\n.bss\nb: .zero 8\n.size b, 8\n")) ==
         std::map<std::string, u64>{{"b", 8}, {"f", 8}, {"g", 4}});
 
-  using enum ObjectCodeError::UnaryError;
+  using enum ObjectCodeError;
   const auto [size, message] = GENERATE(table<const char *, std::string>({
-      {"nothing, 1", ObjectCodeError::to_string(Size_UndefinedSymbol, "nothing")},
-      {"f, f", ObjectCodeError::to_string(Size_NotConstant, "f")},
-      {"f, .-nothing", ObjectCodeError::to_string(Size_NotConstant, "f")},
-      {"f, d-f", ObjectCodeError::to_string(Size_NotConstant, "f")}, // d is in another section.
-      {"f, -1", ObjectCodeError::to_string(Argument_ValueDoesNotFit, "unsigned 32 bits")},
-      {"f, f-.", ObjectCodeError::to_string(Argument_ValueDoesNotFit, "unsigned 32 bits")},
+      {"nothing, 1", to_string(Size_UndefinedSymbol, "nothing")},
+      {"f, f", to_string(Size_NotConstant, "f")},
+      {"f, .-nothing", to_string(Size_NotConstant, "f")},
+      {"f, d-f", to_string(Size_NotConstant, "f")}, // d is in another section.
+      {"f, -1", to_string(Argument_ValueDoesNotFit, "unsigned 32 bits")},
+      {"f, f-.", to_string(Argument_ValueDoesNotFit, "unsigned 32 bits")},
   }));
   CAPTURE(size);
   const std::string source = std::string("f: ASLA\n.SIZE ") + size + "\n.SECTION \".data\", \"rw\"\nd: .BYTE 1\n";

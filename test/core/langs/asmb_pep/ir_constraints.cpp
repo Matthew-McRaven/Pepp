@@ -70,14 +70,14 @@ TEST_CASE("Pep/10 arguments are validated while generating object code",
     CAPTURE(source);
     const auto result = assemble(source);
     REQUIRE(result.diagnostics.count() == 1);
-    CHECK(result.diagnostics.cbegin()->second.message == E::to_string(E::UnaryError::Argument_ValueDoesNotFit, bits));
+    CHECK(result.diagnostics.cbegin()->second.message == to_string(E::Argument_ValueDoesNotFit, bits));
     CHECK(result.diagnostics.cbegin()->second.severity == pepp::tc::Severity::Error);
   }
 
   CHECK(assemble(".INPUT port").ok()); // Another file can define the port.
   const auto local_port = assemble(".INPUT .Lport\n.Lport: .BLOCK 1");
   REQUIRE(local_port.diagnostics.count() == 1);
-  CHECK(local_port.diagnostics.cbegin()->second.message == E::to_string(E::UnaryError::Port_LocalLabel, ".Lport"));
+  CHECK(local_port.diagnostics.cbegin()->second.message == to_string(E::Port_LocalLabel, ".Lport"));
 }
 
 TEST_CASE("Pep/10 warns on non-immediate ADD/SUBSP", "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {
@@ -92,12 +92,12 @@ TEST_CASE("Pep/10 warns on non-immediate ADD/SUBSP", "[scope:core][scope:core.la
 }
 
 TEST_CASE("Pep/10 object code errors still produce a listing", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
-  using E = pepp::tc::asmb::ObjectCodeError;
   const auto source = "LDWA 1,i\n.BYTE 256\nRET\n";
   const pepp::tc::FormattingOptions formatting{.listings = {pepp::tc::asmb::ListingKind::Assembler}};
   auto result = assemble(source, formatting);
   REQUIRE(result.diagnostics.count() == 1);
-  CHECK(result.diagnostics.cbegin()->second.message == E::to_string(E::UnaryError::Argument_ValueDoesNotFit, "8 bits"));
+  CHECK(result.diagnostics.cbegin()->second.message ==
+        to_string(pepp::tc::asmb::ObjectCodeError::Argument_ValueDoesNotFit, "8 bits"));
   CHECK(result.diagnostics.cbegin()->second.severity == pepp::tc::Severity::Error);
   CHECK_FALSE(result.ok());
   CHECK(result.elf() == nullptr);

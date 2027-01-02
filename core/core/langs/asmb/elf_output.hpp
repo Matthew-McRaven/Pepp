@@ -16,14 +16,9 @@
  */
 
 #pragma once
-#include <map>
 #include <optional>
 #include <string>
 #include <vector>
-#include <zpp_bits.h>
-#include "core/compile/ir_machine/line/base.hpp"
-#include "core/compile/ir_machine/section_flags.hpp"
-#include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/symbol_table.hpp"
 #include "core/formats/dwarf/line_table.hpp"
 #include "core/formats/elf/packed_elf.hpp"
@@ -32,9 +27,6 @@
 #include "core/integers.h"
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/asmb/object_code.hpp"
-#include "core/math/bitmanip/leb128.hpp"
-#include "core/math/bitmanip/span.hpp"
-#include "fmt/format.h"
 
 namespace pepp::bts {
 class DebugInfoTree;

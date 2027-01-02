@@ -19,15 +19,10 @@
 
 #include <algorithm>
 #include <limits>
-#include <list>
-#include <map>
 #include <memory>
-#include <numeric>
-#include <optional>
-#include <ranges>
 #include <span>
+#include <string>
 #include <string_view>
-#include <type_traits>
 #include <vector>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_machine/line/directive.hpp"
@@ -38,6 +33,7 @@
 #include "core/formats/elf/packed_storage.hpp"
 #include "core/langs/asmb/ir_constraints.hpp"
 #include "core/langs/asmb/ir_program.hpp"
+#include "core/langs/asmb/object_code_error.hpp"
 #include "core/langs/expr/value.hpp"
 #include "fmt/format.h"
 
@@ -59,7 +55,7 @@ template <typename Address> bool check_total_size(DiagnosticTable &diag, const s
   using support::Location;
   // No one line is at fault, so the error covers the whole file.
   diag.add_message(support::LocationInterval(Location(0, 0), Location(Location::MAX, Location::MAX)),
-                   fmt::format("object code must fit within {} bytes.", limit), Severity::Fatal);
+                   to_string(ObjectCodeError::ObjectCode_TooLarge, std::to_string(limit)), Severity::Fatal);
   return false;
 }
 
@@ -78,9 +74,10 @@ typename Address::Type pad_to_org(DiagnosticTable &diag, IRMemoryAddressTable<Ad
                                   typename Address::Type base_address) {
   const auto target = static_cast<typename Address::Type>(immediate_value(line.argument));
   if (target < base_address) {
-    const auto message =
-        fmt::format("cannot move location counter backwards (from {:#x} to {:#x})", base_address, target);
-    diag.add_message(line.location, message, Severity::Error);
+    diag.add_message(
+        line.location,
+        to_string(ObjectCodeError::Org_Backwards, fmt::format("from {:#x} to {:#x}", base_address, target)),
+        Severity::Error);
     return base_address;
   }
   // Pad to the target, so that offsets into the section's object code equal its addresses.
@@ -90,30 +87,18 @@ typename Address::Type pad_to_org(DiagnosticTable &diag, IRMemoryAddressTable<Ad
   return target;
 }
 
-// Gives a line's location to its own label and to the labels of the symbol-only lines above it.
-inline void set_label_locations(const MachineIR &line, const pepp::core::symbol::Location &location,
-                                std::vector<pepp::core::symbol::Entry *> &preceding_labels) {
-  for (auto *symbol : preceding_labels) symbol->value = location;
-  preceding_labels.clear();
-  if (const auto *declaration = line.typed_attribute<SymbolDeclaration>()) declaration->entry->value = location;
-}
+// Gives a line's location to its own label and to each preceding label, and then clears the preceding labels.
+void set_label_locations(const MachineIR &line, const pepp::core::symbol::Location &location,
+                         std::vector<pepp::core::symbol::Entry *> &preceding_labels);
 } // namespace detail
 
-inline bool is_org(const MachineIR &line) {
-  return line.type() == OrgDirective::TYPE && static_cast<const OrgDirective &>(line).which == OrgDirective::Which::ORG;
-}
+// Returns true for a .ORG directive, but not for a .BURN.
+bool is_org(const MachineIR &line);
 
-inline void suppress_object_code(MachineIR &line) {
-  using namespace bits;
-  line.line_flags |= MachineIR::Flags::ObjectCodeSuppressed;
-}
+// Hides the line's object code from listings.
+void suppress_object_code(MachineIR &line);
 
-inline void assign_location_counter(const MachineIR &line, u16 section, u32 address) {
-  const auto *counter = line.typed_attribute<LocationCounterDeclaration>();
-  // An alias of the line's label already has the address.
-  if (!counter || std::holds_alternative<pepp::core::symbol::Alias>(counter->entry->value)) return;
-  counter->entry->value = pepp::core::symbol::Location{.section = section, .address = address};
-}
+void assign_location_counter(const MachineIR &line, u16 section, u32 address);
 
 // Groups the lines by section, keeping program order. Changed flags are fatal except for a special section.
 std::vector<Section> split_to_sections(
@@ -195,12 +180,11 @@ void assign_symbol_sizes(DiagnosticTable &diag, std::span<MachineIR *const> line
                          const pepp::core::symbol::SymbolTable &symtab);
 
 struct ProgramObjectCodeResult {
-  // Indexed like prog, with each sections' relocations kept in insertion order.
+  // Indexed by a section's position in the program.
   std::vector<std::vector<Relocation>> relocations;
-  // A common arena for all sections' object code.
+  // Backs every slice in section_slices.
   std::shared_ptr<pepp::bts::BlockStorage> object_code;
-  // Use section indicies from original "prog" and provides only the object code for a particular section descriptor.  Z
-  // sections have no bytes, so their slices are empty.
+  // Indexed by a section's position in the program. A Z section has an empty slice.
   std::vector<pepp::bts::BlockStorage::BlockStorageSlice> section_slices;
 };
 

@@ -143,7 +143,7 @@ std::string pepp::tc::asmb::evaluation_error_message(const Operand &operand, con
   if (expression && error.node &&
       any(expression->tree->kinds()[*error.node] & (expr::Kind::Symbolic | expr::Kind::Call)))
     return unrelocatable;
-  return ObjectCodeError::to_string(ObjectCodeError::UnaryError::Expression_Invalid, error.message());
+  return to_string(ObjectCodeError::Expression_Invalid, error.message());
 }
 
 std::optional<pepp::tc::asmb::SymbolOffset> pepp::tc::asmb::symbol_offset(const Operand &operand,

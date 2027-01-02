@@ -19,7 +19,6 @@
 #include <algorithm>
 #include <array>
 #include <expected>
-#include <fmt/format.h>
 #include <map>
 #include <set>
 #include <span>
@@ -41,9 +40,6 @@
 #include "core/langs/asmb/object_code_error.hpp"
 #include "core/langs/asmb/relocatable_value.hpp"
 #include "core/langs/asmb_riscv/ir_lines.hpp"
-#include "core/langs/asmb_riscv/text_format.hpp"
-#include "core/langs/expr/options.hpp"
-#include "core/macros.hpp"
 #include "core/math/bitmanip/copy.hpp"
 #include "ir_visitor.hpp"
 #include "spdlog/spdlog.h"
@@ -106,10 +102,9 @@ std::vector<pepp::tc::MachineIR *> pepp::tc::asmb_riscv::allocate_commons(Diagno
       block->insert<SymbolDeclaration>(ctx.arena(), &symbol);
       append(block, line->location);
     } else if (!symbol.is_singly_defined())
-      diag.add_message(line->location, E::to_string(E::UnaryError::Symbol_MultiplyDefined, symbol.name),
-                       Severity::Fatal);
+      diag.add_message(line->location, to_string(E::Symbol_MultiplyDefined, symbol.name), Severity::Fatal);
     else if (symbol.binding == Binding::Weak)
-      diag.add_message(line->location, E::to_string(E::UnaryError::Symbol_WeakCommon, symbol.name), Severity::Fatal);
+      diag.add_message(line->location, to_string(E::Symbol_WeakCommon, symbol.name), Severity::Fatal);
     else {
       symbol.binding = Binding::Global;
       symbol.value = core::symbol::Common{common->size, common->alignment};
@@ -130,12 +125,10 @@ void check_alias_targets(pepp::tc::DiagnosticTable &diag, std::span<pepp::tc::Ma
     if (line->type() != pepp::tc::EquateDirective::TYPE) continue;
     const auto &target = aliased_symbol(*line->typed_attribute<pepp::tc::SymbolDeclaration>()->entry);
     if (target.is_undefined())
-      diag.add_message(line->location, E::to_string(E::UnaryError::Equate_UndefinedSymbol, target.name),
-                       pepp::tc::Severity::Fatal);
+      diag.add_message(line->location, to_string(E::Equate_UndefinedSymbol, target.name), pepp::tc::Severity::Fatal);
     // The linker places a common symbol, so an alias cannot share its section.
     else if (std::holds_alternative<pepp::core::symbol::Common>(target.value))
-      diag.add_message(line->location, E::to_string(E::UnaryError::Equate_CommonSymbol, target.name),
-                       pepp::tc::Severity::Fatal);
+      diag.add_message(line->location, to_string(E::Equate_CommonSymbol, target.name), pepp::tc::Severity::Fatal);
   }
 }
 } // namespace
@@ -385,11 +378,11 @@ std::string unmatched_operand_message(const pepp::tc::asmb::Operand &operand,
                                       const std::expected<RelocatableValue, pepp::tc::expr::EvaluationError> &value,
                                       pepp::tc::asmb::ArgumentConstraint constraint) {
   using E = pepp::tc::asmb::ObjectCodeError;
-  const auto not_relocatable = E::to_string(E::NullaryError::Argument_NotRelocatable);
+  const auto not_relocatable = to_string(E::Argument_NotRelocatable);
   if (!value) return pepp::tc::asmb::evaluation_error_message(operand, value.error(), not_relocatable);
   // Without a rule, a field is too narrow for a symbol's address.
   else if (value->form() == Form::Symbol && !value->function)
-    return E::to_string(E::UnaryError::Argument_AddressDoesNotFit, to_string(constraint));
+    return to_string(E::Argument_AddressDoesNotFit, to_string(constraint));
   return not_relocatable;
 }
 } // namespace
@@ -432,9 +425,7 @@ std::optional<u32> pepp::tc::asmb_riscv::ObjectVisitor::fixup_value(const Machin
     const auto auipc = numeric_value(*target.symbol);
     const auto hi = target.symbol->is_undefined() ? std::nullopt : pcrel_hi_value(auipc);
     if (!hi) {
-      const auto message =
-          asmb::ObjectCodeError::to_string(asmb::ObjectCodeError::NullaryError::Argument_UnpairedPcrelLo);
-      diag.add_message(line.location, message, Severity::Error);
+      diag.add_message(line.location, to_string(asmb::ObjectCodeError::Argument_UnpairedPcrelLo), Severity::Error);
       return std::nullopt;
     }
     return known(*hi) ? (distance(*hi, auipc) + target.addend) & 0xFFF : 0;

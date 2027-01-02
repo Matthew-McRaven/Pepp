@@ -56,21 +56,19 @@ asmb::Section &find_or_append_section(DiagnosticTable &diag, std::vector<asmb::S
     desc.section_index = desc.section_base_index + sections.size();
     return append_section(sections, desc, pending);
   } else if (existing->descriptor.flags != directive.flags) {
-    using E = asmb::ObjectCodeError;
     // As in GNU as, only warn for a special section.
     const auto severity = is_special_section(name) ? Severity::Warning : Severity::Fatal;
-    diag.add_message(directive.location, E::to_string(E::UnaryError::Section_FlagsChanged, name), severity);
+    diag.add_message(directive.location, to_string(asmb::ObjectCodeError::Section_FlagsChanged, name), severity);
   }
   return *existing;
 }
 
 // Reports the line's symbol if it is multiply defined.
 void report_multiply_defined(DiagnosticTable &diag, const MachineIR &line) {
-  using E = asmb::ObjectCodeError;
   const auto *declaration = line.typed_attribute<SymbolDeclaration>();
   if (!declaration || declaration->entry->is_singly_defined()) return;
   const auto name = std::string(declaration->entry->name);
-  diag.add_message(line.location, E::to_string(E::UnaryError::Symbol_MultiplyDefined, name), Severity::Fatal);
+  diag.add_message(line.location, to_string(asmb::ObjectCodeError::Symbol_MultiplyDefined, name), Severity::Fatal);
 }
 
 // Hides the object code of every "Z" section from the listing.
@@ -128,12 +126,35 @@ pepp::tc::asmb::split_to_sections(DiagnosticTable &diag, std::span<MachineIR *co
   return ret;
 }
 
+void pepp::tc::asmb::detail::set_label_locations(const MachineIR &line, const pepp::core::symbol::Location &location,
+                                                 std::vector<pepp::core::symbol::Entry *> &preceding_labels) {
+  for (auto *symbol : preceding_labels) symbol->value = location;
+  preceding_labels.clear();
+  if (const auto *declaration = line.typed_attribute<SymbolDeclaration>()) declaration->entry->value = location;
+}
+
+bool pepp::tc::asmb::is_org(const MachineIR &line) {
+  return line.type() == OrgDirective::TYPE && static_cast<const OrgDirective &>(line).which == OrgDirective::Which::ORG;
+}
+
+void pepp::tc::asmb::suppress_object_code(MachineIR &line) {
+  using namespace bits;
+  line.line_flags |= MachineIR::Flags::ObjectCodeSuppressed;
+}
+
+void pepp::tc::asmb::assign_location_counter(const MachineIR &line, u16 section, u32 address) {
+  const auto *counter = line.typed_attribute<LocationCounterDeclaration>();
+  // An alias of the line's label already has the address.
+  if (!counter || std::holds_alternative<pepp::core::symbol::Alias>(counter->entry->value)) return;
+  counter->entry->value = pepp::core::symbol::Location{.section = section, .address = address};
+}
+
 bool pepp::tc::asmb::validate_value(DiagnosticTable &diag, const MachineIR &line, expr::Value value,
                                     ArgumentConstraint constraint) {
   using E = ObjectCodeError;
-  if (!aligned(value, constraint)) return reject(diag, line, E::to_string(E::NullaryError::Argument_OddOffset));
+  if (!aligned(value, constraint)) return reject(diag, line, to_string(E::Argument_OddOffset));
   else if (!satisfies(value, constraint))
-    return reject(diag, line, E::to_string(E::UnaryError::Argument_ValueDoesNotFit, to_string(constraint)));
+    return reject(diag, line, to_string(E::Argument_ValueDoesNotFit, to_string(constraint)));
   return true;
 }
 
@@ -144,9 +165,9 @@ std::expected<pepp::tc::expr::Value, std::string> size_of(const pepp::tc::SizeDi
   using E = pepp::tc::asmb::ObjectCodeError;
   const auto name = directive.symbol->name;
   const auto &operand = directive.size;
-  if (directive.symbol->is_undefined()) return std::unexpected(E::to_string(E::UnaryError::Size_UndefinedSymbol, name));
+  if (directive.symbol->is_undefined()) return std::unexpected(to_string(E::Size_UndefinedSymbol, name));
 
-  const auto not_constant = std::unexpected(E::to_string(E::UnaryError::Size_NotConstant, name));
+  const auto not_constant = std::unexpected(to_string(E::Size_NotConstant, name));
   const auto value = pepp::tc::asmb::evaluate_as_relocatable(operand, symtab);
   if (!value)
     return std::unexpected(pepp::tc::asmb::evaluation_error_message(operand, value.error(), not_constant.error()));

@@ -18,6 +18,7 @@
 #include <map>
 #include <memory>
 #include <sstream>
+#include <tuple>
 #include <vector>
 #include "asmb_parser.hpp"
 #include "assemble.hpp"
@@ -264,12 +265,12 @@ TEST_CASE("RISCV ASM section alignment", "[scope:core][scope:core.langs][kind:un
 
 TEST_CASE("RISCV ASM section flags", "[scope:core][scope:core.langs][kind:unit][arch:rv]") {
   using namespace pepp::tc;
-  using enum asmb::ObjectCodeError::UnaryError;
+  using enum asmb::ObjectCodeError;
   // Changing the flags of a special section only warns.
   auto result = assemble<RISCVDriverOptions>("nop\n.section .text, \"awx\"\nnop\n.section .comment\n.byte 1\n"
                                              ".section .rodata1\n.byte 1\n.section .data1\n.byte 1\n");
   REQUIRE(asmb_test::diagnostics_in(result.diagnostics) ==
-          std::vector<std::string>{"2: " + asmb::ObjectCodeError::to_string(Section_FlagsChanged, ".text")});
+          std::vector<std::string>{"2: " + to_string(Section_FlagsChanged, ".text")});
   CHECK(result.diagnostics.count(Severity::Error) == 0);
   std::visit(
       [](const auto &elf) {
@@ -311,17 +312,16 @@ TEST_CASE("RISCV ASM aliases", "[scope:core][scope:core.langs][kind:unit][arch:r
   CHECK(symbols["here"].section != symbols["f"].section);
 
   const auto invalid = assemble<RISCVDriverOptions>(".set a, b\n.word a\n.comm c, 8\n.set d, c + 4\n");
-  using E = asmb::ObjectCodeError;
-  using enum E::UnaryError;
+  using enum asmb::ObjectCodeError;
   CHECK(asmb_test::diagnostics_in(invalid.diagnostics) ==
-        std::vector<std::string>{"1: " + E::to_string(Equate_UndefinedSymbol, "b"),
-                                 "4: " + E::to_string(Equate_CommonSymbol, "c")});
+        std::vector<std::string>{"1: " + to_string(Equate_UndefinedSymbol, "b"),
+                                 "4: " + to_string(Equate_CommonSymbol, "c")});
 }
 
 TEST_CASE("RISCV ASM common symbols", "[scope:core][scope:core.langs][kind:unit][arch:rv]") {
   using namespace pepp::tc;
   using enum pepp::bts::SymbolType;
-  using enum asmb::ObjectCodeError::UnaryError;
+  using enum asmb::ObjectCodeError;
   // Only x is local, and it follows the other contents of .bss.
   auto result = assemble<RISCVDriverOptions>(".local x\n.comm x, 8, 4\n.comm y, 12, 4\nlw a0, %lo(y)(a0)\n"
                                              ".bss\n.zero 1\n");
@@ -334,11 +334,10 @@ TEST_CASE("RISCV ASM common symbols", "[scope:core][scope:core.langs][kind:unit]
   CHECK(symbols["y"] == SymbolFields{4, 12, STT_OBJECT, bits::to_underlying(pepp::bts::SectionIndices::SHN_COMMON)});
 
   const auto invalid = assemble<RISCVDriverOptions>("x: nop\n.comm x, 4\n.weak y\n.comm y, 4\n");
-  using E = asmb::ObjectCodeError;
   CHECK(asmb_test::diagnostics_in(invalid.diagnostics) ==
-        std::vector<std::string>{"1: " + E::to_string(Symbol_MultiplyDefined, "x"),
-                                 "2: " + E::to_string(Symbol_MultiplyDefined, "x"),
-                                 "4: " + E::to_string(Symbol_WeakCommon, "y")});
+        std::vector<std::string>{"1: " + to_string(Symbol_MultiplyDefined, "x"),
+                                 "2: " + to_string(Symbol_MultiplyDefined, "x"),
+                                 "4: " + to_string(Symbol_WeakCommon, "y")});
 
   // Use .bss, since the assembler allocates no bytes for a Z section.
   const auto too_large = assemble<RISCVDriverOptions>(".bss\n.zero 0xFFFFFFFF\n.zero 2\n");
@@ -610,9 +609,9 @@ d: .word 0)";
   }
   SECTION("Invalid relocations") {
     using E = asmb::ObjectCodeError;
-    using enum asmb::ObjectCodeError::NullaryError;
+    using enum E;
     // The accepted forms of each are covered above.
-    for (const auto &[source, error] : std::vector<std::pair<const char *, E::NullaryError>>{
+    for (const auto &[source, error] : std::vector<std::pair<const char *, E>>{
              {"addi x1, x1, %hi(l)\nl:", Argument_NotRelocatable},                  // Wrong instruction type for %hi
              {".word l * 2\nl:", Argument_NotRelocatable},                          // Not symbol [+ constant]
              {"addi x1, x1, d - l\nl: nop\n.data\nd:", Argument_NotRelocatable},    // Only data has ADD/SUB
@@ -623,7 +622,7 @@ d: .word 0)";
       CAPTURE(source);
       const auto rejected = assemble(source);
       REQUIRE(rejected.diag.count() == 1);
-      CHECK(rejected.diag.cbegin()->second.message == E::to_string(error));
+      CHECK(rejected.diag.cbegin()->second.message == to_string(error));
     }
   }
 }
