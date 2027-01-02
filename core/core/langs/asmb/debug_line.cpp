@@ -20,6 +20,7 @@
 #include <filesystem>
 #include "core/compile/ir_machine/attr/comment.hpp"
 #include "core/compile/ir_machine/line/directive.hpp"
+#include "core/compile/ir_machine/line/symbol.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/ir_program.hpp"
 
@@ -34,7 +35,7 @@ std::vector<pepp::bts::LineRow> line_rows(const std::vector<asmb::Section> &prog
   for (const auto &[desc, lines] : prog) {
     for (const auto &line : lines) {
       // A symbol-only line's size-0 entry would shadow the line it labels.
-      if (line->type() == static_cast<int>(MachineIR::Type::Symbol)) continue;
+      if (line->type() == SymbolLine::TYPE) continue;
       const auto it = addrs.find(line);
       if (it == addrs.cend()) continue;
       const std::optional<asmb::DeclarationCoordinates> coordinates = coordinates_of(desc, *line);

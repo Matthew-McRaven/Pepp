@@ -47,20 +47,16 @@ inline const asmb::SectionDescriptor text_section = {.name = ".text", .flags = *
 // Returns the lines plus .bss space for the .comm symbols made .local, and sets the values of the others.
 std::vector<MachineIR *> allocate_commons(DiagnosticTable &diag, asmb::Context &ctx, std::span<MachineIR *const> prog);
 
-struct SectionAnalysisResults {
-  std::vector<asmb::Section> sections;
-};
-
 // Groups the lines by section, keeping program order in each. The result shares the input's lines, so the addresses
 // assigned to it also locate the lines of the caller's program (e.g., for a listing).
-SectionAnalysisResults split_to_sections(DiagnosticTable &diag, std::span<MachineIR *const> prog,
-                                         asmb::SectionDescriptor initial_section = text_section);
+std::vector<asmb::Section> split_to_sections(DiagnosticTable &diag, std::span<MachineIR *const> prog,
+                                             asmb::SectionDescriptor initial_section = text_section);
 
-// Lay out sections using assign_addresses.
+// Marks as far, and so lengthens, each branch whose offset does not fit or is unknown until link time.
 asmb::AddressTable assign_addresses(DiagnosticTable &diag, std::vector<asmb::Section> &prog,
                                     const pepp::core::symbol::SymbolTable &symtab);
 
-// The constraint for a line's argument.
+// Returns the constraint on a numeric data value or written immediate, or nullopt if the line has neither.
 std::optional<asmb::ArgumentConstraint> argument_constraint(const MachineIR &line);
 
 asmb::ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const asmb::AddressTable &,

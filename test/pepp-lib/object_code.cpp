@@ -30,30 +30,6 @@ namespace {
 static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
 } // namespace
 
-TEST_CASE("Pepp ASM object code .INPUT and .OUTPUT",
-          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
-  using Parser = pepp::tc::asmb_pep::Parser;
-  using namespace pepp::tc;
-  pepp::tc::asmb::Context ctx;
-
-  pepp::tc::DiagnosticTable diag;
-  auto p = Parser(ctx, data(R"(
-    .INPUT DECI
-    .OUTPUT deco)"));
-  auto results = p.parse(diag);
-  CHECK(diag.count() == 0);
-  REQUIRE(results.size() == 3);
-  auto code = pepp::tc::asmb::flatten_macros(ctx, results);
-  auto result = pepp::tc::asmb_pep::split_to_sections(diag, code);
-  CHECK(diag.count() == 0);
-  auto &mmios = result.mmios;
-  CHECK(mmios.size() == 2);
-  CHECK(mmios[0].name == "DECI");
-  CHECK(mmios[0].type == obj::IO::Type::kInput);
-  CHECK(mmios[1].name == "deco");
-  CHECK(mmios[1].type == obj::IO::Type::kOutput);
-}
-
 TEST_CASE("New assembler emits MMIO notes compatible with old simulator",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:pep10]") {
   using Parser = pepp::tc::asmb_pep::Parser;

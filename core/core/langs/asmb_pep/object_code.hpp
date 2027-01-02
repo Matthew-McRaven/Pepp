@@ -38,18 +38,16 @@ inline const asmb::SectionDescriptor text_section = {.name = ".text", .flags = {
 
 struct SectionAnalysisResults {
   std::vector<asmb::Section> sections;
-  std::vector<std::string> system_calls;
   std::vector<asmb::IO> mmios;
 };
 
-// Groups the lines by section, lists the system calls and ports, and hides the object code before the first .BURN.
+// Groups the lines by section, lists the ports, and hides the object code before the first .BURN.
 SectionAnalysisResults split_to_sections(DiagnosticTable &diag, std::span<MachineIR *const> prog,
                                          asmb::SectionDescriptor initial_section = text_section);
 
-// Lay out sections using assign_addresses.
 asmb::AddressTable assign_addresses(DiagnosticTable &diag, std::vector<asmb::Section> &prog);
 
-// The constraint for a line's argument.
+// Returns the constraint on a numeric data value or operand specifier, or nullopt if the line has neither.
 std::optional<asmb::ArgumentConstraint> argument_constraint(const MachineIR &line);
 
 // Leaves a relocation for each undefined symbol.

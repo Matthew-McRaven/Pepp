@@ -45,13 +45,13 @@ DriverResult assemble_context(DriverResult result, const asmb::DebugLineFiles &d
   auto flattened = asmb::flatten_functions(expanded);
   // Leave the flattened lines unchanged, since the listing shows them.
   const auto allocated = asmb_riscv::allocate_commons(result.diagnostics, ctx, flattened);
-  auto split = asmb_riscv::split_to_sections(result.diagnostics, allocated);
+  auto sections = asmb_riscv::split_to_sections(result.diagnostics, allocated);
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
 
-  auto addresses = asmb_riscv::assign_addresses(result.diagnostics, split.sections, ctx.symbol_table());
+  auto addresses = asmb_riscv::assign_addresses(result.diagnostics, sections, ctx.symbol_table());
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
   asmb::assign_symbol_sizes(result.diagnostics, flattened, ctx.symbol_table());
-  auto object_code = asmb_riscv::to_object_code(result.diagnostics, addresses, split.sections, ctx.symbol_table());
+  auto object_code = asmb_riscv::to_object_code(result.diagnostics, addresses, sections, ctx.symbol_table());
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
   const auto format = [](const MachineIR &line) { return asmb_riscv::format_source(&line); };
   std::vector<asmb::Listing> listings;
@@ -66,7 +66,7 @@ DriverResult assemble_context(DriverResult result, const asmb::DebugLineFiles &d
   auto files = debug_files;
   files.context = &ctx;
   // After flattening, so that a definition inside an expansion has its instantiation's line.
-  result.set_elf(asmb_riscv::to_elf(split.sections, addresses, object_code, ctx.symbol_table(), files,
+  result.set_elf(asmb_riscv::to_elf(sections, addresses, object_code, ctx.symbol_table(), files,
                                     asmb::defined_macros(program), listings));
   asmb_riscv::write_idents(*result.unchecked_elf(), flattened);
   asmb_riscv::write_attributes(*result.unchecked_elf(), flattened, extensions);

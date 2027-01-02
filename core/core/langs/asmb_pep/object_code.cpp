@@ -45,18 +45,19 @@ const pepp::tc::asmb_pep::InstructionLine *with_operand_specifier(const pepp::tc
 
 namespace pepp::tc::asmb_pep {
 namespace {
-// Appends a directive's system call or port to the results. Reports a port whose symbol is a local label.
-void append_scall_or_port(DiagnosticTable &diag, const AnnotateDirective &line, SectionAnalysisResults &results) {
+// Appends an .INPUT or .OUTPUT port to the results, or reports one whose symbol is a local label.
+void append_port(DiagnosticTable &diag, const AnnotateDirective &line, SectionAnalysisResults &results) {
   using enum AnnotateDirective::Which;
-  if (line.which == END || line.which == EXPORT) return;
+  if (line.which != INPUT && line.which != OUTPUT) return;
   const auto name = to_string(line.argument);
   const auto &symbol = *std::get<asmb::SymbolReference>(line.argument).target.symbol;
-  if (line.which == SCALL) results.system_calls.emplace_back(name);
   // A port's ELF note needs a symbol, and .symtab omits local labels.
-  else if (!symbol.is_undefined() && asmb::is_local_label(symbol)) {
+  if (!symbol.is_undefined() && asmb::is_local_label(symbol)) {
     diag.add_message(line.location, to_string(asmb::ObjectCodeError::Port_LocalLabel, name), Severity::Error);
-  } else if (line.which == INPUT) results.mmios.emplace_back(asmb::IO{.name = name, .type = asmb::IO::Type::kInput});
-  else if (line.which == OUTPUT) results.mmios.emplace_back(asmb::IO{.name = name, .type = asmb::IO::Type::kOutput});
+  } else {
+    const auto type = line.which == INPUT ? asmb::IO::Type::kInput : asmb::IO::Type::kOutput;
+    results.mmios.emplace_back(asmb::IO{.name = name, .type = type});
+  }
 }
 
 // Warns about a non-immediate ADDSP or SUBSP, since the debugger cannot follow it statically.
@@ -90,7 +91,7 @@ pepp::tc::asmb_pep::split_to_sections(DiagnosticTable &diag, std::span<MachineIR
   int burn_count = 0;
   for (const auto *line : prog) {
     switch (line->type()) {
-    case AnnotateDirective::TYPE: append_scall_or_port(diag, static_cast<const AnnotateDirective &>(*line), ret); break;
+    case AnnotateDirective::TYPE: append_port(diag, static_cast<const AnnotateDirective &>(*line), ret); break;
     case OrgDirective::TYPE:
       if (is_burn(*line) && burn_count++ > 0)
         diag.add_message(line->location, to_string(asmb::ObjectCodeError::Burn_Repeated), Severity::Fatal);

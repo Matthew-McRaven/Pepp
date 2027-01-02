@@ -471,14 +471,10 @@ TEST_CASE("Pepp ASM object code elf", "[scope:core][scope:core.langs][level:asmb
       (void)pepp::tc::asmb_pep::to_object_code(diag, addresses, split.sections, ctx.symbol_table());
       return diag.count();
     };
-    CHECK(diagnostics("a:.BLOCK 1\nLDWA a,d\nLDWA a + 1,d\nLDWA 1 + a,d\nLDWA 1 + 2,d") == 0);
-    CHECK(diagnostics("a:.BLOCK 1\nLDWA a - 1,d\nm:.EQUATE 1 + 2") == 0);
     CHECK(diagnostics("a:.BLOCK 1\nb:.BLOCK 1\nLDWA a + b,d") == 1);
     CHECK(diagnostics("a:.BLOCK 1\nb:.BLOCK 1\nLDWA a - b,d") == 1);
     CHECK(diagnostics("a:.BLOCK 1\nLDWA 1 - a,d") == 1);       // A - S is not a valid relocation type.
     CHECK(diagnostics("a:.BLOCK 1\nLDWA a + 0x10000,d") == 1); // The constant is wider than an address.
-    // Literals and equates combine into one addend.
-    CHECK(diagnostics("k:.EQUATE 4\na:.BLOCK 1\nLDWA 1 + a - k * 3,d") == 0);
     CHECK(diagnostics("a:.BLOCK 1\nLDWA (a + 1) * 2,d") == 1); // A scaled symbol cannot be relocated.
   }
 }

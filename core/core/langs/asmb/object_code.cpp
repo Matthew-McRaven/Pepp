@@ -20,7 +20,9 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include "core/compile/ir_machine/line/comment.hpp"
 #include "core/compile/ir_machine/line/directive.hpp"
+#include "core/compile/ir_machine/line/empty.hpp"
 #include "core/compile/ir_machine/line/function.hpp"
 #include "core/compile/ir_machine/line/macro.hpp"
 #include "core/compile/ir_machine/line/symbol.hpp"
@@ -40,10 +42,9 @@ bool reject(DiagnosticTable &diag, const MachineIR &line, std::string message) {
 
 // Returns false for a line which does not force a section to exist (e.g., a comment).
 bool needs_section(const MachineIR &line) {
-  using Type = MachineIR::Type;
   const auto type = line.type();
-  return type != static_cast<int>(Type::Empty) && type != static_cast<int>(Type::Comment) &&
-         type != FileDirective::TYPE && type != LocDirective::TYPE;
+  return type != EmptyLine::TYPE && type != CommentLine::TYPE && type != FileDirective::TYPE &&
+         type != LocDirective::TYPE;
 }
 
 // Returns true for a .ORG directive, but not for a .BURN.
@@ -221,15 +222,14 @@ pepp::tc::asmb::AddressTable pepp::tc::asmb::assign_addresses(DiagnosticTable &d
     // Labels which take the location of the next line with a size, unless a .ORG comes first.
     std::vector<pepp::core::symbol::Entry *> preceding_labels;
     for (const auto *line : ir) {
-      using Type = MachineIR::Type;
       switch (line->type()) {
-      case (int)Type::Symbol: {
+      case SymbolLine::TYPE: {
         const auto &label = static_cast<const SymbolLine &>(*line);
         assign_label_address(ret, label, section, sec_desc, base_address);
         preceding_labels.push_back(label.symbol.entry);
         continue;
       }
-      case (int)Type::OrgDirective: {
+      case OrgDirective::TYPE: {
         if (!is_org(*line)) break;
         preceding_labels.clear();
         const auto &org = static_cast<const OrgDirective &>(*line);
@@ -237,9 +237,9 @@ pepp::tc::asmb::AddressTable pepp::tc::asmb::assign_addresses(DiagnosticTable &d
         continue;
       }
       // Give the "." in ".-f" the byte_count, since base_address wraps to 0 at the end of a full Pep section.
-      case (int)Type::SizeDirective: assign_location_counter(*line, section, sec_desc.byte_count); continue;
+      case SizeDirective::TYPE: assign_location_counter(*line, section, sec_desc.byte_count); continue;
       // The parser sets an equate's value, so assign only its location counter.
-      case (int)Type::EquateDirective: assign_location_counter(*line, section, base_address); continue;
+      case EquateDirective::TYPE: assign_location_counter(*line, section, base_address); continue;
       default: break;
       }
 

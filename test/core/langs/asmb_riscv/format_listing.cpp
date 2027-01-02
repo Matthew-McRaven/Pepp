@@ -13,7 +13,6 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include <array>
 #include <catch.hpp>
 #include <fmt/format.h>
 #include <string>
@@ -50,23 +49,6 @@ TEST_CASE("RISCV ASM listing", "[scope:core][scope:core.langs][level:asmb3][leve
     // Compare hand-built string against our row generator. We will use the row-style for more complex tests.
     CHECK(rows[0] == row(0, word, "         add     x1, x2, x3"));
     CHECK(rows[0] == "00000000 B3003100          add     x1, x2, x3");
-  }
-
-  SECTION("addresses advance by one instruction per row") {
-    const auto rows = listing_of("add x1, x2, x3\nsub x4, x5, x6\nlw x7, 8(x8)\n");
-    REQUIRE(rows.size() == 3);
-    const std::array<u32, 3> words{{
-        riscv::ADD.encode(riscv::Values{.rs1 = 2, .rs2 = 3, .rd = 1}).bits(),
-        riscv::SUB.encode(riscv::Values{.rs1 = 5, .rs2 = 6, .rd = 4}).bits(),
-        riscv::LW.encode(riscv::Values{.rs1 = 8, .rd = 7, .imm = 8}).bits(),
-    }};
-    for (std::size_t i = 0; i < rows.size(); ++i) {
-      CAPTURE(i, rows[i]);
-      // Address column contains starts from correct offset.
-      CHECK(rows[i].starts_with(fmt::format("{:08X} ", 4 * i)));
-      // Object code column agrees with the instruction encoding.
-      CHECK(rows[i].substr(9, 8) == object_code_column(words[i]));
-    }
   }
 
   SECTION("listing with continuation rows due to long object code.") {

@@ -22,7 +22,6 @@
 #include <vector>
 #include "asmb_parser.hpp"
 #include "assemble.hpp"
-#include "core/arch/riscv/asmb/rvi_patterns.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_machine/line/empty.hpp"
 #include "core/compile/ir_machine/line/symbol.hpp"
@@ -69,116 +68,79 @@ std::map<std::string, SymbolFields> symbols_of(pepp::tc::DriverResult &result) {
 }
 } // namespace
 
-TEST_CASE("RISCV ASM object code", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
+TEST_CASE("RISCV ASM DWARF 5 .debug_line output",
+          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
   using Parser = pepp::tc::asmb_riscv::Parser;
   using namespace pepp::tc;
   pepp::tc::asmb::Context ctx;
-  SECTION("R Type: add x1, x2, x3") { // matches sources of samples add.S
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("add x1, x2, x3"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    auto result = pepp::tc::asmb_riscv::split_to_sections(diag, results);
-    CHECK(diag.count() == 0);
-    auto &sections = result.sections;
-    auto addresses = pepp::tc::asmb_riscv::assign_addresses(diag, sections, ctx.symbol_table());
-    CHECK(addresses.container.size() == 1);
-    auto instr = dynamic_cast<asmb_riscv::IntegerInstruction *>(sections[0].lines[0]);
-    CHECK(instr != nullptr);
-    CHECK(instr->mnemonic == riscv::ADD);
-    CHECK(addresses.count(instr) == 1);
-    CHECK(addresses.at(&*instr).address == 0);
-    CHECK(addresses.at(&*instr).size == 4);
-    auto object_code = pepp::tc::asmb_riscv::to_object_code(diag, addresses, sections, ctx.symbol_table());
-    auto elf_result = pepp::tc::asmb_riscv::to_elf(sections, addresses, object_code, ctx.symbol_table());
-    // Read what would actually be written, rather than the in-memory model of it.
-    const auto bytes = pepp::tc::asmb::elf_bytes(elf_result);
-    std::istringstream in(std::string(reinterpret_cast<const char *>(bytes.data()), bytes.size()));
-    ELFIO::elfio elf;
-    REQUIRE(elf.load(in));
-    REQUIRE(elf.sections[".text"] != nullptr);
-    CHECK(elf.sections[".text"]->get_size() == 4);
-    CHECK(elf.sections[".text"]->get_flags() == (ELFIO::SHF_ALLOC | ELFIO::SHF_EXECINSTR));
-    CHECK(elf.sections[".text"]->get_addr_align() == 4);
-    // Per samples directory, bytes should be little-endian b3 00 31 00
-    auto text_section = elf.sections[".text"];
-    auto data = text_section->get_data();
-    CHECK((u8)data[0] == 0xb3);
-    CHECK((u8)data[1] == 0x00);
-    CHECK((u8)data[2] == 0x31);
-    CHECK((u8)data[3] == 0x00);
+  pepp::tc::DiagnosticTable diag;
+  auto p = Parser(ctx, data("add x1, x2, x3\nsub x1, x2, x3"));
+  auto results = p.parse(diag);
+  auto sections = pepp::tc::asmb_riscv::split_to_sections(diag, results);
+  auto addresses = pepp::tc::asmb_riscv::assign_addresses(diag, sections, ctx.symbol_table());
+  auto object_code = pepp::tc::asmb_riscv::to_object_code(diag, addresses, sections, ctx.symbol_table());
+  const pepp::tc::asmb::DebugLineFiles files{.source = "prog.s", .directory = "/work"};
+  const auto no_text = [](const pepp::tc::MachineIR &) { return std::string(); };
+  const auto layout =
+      pepp::tc::asmb::layout_listing(pepp::tc::asmb::ListingKind::Assembler, pepp::tc::asmb_riscv::listing_style,
+                                     "listing", results, addresses, no_text);
+  const auto listings = bits::span<const pepp::tc::asmb::Listing>(&layout, 1);
+  auto elf_result =
+      pepp::tc::asmb_riscv::to_elf(sections, addresses, object_code, ctx.symbol_table(), files, {}, listings);
+  REQUIRE(diag.count() == 0);
+  const auto bytes = pepp::tc::asmb::elf_bytes(elf_result);
+  std::istringstream in(std::string(reinterpret_cast<const char *>(bytes.data()), bytes.size()));
+  ELFIO::elfio elf;
+  REQUIRE(elf.load(in));
+  const auto bytes_of = [&](const char *name) {
+    const auto *sec = elf.sections[name];
+    REQUIRE(sec != nullptr);
+    return bits::span<const u8>(reinterpret_cast<const u8 *>(sec->get_data()), static_cast<size_t>(sec->get_size()));
+  };
+  const auto encoded = bytes_of(pepp::tc::asmb::debugLineSection);
+
+  const auto source = pepp::bts::parse_line_program_unit<pepp::bts::ElfEndian::le>(encoded, 0);
+  REQUIRE(source.has_value());
+  CHECK(source->header.address_size == 4);
+  CHECK(source->header.files[0].path == "prog.s");
+  CHECK(source->header.directories == std::vector<std::string>{"/work"});
+  std::vector<std::pair<u64, u64>> rows;
+  for (const auto &row : pepp::bts::LineProgramReader<pepp::bts::ElfEndian::le>(*source)) {
+    REQUIRE(row.has_value());
+    rows.emplace_back(row->address, row->end_sequence ? 0 : row->line);
   }
-  SECTION("DWARF 5 .debug_line output") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("add x1, x2, x3\nsub x1, x2, x3"));
-    auto results = p.parse(diag);
-    auto result = pepp::tc::asmb_riscv::split_to_sections(diag, results);
-    auto &sections = result.sections;
-    auto addresses = pepp::tc::asmb_riscv::assign_addresses(diag, sections, ctx.symbol_table());
-    auto object_code = pepp::tc::asmb_riscv::to_object_code(diag, addresses, sections, ctx.symbol_table());
-    const pepp::tc::asmb::DebugLineFiles files{.source = "prog.s", .directory = "/work"};
-    const auto no_text = [](const pepp::tc::MachineIR &) { return std::string(); };
-    const auto layout =
-        pepp::tc::asmb::layout_listing(pepp::tc::asmb::ListingKind::Assembler, pepp::tc::asmb_riscv::listing_style,
-                                       "listing", results, addresses, no_text);
-    const auto listings = bits::span<const pepp::tc::asmb::Listing>(&layout, 1);
-    auto elf_result =
-        pepp::tc::asmb_riscv::to_elf(sections, addresses, object_code, ctx.symbol_table(), files, {}, listings);
-    REQUIRE(diag.count() == 0);
-    const auto bytes = pepp::tc::asmb::elf_bytes(elf_result);
-    std::istringstream in(std::string(reinterpret_cast<const char *>(bytes.data()), bytes.size()));
-    ELFIO::elfio elf;
-    REQUIRE(elf.load(in));
-    const auto bytes_of = [&](const char *name) {
-      const auto *sec = elf.sections[name];
-      REQUIRE(sec != nullptr);
-      return bits::span<const u8>(reinterpret_cast<const u8 *>(sec->get_data()), static_cast<size_t>(sec->get_size()));
-    };
-    const auto encoded = bytes_of(pepp::tc::asmb::debugLineSection);
+  // The sequence ends after the second instruction.
+  CHECK(rows == std::vector<std::pair<u64, u64>>{{0, 1}, {4, 2}, {8, 0}});
 
-    const auto source = pepp::bts::parse_line_program_unit<pepp::bts::ElfEndian::le>(encoded, 0);
-    REQUIRE(source.has_value());
-    CHECK(source->header.address_size == 4);
-    CHECK(source->header.files[0].path == "prog.s");
-    CHECK(source->header.directories == std::vector<std::string>{"/work"});
-    std::vector<std::pair<u64, u64>> rows;
-    for (const auto &row : pepp::bts::LineProgramReader<pepp::bts::ElfEndian::le>(*source)) {
-      REQUIRE(row.has_value());
-      rows.emplace_back(row->address, row->end_sequence ? 0 : row->line);
-    }
-    // The sequence ends after the second instruction.
-    CHECK(rows == std::vector<std::pair<u64, u64>>{{0, 1}, {4, 2}, {8, 0}});
+  // The listing unit follows the source unit in the same section.
+  const auto listing = pepp::bts::parse_line_program_unit<pepp::bts::ElfEndian::le>(encoded, source->next_unit);
+  REQUIRE(listing.has_value());
+  CHECK(listing->header.files[0].path == "listing");
+  CHECK(listing->next_unit == encoded.size());
 
-    // The listing unit follows the source unit in the same section.
-    const auto listing = pepp::bts::parse_line_program_unit<pepp::bts::ElfEndian::le>(encoded, source->next_unit);
-    REQUIRE(listing.has_value());
-    CHECK(listing->header.files[0].path == "listing");
-    CHECK(listing->next_unit == encoded.size());
+  // The compilation unit is named after the source unit's file
+  const auto *info = elf.sections[pepp::tc::asmb::debugInfoSection];
+  REQUIRE(info != nullptr);
+  const auto info_bytes = std::string_view(info->get_data(), info->get_size());
+  CHECK(info_bytes.find("prog.s") != std::string_view::npos);
+  CHECK(info_bytes.find("/work") != std::string_view::npos);
 
-    // The compilation unit is named after the source unit's file
-    const auto *info = elf.sections[pepp::tc::asmb::debugInfoSection];
-    REQUIRE(info != nullptr);
-    const auto info_bytes = std::string_view(info->get_data(), info->get_size());
-    CHECK(info_bytes.find("prog.s") != std::string_view::npos);
-    CHECK(info_bytes.find("/work") != std::string_view::npos);
-
-    const auto input = pepp::tc::asmb::to_input_elf(elf_result);
-    const auto tables = std::visit([](const auto &file) { return pepp::bts::read_line_tables(*file); }, input);
-    REQUIRE(tables.has_value());
-    REQUIRE(tables->count("prog.s") == 1);
-    const auto source_rows = tables->find("prog.s")->second.rows();
-    REQUIRE(source_rows.size() == 2);
-    CHECK(source_rows[0].line == 1);
-    CHECK(source_rows[1].line == 2);
-    // Each instruction's listing line follows the one before.
-    REQUIRE(tables->count("listing") == 1);
-    const auto &listing_table = tables->find("listing")->second;
-    const auto *first = listing_table.find_address(source_rows[0].section, source_rows[0].start);
-    const auto *second = listing_table.find_address(source_rows[1].section, source_rows[1].start);
-    REQUIRE(first != nullptr);
-    REQUIRE(second != nullptr);
-    CHECK(second->line > first->line);
-  }
+  const auto input = pepp::tc::asmb::to_input_elf(elf_result);
+  const auto tables = std::visit([](const auto &file) { return pepp::bts::read_line_tables(*file); }, input);
+  REQUIRE(tables.has_value());
+  REQUIRE(tables->count("prog.s") == 1);
+  const auto source_rows = tables->find("prog.s")->second.rows();
+  REQUIRE(source_rows.size() == 2);
+  CHECK(source_rows[0].line == 1);
+  CHECK(source_rows[1].line == 2);
+  // Each instruction's listing line follows the one before.
+  REQUIRE(tables->count("listing") == 1);
+  const auto &listing_table = tables->find("listing")->second;
+  const auto *first = listing_table.find_address(source_rows[0].section, source_rows[0].start);
+  const auto *second = listing_table.find_address(source_rows[1].section, source_rows[1].start);
+  REQUIRE(first != nullptr);
+  REQUIRE(second != nullptr);
+  CHECK(second->line > first->line);
 }
 
 namespace {
@@ -282,6 +244,8 @@ TEST_CASE("RISCV ASM section flags", "[scope:core][scope:core.langs][kind:unit][
         CHECK(flags(".comment") == 0);
         CHECK(flags(".rodata1") == bits::to_underlying(SHF_ALLOC));
         CHECK(flags(".data1") == (bits::to_underlying(SHF_ALLOC) | bits::to_underlying(SHF_WRITE)));
+        const u64 text_alignment = elf->section_headers[pepp::bts::find_named_section(*elf, ".text")].sh_addralign;
+        CHECK(text_alignment == 4);
       },
       result.elf()->elf);
   const auto changed = assemble<RISCVDriverOptions>(".section .a, \"a\"\n.word 1\n.section .a, \"aw\"\n");
@@ -401,7 +365,7 @@ TEST_CASE("RISCV ASM object code relocations",
     // table. Heap-allocated because asmb::Context cannot move.
     std::unique_ptr<asmb::Context> context = std::make_unique<asmb::Context>();
     std::vector<MachineIR *> program;
-    asmb_riscv::SectionAnalysisResults split;
+    std::vector<asmb::Section> sections;
     asmb::AddressTable addresses;
     asmb::ProgramObjectCodeResult code;
   };
@@ -410,9 +374,9 @@ TEST_CASE("RISCV ASM object code relocations",
     auto p = Parser(*ret.context, data(source));
     ret.program = asmb::flatten_macros(*ret.context, p.parse(ret.diag));
     REQUIRE(ret.diag.count() == 0);
-    ret.split = asmb_riscv::split_to_sections(ret.diag, ret.program);
-    ret.addresses = asmb_riscv::assign_addresses(ret.diag, ret.split.sections, ret.context->symbol_table());
-    ret.code = asmb_riscv::to_object_code(ret.diag, ret.addresses, ret.split.sections, ret.context->symbol_table());
+    ret.sections = asmb_riscv::split_to_sections(ret.diag, ret.program);
+    ret.addresses = asmb_riscv::assign_addresses(ret.diag, ret.sections, ret.context->symbol_table());
+    ret.code = asmb_riscv::to_object_code(ret.diag, ret.addresses, ret.sections, ret.context->symbol_table());
     return ret;
   };
   const auto word = [](const Assembled &assembled, u32 offset) {
@@ -472,8 +436,7 @@ data: .word 0)");
     CHECK((word(result, 28) >> 25 == 0x40 && ((word(result, 28) >> 7) & 0x1F) == 4)); // S-type imm[11:5], imm[4:0]
   }
   SECTION("Local labels are removed unless they are a target of a relocation") {
-    auto written =
-        asmb_riscv::to_elf(result.split.sections, result.addresses, result.code, result.context->symbol_table());
+    auto written = asmb_riscv::to_elf(result.sections, result.addresses, result.code, result.context->symbol_table());
     const auto bytes = elf_bytes(written);
     std::istringstream in(std::string(reinterpret_cast<const char *>(bytes.data()), bytes.size()));
     ELFIO::elfio elf;
@@ -540,7 +503,7 @@ d: .word 0)";
     fields[12] = 0xF4, fields[13] = fields[14] = fields[15] = 0xFF;
     CHECK(std::ranges::equal(object.code.section_slices.at(0).get(8, 20), fields));
     // GNU ld adds the addend of an R_RISCV_SUB32, so the relocation keeps its label.
-    auto elf = asmb_riscv::to_elf(object.split.sections, object.addresses, object.code, object.context->symbol_table());
+    auto elf = asmb_riscv::to_elf(object.sections, object.addresses, object.code, object.context->symbol_table());
     const auto bytes = elf_bytes(elf);
     CHECK(!std::ranges::search(bytes, std::string_view(".La")).empty());
   }

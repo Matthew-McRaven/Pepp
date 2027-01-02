@@ -135,13 +135,13 @@ void check_alias_targets(pepp::tc::DiagnosticTable &diag, std::span<pepp::tc::Ma
 }
 } // namespace
 
-pepp::tc::asmb_riscv::SectionAnalysisResults
-pepp::tc::asmb_riscv::split_to_sections(DiagnosticTable &diag, std::span<MachineIR *const> prog,
-                                        asmb::SectionDescriptor initial_section) {
+std::vector<pepp::tc::asmb::Section> pepp::tc::asmb_riscv::split_to_sections(DiagnosticTable &diag,
+                                                                             std::span<MachineIR *const> prog,
+                                                                             asmb::SectionDescriptor initial_section) {
   static constexpr auto is_special_section = [](std::string_view name) {
     return special_section_flags(name).has_value();
   };
-  SectionAnalysisResults ret{.sections = asmb::split_to_sections(diag, prog, initial_section, is_special_section)};
+  auto ret = asmb::split_to_sections(diag, prog, initial_section, is_special_section);
   if (diag.count(Severity::Fatal) == 0) check_alias_targets(diag, prog);
   return ret;
 }
