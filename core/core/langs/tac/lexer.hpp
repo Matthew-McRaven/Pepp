@@ -87,7 +87,6 @@ private:
   void skip_blanks();
   // Lexes the token at the cursor. next_token() stores it.
   Token lex_token();
-  Token take(lex::TokenCategory category, std::size_t length);
   Token lex_punct(Punct kind, std::size_t length);
   // Read an identifier or a keyword.
   Token lex_word(std::size_t length);

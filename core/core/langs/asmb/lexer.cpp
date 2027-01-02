@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/asmb/lexer.hpp"
+#include <algorithm>
 #include "core/compile/lex/literal_length.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/expression_operand.hpp"
@@ -43,17 +44,14 @@ std::size_t directive_length(std::string_view rest) noexcept {
   return len;
 }
 
-// Returns the length of the symbol declaration starting the text, including its trailing :, or 0 if there is none.
-std::size_t symbol_length(std::string_view text) noexcept {
-  // Treat a .L prefix as a GNU local label, not a directive.
-  const std::size_t head = text.starts_with(".L") ? 2 : expr::name_start_length(text, symbols);
-  const std::size_t end = name_length(text, head);
-  return end > 0 && end < text.size() && text[end] == ':' ? end + 1 : 0;
+// Returns the length of the symbol declaration whose name ends at the offset, or 0 if no : is there.
+std::size_t declaration_length(std::string_view text, std::size_t name_end) noexcept {
+  return text.substr(name_end).starts_with(':') ? name_end + 1 : 0;
 }
 
-// Returns the length of the identifier starting the text, or 0 if there is none. A macro's name may start with @.
-std::size_t identifier_length(std::string_view rest) noexcept {
-  return name_length(rest, rest.starts_with('@') ? 1 : expr::name_start_length(rest, symbols));
+// Returns the length of the local label starting the text, including its :, or 0 if there is none.
+std::size_t local_label_length(std::string_view text) noexcept {
+  return text.starts_with(".L") ? declaration_length(text, name_length(text, 2)) : 0;
 }
 
 // Returns the length of the macro argument starting the text, including its leading \, or 0 if there is none.
@@ -106,66 +104,119 @@ bool is_symbol_name(std::string_view text) noexcept {
 Lexer::Lexer(support::SeekableData &&data, LexerOptions options, support::SourceFileID file)
     : LexerWithArena(std::move(data), file), _opts(std::move(options)) {}
 
-Token *Lexer::next_token() { return token_arena().make<Token>(lex_token()); }
+Token *Lexer::next_token() {
+  auto *ret = token_arena().make<Token>(lex_token());
+  _cursor.skip(0);
+  return ret;
+}
 
 Token Lexer::lex_token() {
   while (input_remains() && _cursor.peek() != '\n' && bits::is_ascii_space(_cursor.peek())) _cursor.skip(1);
-  const auto start = _cursor.location();
   const auto rest = _cursor.rest();
-  const auto token = [&](lex::TokenCategory category, std::size_t len, std::size_t drop_front = 0,
-                         std::size_t drop_back = 0) {
-    _cursor.advance(len);
-    const auto text = _cursor.select();
-    return make_token(category, start, text.substr(drop_front, text.size() - drop_front - drop_back));
-  };
-  const auto punct = [&](lex::Punct kind) {
-    auto ret = token(lex::TokenCategory::Punctuator, 1);
-    ret.set_subcategory(kind);
-    return ret;
-  };
+  if (rest.empty()) return make_token(lex::TokenCategory::Eof, _cursor.location(), {});
 
-  Token ret;
-  std::size_t len = 0;
-  if (rest.empty()) ret = make_token(lex::TokenCategory::Eof, start, {});
-  else if (rest[0] == '\n') {
-    _cursor.advance(1);
-    _cursor.newline();
-    ret = make_token(lex::TokenCategory::Newline, start, _cursor.select());
-  } else if (rest[0] == ',') ret = punct(lex::Punct::Comma);
-  else if (_opts.allow_parens && rest[0] == '(') ret = punct(lex::Punct::LParen);
-  else if (_opts.allow_parens && rest[0] == ')') ret = punct(lex::Punct::RParen);
-  else if ((len = macro_argument_length(rest))) ret = token(lex::category_of(Category::MacroArgument), len, 1);
-  else if ((len = symbol_length(rest))) ret = token(lex::category_of(Category::SymbolDeclaration), len, 0, 1);
-  else if ((len = identifier_length(rest))) ret = token(lex::TokenCategory::Identifier, len);
-  else if ((len = directive_length(rest))) ret = token(lex::category_of(Category::Directive), len, 1);
-  else if (rest[0] == '.') ret = token(lex::TokenCategory::Invalid, 1);
-  else if (rest.starts_with("0x") || rest.starts_with("0X")) {
-    // 0x without digits is invalid.
-    if ((len = bits::c_integer_length(rest)) == 2) ret = token(lex::TokenCategory::Invalid, len);
-    else {
-      ret = token(lex::TokenCategory::IntegerConstant, len);
-      ret.value = bits::saturating_u64(ret.text.substr(2), 16);
-      ret.set_subcategory(bits::Radix::Hexadecimal);
-    }
-  } else if (bits::is_ascii_digit(rest[0])) {
-    ret = token(lex::TokenCategory::IntegerConstant, bits::c_integer_length(rest));
-    ret.value = bits::saturating_u64(ret.text, 10);
-    ret.set_subcategory(bits::Radix::Decimal);
-  } else if (const auto marker = start.column == 0 ? read_line_marker(rest, _opts.numeric_escapes) : std::nullopt;
-             marker) {
-    // Must precede comments, which start with # in RISC-V programs.
-    ret = token(lex::category_of(Category::LineMarker), marker->length);
-    ret.text = marker->file;
-    ret.value = marker->line;
-  } else if (rest.starts_with(_opts.line_comment_leader)) {
-    const auto newline = rest.find('\n');
-    ret = token(lex::TokenCategory::Comment, newline == rest.npos ? rest.size() : newline,
-                _opts.line_comment_leader.size());
-  } else if ((len = lex::char_constant_length(rest))) ret = token(lex::TokenCategory::CharacterConstant, len, 1, 1);
-  else if ((len = lex::string_constant_length(rest, _opts.numeric_escapes)))
-    ret = token(lex::TokenCategory::StringLiteral, len, 1, 1);
-  else ret = token(lex::TokenCategory::Invalid, 1);
-  _cursor.skip(0);
+  switch (rest.front()) {
+  case '\n': return lex_newline();
+  case ',': return lex_punct(lex::Punct::Comma);
+  case '(':
+    if (_opts.allow_parens) return lex_punct(lex::Punct::LParen);
+    break;
+  case ')':
+    if (_opts.allow_parens) return lex_punct(lex::Punct::RParen);
+    break;
+  case '\\':
+    if (const auto argument = take_delimited(lex::category_of(Category::MacroArgument), macro_argument_length(rest), 1))
+      return *argument;
+    break;
+  case '.':
+    // Must precede directives, since .L1: is a local label.
+    if (const auto label =
+            take_delimited(lex::category_of(Category::SymbolDeclaration), local_label_length(rest), 0, 1))
+      return *label;
+    else if (const auto directive = take_delimited(lex::category_of(Category::Directive), directive_length(rest), 1))
+      return *directive;
+    break;
+  case '\'':
+    if (const auto character =
+            take_delimited(lex::TokenCategory::CharacterConstant, lex::char_constant_length(rest), 1, 1))
+      return *character;
+    break;
+  case '"':
+    if (const auto string = take_delimited(lex::TokenCategory::StringLiteral,
+                                           lex::string_constant_length(rest, _opts.numeric_escapes), 1, 1))
+      return *string;
+    break;
+  default: break;
+  }
+
+  if (bits::is_ascii_digit(rest.front())) return lex_integer();
+  else if (const auto name = lex_name()) return *name;
+  // Must precede comments, which start with # in RISC-V programs.
+  else if (const auto marker = lex_line_marker()) return *marker;
+  else if (rest.starts_with(_opts.line_comment_leader)) return lex_comment();
+  else return take(lex::TokenCategory::Invalid, 1);
+}
+
+Token Lexer::lex_newline() {
+  const auto start = _cursor.location();
+  _cursor.advance(1);
+  // make_token() ends the span at the cursor, so move to the next row first.
+  _cursor.newline();
+  return make_token(lex::TokenCategory::Newline, start, _cursor.select());
+}
+
+Token Lexer::lex_punct(lex::Punct kind) {
+  auto ret = take(lex::TokenCategory::Punctuator, 1);
+  ret.set_subcategory(kind);
+  return ret;
+}
+
+std::optional<Token> Lexer::take_delimited(lex::TokenCategory category, std::size_t length, std::size_t prefix_length,
+                                           std::size_t suffix_length) {
+  if (length == 0) return std::nullopt;
+  auto ret = take(category, length);
+  ret.text.remove_prefix(prefix_length);
+  ret.text.remove_suffix(suffix_length);
+  return ret;
+}
+
+Token Lexer::lex_integer() {
+  const auto rest = _cursor.rest();
+  const bool hex = rest.starts_with("0x") || rest.starts_with("0X");
+  const auto radix = hex ? bits::Radix::Hexadecimal : bits::Radix::Decimal;
+  const auto length = bits::c_integer_length(rest);
+  if (hex && length == 2) return take(lex::TokenCategory::Invalid, length);
+  auto ret = take(lex::TokenCategory::IntegerConstant, length);
+  ret.value = bits::saturating_u64(ret.text.substr(hex ? 2 : 0), bits::base_of(radix));
+  ret.set_subcategory(radix);
+  return ret;
+}
+
+std::optional<Token> Lexer::lex_name() {
+  const auto rest = _cursor.rest();
+  // A name starting with @ is a macro's name, never a symbol declaration.
+  const bool is_macro_name = rest.starts_with('@');
+  const auto end = name_length(rest, is_macro_name ? 1 : expr::name_start_length(rest, symbols));
+  if (end == 0) return std::nullopt;
+  else if (const auto length = is_macro_name ? 0 : declaration_length(rest, end))
+    return take_delimited(lex::category_of(Category::SymbolDeclaration), length, 0, 1);
+  else return take(lex::TokenCategory::Identifier, end);
+}
+
+std::optional<Token> Lexer::lex_line_marker() {
+  if (_cursor.location().column != 0) return std::nullopt;
+  const auto marker = read_line_marker(_cursor.rest(), _opts.numeric_escapes);
+  if (!marker) return std::nullopt;
+  auto ret = take(lex::category_of(Category::LineMarker), marker->length);
+  ret.text = marker->file;
+  ret.value = marker->line;
+  return ret;
+}
+
+Token Lexer::lex_comment() {
+  const auto rest = _cursor.rest();
+  auto ret = take(lex::TokenCategory::Comment, std::min(rest.find('\n'), rest.size()));
+  ret.text.remove_prefix(_opts.line_comment_leader.size());
   return ret;
 }
 

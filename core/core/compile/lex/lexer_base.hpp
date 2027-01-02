@@ -81,6 +81,12 @@ protected:
     static_cast<TokenHeader &>(tok) = make_header(category, start, text);
     return tok;
   }
+  // Consume the given number of characters, and return a token with the text from the last skip() to the cursor.
+  Token take(TokenCategory category, std::size_t length) {
+    const auto start = _cursor.location();
+    _cursor.advance(length);
+    return make_token(category, start, _cursor.select());
+  }
 
 private:
   bts::ObjectArena _token_arena;

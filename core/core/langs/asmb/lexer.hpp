@@ -16,6 +16,7 @@
  */
 #pragma once
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include "core/compile/lex/lexer_base.hpp"
@@ -47,6 +48,19 @@ public:
 private:
   // Lexes the next token without storing it, leaving storage to next_token().
   Token lex_token();
+  Token lex_newline();
+  Token lex_punct(lex::Punct kind);
+  // Like take(), but omits delimiters from the token's text. Returns nullopt for a length of 0.
+  std::optional<Token> take_delimited(lex::TokenCategory category, std::size_t length, std::size_t prefix_length,
+                                      std::size_t suffix_length = 0);
+  // Read a decimal or hexadecimal integer. A 0x without digits is Invalid. The cursor must be at a digit.
+  Token lex_integer();
+  // Read an identifier or a symbol declaration, or return nullopt if no name starts at the cursor.
+  std::optional<Token> lex_name();
+  // Read a line marker at column 0, or return nullopt if there is none.
+  std::optional<Token> lex_line_marker();
+  // Read a comment, omitting the leader from its text. The cursor must be at the leader.
+  Token lex_comment();
 
   LexerOptions _opts;
 };

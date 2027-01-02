@@ -54,6 +54,7 @@ TEST_CASE("Assembly lexer", "[scope:core][scope:core.langs][level:asmb3][level:a
     CHECK(reprs("\\@\\+\\()", p10) ==
           std::vector<std::string>{"MacroArgument(@)", "MacroArgument(+)", "MacroArgument(())", "Eof()"});
     CHECK(reprs("\\foo\\bar", p10) == std::vector<std::string>{"MacroArgument(foo)", "MacroArgument(bar)", "Eof()"});
+    CHECK(reprs("\\", p10) == std::vector<std::string>{"Invalid(\\)", "Eof()"});
   }
   SECTION("Comment") {
     CHECK(reprs(" ;Comment here\n", p10) == std::vector<std::string>{"Comment(Comment here)", "Newline()", "Eof()"});
@@ -70,6 +71,7 @@ TEST_CASE("Assembly lexer", "[scope:core][scope:core.langs][level:asmb3][level:a
     CHECK(reprs("@a @bCd @b0 @b9 @a_word", p10) == std::vector<std::string>{"Identifier(@a)", "Identifier(@bCd)",
                                                                             "Identifier(@b0)", "Identifier(@b9)",
                                                                             "Identifier(@a_word)", "Eof()"});
+    CHECK(reprs("@a:", p10) == std::vector<std::string>{"Identifier(@a)", "Invalid(:)", "Eof()"});
   }
   SECTION("Symbols") {
     CHECK(reprs("a: bCd: b0: b9: a_word:", p10) ==

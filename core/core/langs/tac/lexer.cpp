@@ -203,12 +203,6 @@ void Lexer::skip_blanks() {
     _cursor.advance(std::min(_cursor.rest().find('\n'), _cursor.rest().size()));
 }
 
-Token Lexer::take(lex::TokenCategory category, std::size_t length) {
-  const auto start = _cursor.location();
-  _cursor.advance(length);
-  return make_token(category, start, _cursor.select());
-}
-
 Token Lexer::lex_punct(Punct kind, std::size_t length) {
   auto ret = take(lex::TokenCategory::Punctuator, length);
   ret.set_subcategory(kind);
