@@ -516,10 +516,10 @@ pepp::tc::asmb::ElfResult pepp::tc::asmb_riscv::to_elf(
   auto ret =
       asmb::sections_to_elf(ElfBits::b32, ElfEndian::le, ElfMachineType::EM_RISCV, prog, object_code, symbols, files);
 
-  // RV32 addresses are 4 bytes.
-  const auto r_riscv_32 = bits::to_underlying(RelocationsRISCV::R_RISCV_32);
-  ret.source_lines = write_debug_info(ret.elf, 4, r_riscv_32, r_riscv_32, prog, addrs, symbols, listings, files,
-                                      macros);
+  const TargetDwarfInfo target{.address_size = 4,
+                               .address_relocation = bits::to_underlying(RelocationsRISCV::R_RISCV_32),
+                               .offset_relocation = bits::to_underlying(RelocationsRISCV::R_RISCV_32)};
+  ret.source_lines = write_debug_info(ret.elf, target, prog, addrs, symbols, listings, files, macros);
   return ret;
 }
 

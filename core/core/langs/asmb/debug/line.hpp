@@ -101,8 +101,8 @@ std::vector<pepp::bts::LineRow> assembly_line_rows(const std::vector<Section> &p
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 size_t write_line_program(pepp::bts::DwarfOutput<B, E> &out, std::string_view name,
                           bits::span<const std::string> other_files, bits::span<const pepp::bts::LineRow> rows) {
-  pepp::bts::LineProgramWriter<E> writer(out.line.data,
-                                         detail::debug_line_header(out.address_size, out.directory, name, other_files));
+  pepp::bts::LineProgramWriter<E> writer(
+      out.line.data, detail::debug_line_header(out.target.address_size, out.directory, name, other_files));
   for (size_t first = 0, last = 0; first < rows.size(); first = last) {
     const u16 section = rows[first].section;
     const auto first_operand = writer.address_operands().size();
@@ -112,7 +112,10 @@ size_t write_line_program(pepp::bts::DwarfOutput<B, E> &out, std::string_view na
     writer.end_sequence();
     const auto &operands = writer.address_operands();
     for (auto it = first_operand; it < operands.size(); ++it)
-      out.line.relocations.push_back({operands[it].offset, section, operands[it].address, out.address_relocation});
+      out.line.relocations.push_back({.offset = operands[it].offset,
+                                      .section = section,
+                                      .addend = operands[it].address,
+                                      .type = out.target.address_relocation});
   }
   return writer.finish();
 }

@@ -59,8 +59,10 @@ size_t write_macro_unit(pepp::bts::DwarfOutput<B, E> &out, size_t source_unit, D
     if (file != 1) unit.end_file();
   }
   unit.end_file();
-  out.macro.relocations.push_back(
-      {*unit.debug_line_offset_field(), out.line.index, source_unit, out.offset_relocation});
+  out.macro.relocations.push_back({.offset = *unit.debug_line_offset_field(),
+                                   .section = out.line.index,
+                                   .addend = source_unit,
+                                   .type = out.target.offset_relocation});
   return unit.finish();
 }
 

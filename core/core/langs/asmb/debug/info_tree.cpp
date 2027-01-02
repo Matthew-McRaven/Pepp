@@ -80,12 +80,12 @@ void append_block_ranges(pepp::bts::DebugInfoTree &tree, const pepp::tc::asmb::d
   for (auto &[block, ranges] : block_ranges(tree, function)) {
     if (ranges.size() > 1) {
       tree.append_attribute(block, DW_AT_ranges, DW_FORM_sec_offset,
-                            pepp::bts::RangeList{symbol, std::move(ranges), section});
+                            pepp::bts::RangeList{.symbol = symbol, .ranges = std::move(ranges), .section = section});
       continue;
     }
     const auto &range = ranges.front();
     tree.append_attribute(block, DW_AT_low_pc, DW_FORM_addr,
-                          pepp::bts::SectionedAddress{symbol, range.lower(), section});
+                          pepp::bts::SectionedAddress{.symbol = symbol, .offset = range.lower(), .section = section});
     // A DW_AT_high_pc of constant class is an offset from DW_AT_low_pc (DWARF 5 Section 2.17.2).
     tree.append_attribute(block, DW_AT_high_pc, DW_FORM_data4, u64{range.upper() - range.lower() + 1});
   }
@@ -130,8 +130,9 @@ void append_definition(pepp::bts::DebugInfoTree &tree, const pepp::core::symbol:
   tree.append_attribute(id, DW_AT_name, DW_FORM_string, std::string(entry.name));
   tree.append_attribute(id, DW_AT_decl_file, DW_FORM_udata, u64{coordinates.file});
   tree.append_attribute(id, DW_AT_decl_line, DW_FORM_udata, u64{coordinates.line});
-  const pepp::bts::SectionedAddress address{std::string(entry.name), numeric_value(entry),
-                                            pepp::tc::asmb::elf_section_of(entry)};
+  const pepp::bts::SectionedAddress address{.symbol = std::string(entry.name),
+                                            .offset = numeric_value(entry),
+                                            .section = pepp::tc::asmb::elf_section_of(entry)};
   // Section 4.1 item 10. Section 7.5.5 recommends DW_FORM_udata over DW_FORM_data<n> for integers.
   if (tag == DW_TAG_constant) tree.append_attribute(id, DW_AT_const_value, DW_FORM_udata, numeric_value(entry));
   // Section 4.1 item 4.

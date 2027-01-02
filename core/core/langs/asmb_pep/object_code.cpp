@@ -214,10 +214,10 @@ pepp::tc::asmb_pep::to_elf(std::vector<asmb::Section> &prog, const asmb::Address
   SPDLOG_INFO("Creating pep ELF");
   auto ret = asmb::sections_to_elf(ElfBits::b32, ElfEndian::be, machine, prog, object_code, symbols, files);
 
-  // Pep/10 addresses are 2 bytes.
-  const auto abs16 = bits::to_underlying(RelocationsPep::R_PEP10_ABS16);
-  const auto abs32 = bits::to_underlying(RelocationsPep::R_PEP10_ABS32);
-  ret.source_lines = write_debug_info(ret.elf, 2, abs16, abs32, prog, addrs, symbols, listings, files, macros);
+  const TargetDwarfInfo target{.address_size = 2,
+                               .address_relocation = bits::to_underlying(RelocationsPep::R_PEP10_ABS16),
+                               .offset_relocation = bits::to_underlying(RelocationsPep::R_PEP10_ABS32)};
+  ret.source_lines = write_debug_info(ret.elf, target, prog, addrs, symbols, listings, files, macros);
 
   if (!mmios.empty()) {
     auto f = [&](auto &file) {

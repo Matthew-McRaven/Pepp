@@ -35,7 +35,7 @@ template <ElfBits B, ElfEndian E> void write_range_lists(DwarfOutput<B, E> &out,
       if (std::holds_alternative<RangeList>(attribute.value)) lists.push_back(&attribute.value);
   if (lists.empty()) return;
 
-  RangeListWriter<E> writer(out.rnglists.data, out.address_size);
+  RangeListWriter<E> writer(out.rnglists.data, out.target.address_size);
   for (auto *value : lists) {
     const auto list = std::get<RangeList>(*value);
     *value = SectionOffset{out.rnglists.name, writer.list_offset()};
@@ -44,7 +44,7 @@ template <ElfBits B, ElfEndian E> void write_range_lists(DwarfOutput<B, E> &out,
           {.offset = writer.start_length(range.lower(), range.upper() - range.lower() + 1),
            .section = list.section,
            .addend = range.lower(),
-           .type = out.address_relocation});
+           .type = out.target.address_relocation});
     writer.end_list();
   }
   writer.finish();
@@ -57,21 +57,21 @@ template <ElfBits B, ElfEndian E> void write_compile_unit(DwarfOutput<B, E> &out
 
   const AbbreviationSet abbreviations(tree);
   const auto abbrev_offset = write_abbreviations(out.abbrev.data, abbreviations.abbreviations());
-  const auto fields =
-      write_compile_unit<E>(out.info.data, tree, abbreviations, out.address_size, static_cast<u32>(abbrev_offset));
+  const auto fields = write_compile_unit<E>(out.info.data, tree, abbreviations, out.target.address_size,
+                                            static_cast<u32>(abbrev_offset));
   auto &relocations = out.info.relocations;
   relocations.push_back({.offset = fields.abbrev_offset_field,
                          .section = out.abbrev.index,
                          .addend = abbrev_offset,
-                         .type = out.offset_relocation});
+                         .type = out.target.offset_relocation});
   for (const auto &[offset, value] : fields.section_offsets)
     relocations.push_back({.offset = offset,
                            .section = find_named_section(out.file, value.section),
                            .addend = value.offset,
-                           .type = out.offset_relocation});
+                           .type = out.target.offset_relocation});
   for (const auto &[offset, value] : fields.addresses)
     relocations.push_back(
-        {.offset = offset, .section = value.section, .addend = value.offset, .type = out.address_relocation});
+        {.offset = offset, .section = value.section, .addend = value.offset, .type = out.target.address_relocation});
 }
 
 } // namespace pepp::bts

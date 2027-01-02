@@ -35,13 +35,16 @@ constexpr u64 assembler_language = bits::to_underlying(pepp::bts::Languages::DW_
 // Appends one range per non-empty section to .debug_rnglists, and returns the new list's offset.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 size_t write_range_list(pepp::bts::DwarfOutput<B, E> &out, const std::vector<pepp::tc::asmb::Section> &prog) {
-  pepp::bts::RangeListWriter<E> ranges(out.rnglists.data, out.address_size);
+  pepp::bts::RangeListWriter<E> ranges(out.rnglists.data, out.target.address_size);
   const auto list = ranges.list_offset();
   for (const auto &[desc, lines] : prog) {
     // A NOBITS section has no data, so compute its size from its addresses.
     const u64 size = desc.flags.z ? desc.byte_count : out.file.section_data[desc.section_index]->size();
     if (size == 0) continue;
-    out.rnglists.relocations.push_back({ranges.start_length(0, size), desc.section_index, 0, out.address_relocation});
+    out.rnglists.relocations.push_back({.offset = ranges.start_length(0, size),
+                                        .section = desc.section_index,
+                                        .addend = 0,
+                                        .type = out.target.address_relocation});
   }
   ranges.end_list();
   ranges.finish();
@@ -57,12 +60,10 @@ void append_unit_strings(pepp::bts::DebugInfoTree &tree, std::string_view name, 
 }
 } // namespace
 
-std::vector<pepp::bts::LineRow>
-pepp::tc::asmb::write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_relocation,
-                                 u32 offset_relocation, const std::vector<Section> &prog, const AddressTable &addrs,
-                                 const pepp::core::symbol::SymbolTable &table, bits::span<const Listing> listings,
-                                 const DebugLineFiles &files,
-                                 const std::vector<const InlineMacroDefinition *> &macros) {
+std::vector<pepp::bts::LineRow> pepp::tc::asmb::write_debug_info(
+    pepp::bts::AnyGrowableElf &elf, pepp::bts::TargetDwarfInfo target, const std::vector<Section> &prog,
+    const AddressTable &addrs, const pepp::core::symbol::SymbolTable &table, bits::span<const Listing> listings,
+    const DebugLineFiles &files, const std::vector<const InlineMacroDefinition *> &macros) {
   const auto source_name = source_unit_name(files);
   const auto directory = detail::name_or(files.directory, ".");
   // Map every row, symbol, entry and macro before writing the source's line program, whose header lists the files.
@@ -77,7 +78,7 @@ pepp::tc::asmb::write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size
   for (const auto *macro : macros) file_table.coordinates(macro->location);
   auto f = [&](auto &file) {
     if (!file) return;
-    pepp::bts::DwarfOutput out(*file, address_size, address_relocation, offset_relocation, directory);
+    pepp::bts::DwarfOutput out(*file, target, directory);
     const auto line_program = write_line_program(out, source_name, file_table.names().subspan(1), rows);
     const auto range_list = write_range_list(out, prog);
     using enum pepp::bts::AttributeNames;
@@ -99,7 +100,7 @@ pepp::tc::asmb::write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size
     if (is_assembly) tree.append_attribute(root, DW_AT_language, DW_FORM_data2, assembler_language);
     pepp::bts::write_compile_unit(out, std::move(tree));
     const auto write_lines = [&](std::string_view name, bits::span<const pepp::bts::LineRow> line_table) {
-      // Address lookups select a unit by DW_AT_ranges, so only the source's unit has one.
+      // Only the source's unit gets DW_AT_ranges, since debuggers resolve addresses by that attribute.
       pepp::bts::DebugInfoTree unit;
       const auto offset = write_line_program(out, name, {}, line_table);
       unit.append_attribute(unit.root(), DW_AT_stmt_list, DW_FORM_sec_offset,

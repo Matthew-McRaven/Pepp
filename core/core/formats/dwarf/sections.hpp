@@ -91,13 +91,18 @@ void write_section_relocations(PackedGrowableElfFile<B, E> &elf, u16 rel_target_
 }
 } // namespace detail
 
+// The target-dependent values of DWARF output.
+struct TargetDwarfInfo {
+  u8 address_size;
+  // The machine's relocation types for address fields and section-offset fields.
+  u32 address_relocation, offset_relocation;
+};
+
 // The DWARF sections of an ELF file being written.
 template <ElfBits B, ElfEndian E> struct DwarfOutput {
   // Throws if the file lacks a section in debugSections.
-  DwarfOutput(PackedGrowableElfFile<B, E> &file, u8 address_size, u32 address_relocation, u32 offset_relocation,
-              std::string_view directory)
-      : file(file), address_size(address_size), address_relocation(address_relocation),
-        offset_relocation(offset_relocation), directory(directory), abbrev(reserved(debugAbbrevSection)),
+  DwarfOutput(PackedGrowableElfFile<B, E> &file, TargetDwarfInfo target, std::string_view directory)
+      : file(file), target(target), directory(directory), abbrev(reserved(debugAbbrevSection)),
         info(reserved(debugInfoSection)), line(reserved(debugLineSection)), rnglists(reserved(debugRnglistsSection)),
         macro(reserved(debugMacroSection)) {
     if (find_named_section(file, debugFrameSection) != 0) frame.emplace(reserved(debugFrameSection));
@@ -110,9 +115,7 @@ template <ElfBits B, ElfEndian E> struct DwarfOutput {
   }
 
   PackedGrowableElfFile<B, E> &file;
-  u8 address_size;
-  // The machine's relocation types for address fields and section-offset fields.
-  u32 address_relocation, offset_relocation;
+  TargetDwarfInfo target;
   // DW_AT_comp_dir, and the directory of every line program.
   std::string_view directory;
   detail::DwarfSection abbrev, info, line, rnglists, macro;

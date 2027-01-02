@@ -17,8 +17,8 @@
 
 #pragma once
 #include <vector>
+#include "core/formats/dwarf/sections.hpp"
 #include "core/formats/elf/packed_elf.hpp"
-#include "core/integers.h"
 #include "core/langs/asmb/debug/line.hpp"
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/math/bitmanip/span.hpp"
@@ -33,8 +33,7 @@ class SymbolTable;
 
 namespace pepp::tc::asmb {
 // Returns the source's line table in section offsets. If debug info is on, also fills the DWARF sections.
-std::vector<pepp::bts::LineRow> write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size,
-                                                 u32 address_relocation, u32 offset_relocation,
+std::vector<pepp::bts::LineRow> write_debug_info(pepp::bts::AnyGrowableElf &elf, pepp::bts::TargetDwarfInfo target,
                                                  const std::vector<Section> &prog, const AddressTable &addrs,
                                                  const pepp::core::symbol::SymbolTable &table,
                                                  bits::span<const Listing> listings, const DebugLineFiles &files = {},

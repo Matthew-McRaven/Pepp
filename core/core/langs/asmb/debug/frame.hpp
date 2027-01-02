@@ -40,9 +40,14 @@ void write_call_frames(pepp::bts::DwarfOutput<B, E> &out, const pepp::bts::Commo
     const u64 start = numeric_value(*symbol);
     Writer entry(frame.data, cie,
                  {.cie_pointer = cie_offset, .initial_location = start, .address_range = function.size});
-    frame.relocations.push_back({entry.cie_pointer_field(), frame.index, cie_offset, out.offset_relocation});
-    frame.relocations.push_back(
-        {entry.initial_location_field(), elf_section_of(*symbol), start, out.address_relocation});
+    frame.relocations.push_back({.offset = entry.cie_pointer_field(),
+                                 .section = frame.index,
+                                 .addend = cie_offset,
+                                 .type = out.target.offset_relocation});
+    frame.relocations.push_back({.offset = entry.initial_location_field(),
+                                 .section = elf_section_of(*symbol),
+                                 .addend = start,
+                                 .type = out.target.address_relocation});
     u64 row = start;
     // The CIE already gives the first instruction its CFA offset.
     std::optional<u16> cfa_offset;

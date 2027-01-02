@@ -25,7 +25,7 @@
 #include "core/math/bitmanip/span.hpp"
 
 namespace pepp::tc::asmb::detail {
-// Returns a tree of the defined and undefined symbols. Call before writing the line program, which lists its files.
+// Returns a tree of the symbols. Adds to the file table, so call before writing the source's line program.
 pepp::bts::DebugInfoTree symbol_tree(const std::vector<Section> &prog, const pepp::core::symbol::SymbolTable &table,
                                      DebugFileTable &file_table);
 // Fills in offsets, sections, sizes, file numbers and block ranges. Omits attributes of unplaced symbols and objects.
