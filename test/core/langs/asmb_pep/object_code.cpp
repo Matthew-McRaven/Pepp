@@ -38,7 +38,7 @@ TEST_CASE("Pepp ASM object code .SCALL",
   REQUIRE(results.size() == 3);
   auto code = pepp::tc::asmb::flatten_macros(ctx, results);
   pepp::tc::DiagnosticTable diag;
-  auto result = pepp::tc::asmb_pep::split_to_sections(diag, code, *ctx.symbol_table());
+  auto result = pepp::tc::asmb_pep::split_to_sections(diag, code, ctx.symbol_table());
   CHECK(diag.count() == 0);
   auto const &scalls = result.system_calls;
   CHECK(scalls.size() == 2);

@@ -37,7 +37,7 @@ std::string assembler_name(std::string_view name) {
 
 // The name must be defined by define_symbols().
 core::symbol::Entry *defined_symbol(asmb::Context &ctx, std::string_view name) {
-  auto *symbol = ctx.symbol_table()->get(assembler_name(name));
+  auto *symbol = ctx.symbol_table().get(assembler_name(name));
   if (!symbol) throw std::logic_error("defined_symbol: no symbol has this name");
   return symbol;
 }
@@ -45,17 +45,17 @@ core::symbol::Entry *defined_symbol(asmb::Context &ctx, std::string_view name) {
 
 asmb::SymbolReference symbol_reference(asmb::Context &ctx, const DataLayout &layout, std::string_view name,
                                        i64 offset) {
-  const auto *symbol = ctx.symbol_table()->reference(assembler_name(name));
+  const auto *symbol = ctx.symbol_table().reference(assembler_name(name));
   return {.target = {.symbol = symbol, .addend = offset}, .size = layout.ptr_t.size};
 }
 
 void define_symbols(asmb::Context &ctx, const tac::Module &module) {
   for (const auto &fn : module.functions)
     if (!tac::is_declaration_for_linker(fn->linkage))
-      ctx.symbol_table()->define(assembler_name(module.names.text(fn->name)));
+      ctx.symbol_table().define(assembler_name(module.names.text(fn->name)));
   for (const tac::DataDefinition &data : module.data)
     if (!tac::is_declaration_for_linker(data.linkage))
-      ctx.symbol_table()->define(assembler_name(module.names.text(data.name)));
+      ctx.symbol_table().define(assembler_name(module.names.text(data.name)));
 }
 
 void append_label(asmb::StreamerBase &streamer, const DataLayout &layout, std::string_view name, tac::Linkage linkage) {
@@ -73,7 +73,7 @@ void append_label(asmb::StreamerBase &streamer, const DataLayout &layout, std::s
 void append_function_size(asmb::StreamerBase &streamer, const DataLayout &layout, std::string_view name) {
   asmb::Context &ctx = streamer.context();
   core::symbol::Entry *symbol = defined_symbol(ctx, name);
-  core::symbol::Entry *counter = ctx.symbol_table()->location_counter();
+  core::symbol::Entry *counter = ctx.symbol_table().location_counter();
   expr::Tree tree;
   const auto end = tree.add(expr::LocationCounter{std::string(counter->name)});
   const auto start = tree.add(expr::Identifier{std::string(symbol->name)});

@@ -223,7 +223,7 @@ private:
             asmb_riscv::Instruction{.op = RvOp::JALR, .rd = ra, .rs1 = ra, .imm = immediate(0)})};
     const std::array target{asmb::to_string(
         symbol_reference(ctx, _module.subtarget.layout, _module.names.text(address.symbol), address.offset))};
-    const auto definition = ctx.macros()->find("call", target.size());
+    const auto definition = ctx.macros().find("call", target.size());
     if (!definition) throw std::logic_error("AsmPrinter: the call pseudo-instruction is undefined");
     auto *call = _streamer.allocate_line<MacroInstantiation>(definition.get(), ctx.arena().copy_texts(target));
     call->lines = ctx.arena().copy_array<MachineIR *>(lines);

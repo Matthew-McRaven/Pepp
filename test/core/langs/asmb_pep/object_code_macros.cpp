@@ -63,7 +63,7 @@ TEST_CASE("Pepp macro ASM object code address assignment",
     REQUIRE(results.size() == 14);
     pepp::tc::DiagnosticTable diag;
     auto code = pepp::tc::asmb::flatten_macros(ctx, results);
-    auto result = pepp::tc::asmb_pep::split_to_sections(diag, code, *ctx.symbol_table());
+    auto result = pepp::tc::asmb_pep::split_to_sections(diag, code, ctx.symbol_table());
     CHECK(diag.count() == 0);
     auto &sections = result.sections;
     auto addresses = pepp::tc::asmb_pep::assign_addresses(diag, sections);
@@ -95,11 +95,10 @@ TEST_CASE("Pepp macro ASM object code address assignment",
     for (const auto *body : {".byte 17", "bye: .byte 17"}) {
       CAPTURE(body);
       pepp::tc::asmb::Context local_ctx;
-      const auto macros = local_ctx.macros();
       auto md = std::make_shared<MacroDefinition>();
       md->name = "test";
       md->body = body;
-      CHECK(macros->insert(md));
+      CHECK(local_ctx.macros().insert(md));
       const auto lines = parse<Parser>(local_ctx, "hi:test");
       REQUIRE(lines.size() == 1);
       CHECK(lines[0]->has_attribute<SymbolDeclaration>());

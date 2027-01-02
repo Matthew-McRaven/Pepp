@@ -49,13 +49,13 @@ std::string kinds_of(std::span<MachineIR *const> lines) {
 }
 
 void define_macro(asmb::Context &ctx, MacroDefinition definition) {
-  REQUIRE(ctx.macros()->insert(std::make_shared<MacroDefinition>(std::move(definition))));
+  REQUIRE(ctx.macros().insert(std::make_shared<MacroDefinition>(std::move(definition))));
 }
 
 u16 value_of(const asmb::Context &ctx, const MachineIR *line) {
   const auto *literal = dynamic_cast<const LiteralDirective *>(line);
   REQUIRE(literal);
-  return value_as<u16>(literal->argument, *ctx.symbol_table());
+  return value_as<u16>(literal->argument, ctx.symbol_table());
 }
 } // namespace
 
@@ -175,7 +175,7 @@ TEST_CASE("Assembler macro definitions",
     REQUIRE(lines.size() == 2);
     CHECK(dynamic_cast<InlineMacroDefinition *>(lines[0]));
     CHECK(dynamic_cast<InlineMacroDefinition *>(lines[1]));
-    const auto nullary = ctx.macros()->find("@A"), unary = ctx.macros()->find("@B");
+    const auto nullary = ctx.macros().find("@A"), unary = ctx.macros().find("@B");
     REQUIRE((nullary && unary));
     CHECK((nullary->parameters.empty() && nullary->body == ".byte 0xfe"));
     REQUIRE(unary->parameters.size() == 1);

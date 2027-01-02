@@ -142,7 +142,6 @@ std::vector<Rela> relocations_of(ELFIO::elfio &elf, const std::string &name, con
 struct Assembled {
   // Owns the context that the lines and tables point into, so it must outlive them. Null unless assemble() sets it.
   std::unique_ptr<pepp::tc::asmb::Context> context;
-  std::shared_ptr<pepp::core::symbol::SymbolTable> symbols;
   std::vector<pepp::tc::MachineIR *> code; // Flattened, in source order.
   pepp::tc::asmb_pep::SectionAnalysisResults split;
   pepp::tc::asmb::IRMemoryAddressTable<pepp::tc::asmb_pep::Address> addresses;
@@ -159,11 +158,11 @@ Assembled assemble_lines(pepp::tc::asmb::Context &ctx, pepp::tc::DiagnosticTable
                          std::vector<pepp::tc::MachineIR *> code, Options options) {
   using namespace pepp::tc;
   using namespace pepp::bts;
-  Assembled ret{.symbols = ctx.symbol_table(), .code = std::move(code)};
-  ret.split = asmb_pep::split_to_sections(diag, ret.code, *ctx.symbol_table());
+  Assembled ret{.code = std::move(code)};
+  ret.split = asmb_pep::split_to_sections(diag, ret.code, ctx.symbol_table());
   ret.addresses = asmb_pep::assign_addresses(diag, ret.split.sections);
-  asmb::assign_symbol_sizes(diag, ret.code, *ctx.symbol_table());
-  ret.object_code = asmb_pep::to_object_code(diag, ret.addresses, ret.split.sections, *ctx.symbol_table());
+  asmb::assign_symbol_sizes(diag, ret.code, ctx.symbol_table());
+  ret.object_code = asmb_pep::to_object_code(diag, ret.addresses, ret.split.sections, ctx.symbol_table());
   std::string messages;
   for (const auto &[_, diagnostic] : diag) messages += diagnostic.message + "\n";
   INFO(messages);
@@ -173,8 +172,8 @@ Assembled assemble_lines(pepp::tc::asmb::Context &ctx, pepp::tc::DiagnosticTable
                                ret.addresses, no_text);
   const auto listings =
       options.listing ? bits::span<const asmb::Listing>(&ret.listing, 1) : bits::span<const asmb::Listing>();
-  ret.elf = asmb_pep::to_elf(ret.split.sections, ret.addresses, ret.object_code, *ret.symbols, ret.split.mmios, {}, {},
-                             ElfMachineType::EM_PEP10, listings);
+  ret.elf = asmb_pep::to_elf(ret.split.sections, ret.addresses, ret.object_code, ctx.symbol_table(), ret.split.mmios,
+                             {}, {}, ElfMachineType::EM_PEP10, listings);
   return ret;
 }
 
@@ -412,7 +411,7 @@ TEST_CASE("Pepp ASM object code elf", "[scope:core][scope:core.langs][level:asmb
 )"));
     auto code = pepp::tc::asmb::flatten_macros(ctx, p.parse(diag));
     // A compiler builds a reference with an addend without parsing one.
-    const asmb::SymbolReference reference{.target = {.symbol = ctx.symbol_table()->reference("u"), .addend = 6},
+    const asmb::SymbolReference reference{.target = {.symbol = ctx.symbol_table().reference("u"), .addend = 6},
                                           .size = 2};
     code.push_back(ctx.make_line<LiteralDirective>(LiteralDirective::Which::Byte2, reference));
     auto a = assemble_lines(ctx, diag, std::move(code), {});
@@ -463,7 +462,7 @@ TEST_CASE("Pepp ASM object code elf", "[scope:core][scope:core.langs][level:asmb
       auto results = p.parse(diag);
       REQUIRE(diag.count() == 0);
       auto code = pepp::tc::asmb::flatten_macros(ctx, results);
-      (void)pepp::tc::asmb_pep::split_to_sections(diag, code, *ctx.symbol_table());
+      (void)pepp::tc::asmb_pep::split_to_sections(diag, code, ctx.symbol_table());
       return diag.count();
     };
     CHECK(diagnostics("a:.BLOCK 1\nLDWA a,d\nLDWA a + 1,d\nLDWA 1 + a,d\nLDWA 1 + 2,d") == 0);
@@ -772,7 +771,7 @@ x:.WORD loop
   SECTION("Pep/10 from streamed lines") {
     auto context = std::make_unique<asmb::Context>();
     asmb::Streamer<asmb_pep::Instruction> streamer{*context};
-    context->symbol_table()->define("long_function_name");
+    context->symbol_table().define("long_function_name");
     backend::append_label(streamer, pep10_data_layout(), "long_function_name", tac::Linkage::External);
     const auto row = [](std::string_view name) { return pep::row_of(pep::pep10::instructions, name); };
     streamer.append_instruction({.row = row("ASLA"), .mode = pep::AddrMode::Unary});

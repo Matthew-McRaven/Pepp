@@ -82,7 +82,7 @@ TEST_CASE("Pepp ASM source formatting", "[scope:core][scope:core.langs][level:as
     const auto *ldwa = pep::row_of(pep::pep10::instructions, "LDWA");
     const auto *br = pep::row_of(pep::pep10::instructions, "BR");
     const auto reference_to = [&](std::string_view name, i64 addend) {
-      const auto *entry = ctx.symbol_table()->reference(name);
+      const auto *entry = ctx.symbol_table().reference(name);
       return SymbolReference{.target = {.symbol = entry, .addend = addend}, .size = 2};
     };
     const auto *with_offset = ctx.make_line<InstructionLine>(
@@ -110,11 +110,10 @@ TEST_CASE("Pepp ASM source formatting", "[scope:core][scope:core.langs][level:as
   }
   SECTION("Macro Instance") {
     static const auto txt = R"(execErr:   my_macro  ;comment)";
-    const auto macros = ctx.macros();
     auto md = std::make_shared<pepp::tc::MacroDefinition>();
     md->name = "my_macro";
     md->body = "";
-    CHECK(macros->insert(md));
+    CHECK(ctx.macros().insert(md));
     const auto r = parse<Parser>(ctx, txt);
     CHECK(r.size() == 1);
     auto source = format_source(pep::pep10::dialect(), r[0]);

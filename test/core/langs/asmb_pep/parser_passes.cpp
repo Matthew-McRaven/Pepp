@@ -74,8 +74,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
 
     // A warning must not reject a macro that shares its name with an instruction.
     pepp::tc::asmb::Context expansion_ctx;
-    const auto macros = expansion_ctx.macros();
-    macros->insert(
+    expansion_ctx.macros().insert(
         std::make_shared<MacroDefinition>(MacroDefinition{"NOTA", {{.name = "x"}}, "abcdefghij: .byte \\x\n"}));
     pepp::tc::DiagnosticTable expanded;
     // `ctx` already defines `abcdefghij`, which the expansion declares.
@@ -112,7 +111,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
       return ret;
     };
     const auto format = [&](size_t index) { return std::get<pepp::tc::asmb::Immediate>(arg(index)).format; };
-    const auto &symtab = *ctx.symbol_table();
+    const auto &symtab = ctx.symbol_table();
     CHECK(value_as<i16>(expression(0), symtab) == 2);
     CHECK(to_string(expression(0)) == "5 - 3");
     // Atoms are not expressions.
@@ -123,7 +122,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     CHECK(to_string(expression(3)) == "(7)");
     // Symbols are referenced in the symbol table as they are parsed.
     CHECK(!pepp::tc::expr::is_constant_expression(*std::get<pepp::tc::asmb::Expression>(expression(4)).tree));
-    CHECK(ctx.symbol_table()->exists("sym"));
+    CHECK(ctx.symbol_table().exists("sym"));
     // Only a sign over a decimal lowers to a SignedDecimal, whether or not it is spaced.
     CHECK(value_as<u16>(expression(5), symtab) == 0xFFF0);
     CHECK(format(6) == pepp::tc::asmb::LiteralFormat::SignedDecimal);
@@ -134,18 +133,18 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     REQUIRE(results.size() == 3);
     auto code = pepp::tc::asmb::flatten_macros(ctx, results);
     pepp::tc::DiagnosticTable diag;
-    auto split = pepp::tc::asmb_pep::split_to_sections(diag, code, *ctx.symbol_table());
+    auto split = pepp::tc::asmb_pep::split_to_sections(diag, code, ctx.symbol_table());
     (void)pepp::tc::asmb_pep::assign_addresses(diag, split.sections); // Gives x its address and k its value.
     const auto line = dynamic_cast<asmb_pep::InstructionLine *>(results[2]);
     REQUIRE(line);
     const auto *expression = std::get_if<pepp::tc::asmb::Expression>(&line->instruction.operand);
     REQUIRE(expression);
     // x is at 0, so x + 2 * 3 is 6.
-    CHECK(evaluate(line->instruction.operand, *ctx.symbol_table()).value().bits == 6);
+    CHECK(evaluate(line->instruction.operand, ctx.symbol_table()).value().bits == 6);
     // x is relocatable and must not be constant folded.
     const auto folded =
         pepp::tc::expr::fold_constants(*expression->tree, expression->default_type,
-                                       pepp::tc::asmb::constants_of(*ctx.symbol_table(), expression->default_type));
+                                       pepp::tc::asmb::constants_of(ctx.symbol_table(), expression->default_type));
     CHECK(pepp::tc::expr::to_postfix(folded) == "x 6 +");
   }
   SECTION("Dyadic instructions with large argument") {
@@ -193,7 +192,7 @@ TEST_CASE("Pepp ASM parser directives", "[scope:core][scope:core.langs][level:as
   SECTION(".EQUATE") { CHECK(parse_line<EquateDirective, Parser>(ctx, "s: .EQUATE 10")); }
   SECTION(".EQUATE may be used in a later .EQUATE's expression") {
     (void)parse<Parser>(ctx, "a: .EQUATE 2\nb: .EQUATE a * 3 + 1\nc: .EQUATE b");
-    const auto value = [&](const char *name) { return numeric_value(*ctx.symbol_table()->get(name)); };
+    const auto value = [&](const char *name) { return numeric_value(*ctx.symbol_table().get(name)); };
     CHECK(value("b") == 7);
     CHECK(value("c") == 7);
   }
@@ -272,11 +271,11 @@ TEST_CASE("Pepp ASM symbol-only lines", "[scope:core][scope:core.langs][level:as
   // Each label takes its target's location. Each section starts at 0, so A=[0..12) and B=[0..2).
   auto flat = pepp::tc::asmb::flatten_macros(ctx, lines);
   pepp::tc::DiagnosticTable diag;
-  auto split = asmb_pep::split_to_sections(diag, flat, *ctx.symbol_table());
+  auto split = asmb_pep::split_to_sections(diag, flat, ctx.symbol_table());
   CHECK(diag.count() == 0);
   auto &sections = split.sections;
   auto addresses = asmb_pep::assign_addresses(diag, sections);
-  (void)asmb_pep::to_object_code(diag, addresses, sections, *ctx.symbol_table());
+  (void)asmb_pep::to_object_code(diag, addresses, sections, ctx.symbol_table());
   const std::vector<Expect> expected = {{"a", 3, 3, true}, {"b", 3, 3, true}, {"c", 6, 3, true},  {"d", 6, 3, true},
                                         {"f", 9, 3, true}, {"g", 9, 3, true}, {"e", 0, 2, false}, {"h", 2, 0, false}};
   std::map<std::string, pepp::core::symbol::Entry *> symbols;

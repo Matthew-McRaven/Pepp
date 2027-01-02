@@ -51,7 +51,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(as_i->rd == 1);
     CHECK(as_i->rs1 == 3);
     CHECK(!is_empty(as_i->imm));
-    CHECK(value_as<u32>(as_i->imm, *ctx.symbol_table()) == 0);
+    CHECK(value_as<u32>(as_i->imm, ctx.symbol_table()) == 0);
   }
   SECTION("I Type: addi x1, x7, 0xfeed") {
     const auto *as_i = parse_line<asmb_riscv::IntegerInstruction, Parser>(ctx, "addi x1, x7, 0xfeed");
@@ -59,7 +59,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(as_i->rd == 1);
     CHECK(as_i->rs1 == 7);
     CHECK(!is_empty(as_i->imm));
-    CHECK(value_as<u32>(as_i->imm, *ctx.symbol_table()) == 0xfeed);
+    CHECK(value_as<u32>(as_i->imm, ctx.symbol_table()) == 0xfeed);
   }
   SECTION("S Type: sw x1, 0(x3)") {
     const auto *as_s = parse_line<asmb_riscv::IntegerInstruction, Parser>(ctx, "sw x1, 0xfeed(x3)");
@@ -67,13 +67,13 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(as_s->rs2 == 1);
     CHECK(as_s->rs1 == 3);
     CHECK(!is_empty(as_s->imm));
-    CHECK(value_as<u32>(as_s->imm, *ctx.symbol_table()) == 0xfeed);
+    CHECK(value_as<u32>(as_s->imm, ctx.symbol_table()) == 0xfeed);
   }
   SECTION("An omitted offset is 0: lw x1, (x3)") {
     const auto *as_i = parse_line<asmb_riscv::IntegerInstruction, Parser>(ctx, "lw x1, (x3)");
     CHECK(as_i->mnemonic == riscv::LW);
     CHECK(as_i->rs1 == 3);
-    CHECK(value_as<u32>(as_i->imm, *ctx.symbol_table()) == 0);
+    CHECK(value_as<u32>(as_i->imm, ctx.symbol_table()) == 0);
   }
   SECTION("B Type: BEQ x5, x7, 15") {
     const auto *as_b = parse_line<asmb_riscv::IntegerInstruction, Parser>(ctx, "BEQ x5, x7, 15");
@@ -81,7 +81,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(as_b->rs1 == 5);
     CHECK(as_b->rs2 == 7);
     CHECK(!is_empty(as_b->imm));
-    CHECK(value_as<u32>(as_b->imm, *ctx.symbol_table()) == 15);
+    CHECK(value_as<u32>(as_b->imm, ctx.symbol_table()) == 15);
   }
   SECTION("Local labels") {
     const auto results = parse<Parser>(ctx, ".Lloop: addi x1, x1, -1\nbne x1, x0, .Lloop\na.b: beq x0, x0, a.b");
@@ -98,14 +98,14 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(as_j->mnemonic == riscv::JAL);
     CHECK(as_j->rd == 31);
     CHECK(!is_empty(as_j->imm));
-    CHECK(value_as<i32>(as_j->imm, *ctx.symbol_table()) == -72);
+    CHECK(value_as<i32>(as_j->imm, ctx.symbol_table()) == -72);
   }
   SECTION("U Type: auipc x31, 0xcafe") {
     const auto *as_u = parse_line<asmb_riscv::IntegerInstruction, Parser>(ctx, "auipc x31, 0xcafe");
     CHECK(as_u->mnemonic == riscv::AUIPC);
     CHECK(as_u->rd == 31);
     CHECK(!is_empty(as_u->imm));
-    CHECK(value_as<u32>(as_u->imm, *ctx.symbol_table()) == 0xcafe);
+    CHECK(value_as<u32>(as_u->imm, ctx.symbol_table()) == 0xcafe);
   }
   SECTION("Immediates may be expressions") {
     const auto results =
@@ -113,28 +113,28 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     REQUIRE(results.size() == 5);
     const auto imm = [&](size_t index) { return dynamic_cast<asmb_riscv::IntegerInstruction *>(results[index])->imm; };
     CHECK(std::holds_alternative<asmb::Expression>(imm(0)));
-    CHECK(value_as<i32>(imm(0), *ctx.symbol_table()) == 13);
+    CHECK(value_as<i32>(imm(0), ctx.symbol_table()) == 13);
     CHECK(to_string(imm(0)) == "4 * 3 + 1");
     // An expression ends at the parenthesized register.
-    CHECK(value_as<i32>(imm(1), *ctx.symbol_table()) == 12);
+    CHECK(value_as<i32>(imm(1), ctx.symbol_table()) == 12);
     CHECK(dynamic_cast<asmb_riscv::IntegerInstruction *>(results[1])->rs1 == 3);
     // A signed decimal is still parsed as before.
     CHECK(std::get<asmb::Immediate>(imm(2)).format == asmb::LiteralFormat::SignedDecimal);
     CHECK(to_string(imm(3)) == "l + 4");
     CHECK(to_string(imm(4)) == "l + 4");
     // A register tried as an immediate does not linger as a symbol.
-    CHECK(!ctx.symbol_table()->exists("ra"));
+    CHECK(!ctx.symbol_table().exists("ra"));
     // Registers must not accidentally become symbols.
-    CHECK(!ctx.symbol_table()->exists("x3"));
-    CHECK(!ctx.symbol_table()->exists("x1"));
+    CHECK(!ctx.symbol_table().exists("x3"));
+    CHECK(!ctx.symbol_table().exists("x1"));
   }
   SECTION("Relocation modifiers") {
     const auto results = parse<Parser>(ctx, "lui x1, %hi(0x12345FFF)\naddi x1, x1, %lo(0x12345FFF)");
     REQUIRE(results.size() == 2);
     // %hi rounds up, since %lo's lower 12 bits are sign-extended: 0x12346000 - 1 == 0x12345FFF.
-    CHECK(value_as<u32>(dynamic_cast<asmb_riscv::IntegerInstruction *>(results[0])->imm, *ctx.symbol_table()) ==
+    CHECK(value_as<u32>(dynamic_cast<asmb_riscv::IntegerInstruction *>(results[0])->imm, ctx.symbol_table()) ==
           0x12346);
-    CHECK(value_as<i32>(dynamic_cast<asmb_riscv::IntegerInstruction *>(results[1])->imm, *ctx.symbol_table()) == -1);
+    CHECK(value_as<i32>(dynamic_cast<asmb_riscv::IntegerInstruction *>(results[1])->imm, ctx.symbol_table()) == -1);
     // Only the known modifiers may be named with a %.
     CHECK(parse_errors<Parser>(ctx, "addi x1, x1, %nope(1)").size() == 1);
   }
@@ -187,8 +187,8 @@ TEST_CASE("RISCV ASM parser directives",
                                             "w: .EQUATE 0x12345678");
     REQUIRE(results.size() == 2);
     CHECK(dynamic_cast<EquateDirective *>(results[0]));
-    CHECK(numeric_value(*ctx.symbol_table()->get("s")) == 10);
-    CHECK(numeric_value(*ctx.symbol_table()->get("w")) == 0x12345678);
+    CHECK(numeric_value(*ctx.symbol_table().get("s")) == 10);
+    CHECK(numeric_value(*ctx.symbol_table().get("w")) == 0x12345678);
   }
 
   SECTION(".HALF") { CHECK(parse_line<LiteralDirective, Parser>(ctx, ".HALF 0xFFFF")); }
@@ -253,18 +253,18 @@ TEST_CASE("RISCV ASM parser directives",
              ".WORD 1 == 1\n.BYTE 1 == 1\n.WORD (a == 2) & 6\nc: .EQUATE 1 == 1");
     REQUIRE(results.size() == 11);
     const auto literal = [&](size_t index) { return dynamic_cast<LiteralDirective *>(results[index])->argument; };
-    CHECK(value_as<u32>(literal(0), *ctx.symbol_table()) == 16);
-    CHECK(value_as<u16>(literal(1), *ctx.symbol_table()) == 0x100);
-    CHECK(value_as<u8>(literal(2), *ctx.symbol_table()) == 'b');
-    CHECK(value_as<u32>(literal(5), *ctx.symbol_table()) == 'a');
+    CHECK(value_as<u32>(literal(0), ctx.symbol_table()) == 16);
+    CHECK(value_as<u16>(literal(1), ctx.symbol_table()) == 0x100);
+    CHECK(value_as<u8>(literal(2), ctx.symbol_table()) == 'b');
+    CHECK(value_as<u32>(literal(5), ctx.symbol_table()) == 'a');
     // GNU as binds & tighter than +.
-    CHECK(value_as<u32>(literal(6), *ctx.symbol_table()) == 3);
-    CHECK(numeric_value(*ctx.symbol_table()->get("b")) == 6);
+    CHECK(value_as<u32>(literal(6), ctx.symbol_table()) == 3);
+    CHECK(numeric_value(*ctx.symbol_table().get("b")) == 6);
     // In GNU as, a true comparison is -1.
-    CHECK(value_as<u32>(literal(7), *ctx.symbol_table()) == 0xFFFF'FFFF);
-    CHECK(value_as<u8>(literal(8), *ctx.symbol_table()) == 0xFF);
-    CHECK(value_as<u32>(literal(9), *ctx.symbol_table()) == 6);
-    CHECK(numeric_value(*ctx.symbol_table()->get("c")) == 0xFFFF'FFFF);
+    CHECK(value_as<u32>(literal(7), ctx.symbol_table()) == 0xFFFF'FFFF);
+    CHECK(value_as<u8>(literal(8), ctx.symbol_table()) == 0xFF);
+    CHECK(value_as<u32>(literal(9), ctx.symbol_table()) == 6);
+    CHECK(numeric_value(*ctx.symbol_table().get("c")) == 0xFFFF'FFFF);
   }
   SECTION("Constant-evaluated functions") {
     // %defined takes identifiers, %constant takes arbitrary expressions. k is a constant, l is a defined label without
@@ -283,9 +283,9 @@ TEST_CASE("RISCV ASM parser directives",
       CAPTURE(expression);
       pepp::tc::asmb::Context local_ctx;
       (void)parse<Parser>(local_ctx, "k: .equ 6\nl: .byte 0\nr: .equ " + expression + "\nm:");
-      CHECK(numeric_value(*local_ctx.symbol_table()->get("r")) == expected);
+      CHECK(numeric_value(*local_ctx.symbol_table().get("r")) == expected);
       // Arguments are not added to the symbol table.
-      CHECK(!local_ctx.symbol_table()->exists("never"));
+      CHECK(!local_ctx.symbol_table().exists("never"));
     }
     // %bitwidth counts a sign bit only for negative values allowing a range of [-2^(n-1), 2^n) for n bits.
     for (const auto &[expression, expected] : std::vector<std::pair<std::string, u64>>{
@@ -301,7 +301,7 @@ TEST_CASE("RISCV ASM parser directives",
       CAPTURE(expression);
       pepp::tc::asmb::Context local_ctx;
       (void)parse<Parser>(local_ctx, "r: .equ " + expression);
-      CHECK(numeric_value(*local_ctx.symbol_table()->get("r")) == expected);
+      CHECK(numeric_value(*local_ctx.symbol_table().get("r")) == expected);
     }
   }
 }
@@ -415,9 +415,9 @@ TEST_CASE("RISCV ASM pseudo-instructions",
     REQUIRE(slli);
     REQUIRE(srai);
     CHECK(slli->mnemonic == riscv::SLLI);
-    CHECK((slli->rd == 1 && slli->rs1 == 2 && value_as<u32>(slli->imm, *ctx.symbol_table()) == 24));
+    CHECK((slli->rd == 1 && slli->rs1 == 2 && value_as<u32>(slli->imm, ctx.symbol_table()) == 24));
     CHECK(srai->mnemonic == riscv::SRAI);
-    CHECK((srai->rd == 1 && srai->rs1 == 1 && value_as<u32>(srai->imm, *ctx.symbol_table()) == 24));
+    CHECK((srai->rd == 1 && srai->rs1 == 1 && value_as<u32>(srai->imm, ctx.symbol_table()) == 24));
   }
   SECTION("Global loads/stores") {
     const auto results = parse<Parser>(ctx, "lw x5, msg\nsw x5, msg, x6\nlw x5, 0(x6)\nsw x5, 0(x6)");
@@ -471,22 +471,21 @@ TEST_CASE("RISCV ASM pseudo-instructions",
       const auto lines = expand(source);
       REQUIRE(lines.size() == 1);
       CHECK(lines[0]->mnemonic == riscv::ADDI);
-      CHECK(
-          (lines[0]->rd == 5 && lines[0]->rs1 == 0 && value_as<i32>(lines[0]->imm, *local_ctx.symbol_table()) == imm));
+      CHECK((lines[0]->rd == 5 && lines[0]->rs1 == 0 && value_as<i32>(lines[0]->imm, local_ctx.symbol_table()) == imm));
     }
     // imm fits in only hi-20
     const auto upper = expand("li x5, 0x10000");
     REQUIRE(upper.size() == 1);
     CHECK(upper[0]->mnemonic == riscv::LUI);
-    CHECK((upper[0]->rd == 5 && value_as<u32>(upper[0]->imm, *local_ctx.symbol_table()) == 0x10));
+    CHECK((upper[0]->rd == 5 && value_as<u32>(upper[0]->imm, local_ctx.symbol_table()) == 0x10));
 
     // Otherwise a lui+addi pair
     const auto pair = expand("k: .equ 0x7FF\nli x5, k + 1");
     REQUIRE(pair.size() == 2);
     CHECK(pair[0]->mnemonic == riscv::LUI);
-    CHECK((pair[0]->rd == 5 && value_as<u32>(pair[0]->imm, *local_ctx.symbol_table()) == 1));
+    CHECK((pair[0]->rd == 5 && value_as<u32>(pair[0]->imm, local_ctx.symbol_table()) == 1));
     CHECK(pair[1]->mnemonic == riscv::ADDI);
-    CHECK((pair[1]->rd == 5 && pair[1]->rs1 == 5 && value_as<i32>(pair[1]->imm, *local_ctx.symbol_table()) == -2048));
+    CHECK((pair[1]->rd == 5 && pair[1]->rs1 == 5 && value_as<i32>(pair[1]->imm, local_ctx.symbol_table()) == -2048));
   }
   SECTION("Flattened expansions have updated source intervals") {
     const auto flattened = asmb::flatten_macros(ctx, parse<Parser>(ctx, "add x1, x2, x3\nli x5, 0x12345678"));

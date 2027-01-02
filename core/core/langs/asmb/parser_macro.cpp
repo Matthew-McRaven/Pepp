@@ -78,7 +78,7 @@ bool register_macro(pepp::tc::InlineMacroDefinition &definition, const MacroExte
   }
   if (const auto header = definition.location.span.lower(); header.valid())
     definition.source = ctx.arena().copy_text(lexer.view({support::Location(header.row, 0), extent.end}));
-  if (!ctx.macros()->insert(macro)) return false;
+  if (!ctx.macros().insert(macro)) return false;
   definition.macro = macro.get();
   return true;
 }
@@ -116,7 +116,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_macro_instantiation(Diagnosti
                                                                        const std::optional<ParseError> &operand_error) {
   const auto args = split_arguments_after(arguments_start);
   // A name may have one definition per number of parameters.
-  const auto definition = _ctx.macros()->find(macro, args.size());
+  const auto definition = _ctx.macros().find(macro, args.size());
   if (!definition && operand_error) throw *operand_error;
   else if (!definition) throw error(UnaryError::Macro_WrongArgumentCount, written_name);
 

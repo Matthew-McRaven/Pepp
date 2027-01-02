@@ -97,14 +97,14 @@ TEST_CASE("Pep/9 .BURN", "[scope:core][scope:core.langs][kind:unit][arch:pep9]")
     CHECK(value_of(result, "b") == 2);
     CHECK(value_of(result, "c") == 3);
     CHECK(value_of(result, ".BURN") == 0xFFFF);
-    const auto *entry = result.context->symbol_table()->get(".BURN");
+    const auto *entry = result.context->symbol_table().get(".BURN");
     CHECK(entry->binding == pepp::core::symbol::Binding::Global);
   }
   SECTION("Lines before .BURN show no object code") {
     static const auto src = "a: .BLOCK 2\n.BURN 0xFFFF\nb: .BYTE 1\n";
     pepp::tc::DiagnosticTable diag;
     auto code = pepp::tc::asmb::flatten_macros(ctx, parse<Parser>(ctx, src, dialect));
-    (void)pepp::tc::asmb_pep::split_to_sections(diag, code, *ctx.symbol_table());
+    (void)pepp::tc::asmb_pep::split_to_sections(diag, code, ctx.symbol_table());
     REQUIRE(diag.count() == 0);
     using namespace bits;
     CHECK(any(code[0]->line_flags & pepp::tc::MachineIR::Flags::ObjectCodeSuppressed));
@@ -123,7 +123,7 @@ TEST_CASE("Pep/9 .BURN", "[scope:core][scope:core.langs][kind:unit][arch:pep9]")
     const auto results = parse<Parser>(ctx, ".BURN 0xFFFF\n.BURN 0xFFFF\n", dialect);
     pepp::tc::DiagnosticTable diag;
     auto code = pepp::tc::asmb::flatten_macros(ctx, results);
-    pepp::tc::asmb_pep::split_to_sections(diag, code, *ctx.symbol_table());
+    pepp::tc::asmb_pep::split_to_sections(diag, code, ctx.symbol_table());
     CHECK(diag.count() == 1);
   }
 }

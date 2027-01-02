@@ -29,7 +29,7 @@ TEST_CASE("RISCV ASM lines from a streamer", "[scope:core][scope:core.langs][kin
   using enum RvOp;
   auto context = std::make_unique<asmb::Context>();
   asmb::Streamer<asmb_riscv::Instruction> streamer{*context};
-  const auto *f = context->symbol_table()->reference("f"), *x = context->symbol_table()->reference("x");
+  const auto *f = context->symbol_table().reference("f"), *x = context->symbol_table().reference("x");
   const auto modified = [&](std::string_view modifier, const auto &symbol, i64 offset) {
     return asmb_riscv::modified_symbol(*context, modifier, *symbol, offset);
   };

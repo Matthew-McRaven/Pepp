@@ -81,7 +81,7 @@ void replace_slot_labels(const tac::Function &fn, const tac::Module &module, con
     const std::optional<u32> offset = frame.offsets[tmp];
     if (!offset || name_counts[*offset] != 1 || slot_counts[name] != 1 || !slot_names.contains(name)) continue;
     core::symbol::Entry *&symbol = symbols[name];
-    if (!symbol) symbol = ctx.symbol_table()->define(module.names.text(name));
+    if (!symbol) symbol = ctx.symbol_table().define(module.names.text(name));
     labels[tmp] = symbol;
   }
 }

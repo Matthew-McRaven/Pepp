@@ -173,7 +173,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_statement(DiagnosticTable &di
                          *_options.max_symbol_length))
       diag.add_message(diagnostic_location(), to_string(NullaryError::SymbolDeclaration_TooLong), Severity::Warning);
 
-    auto *symbol_decl = symbol ? _ctx.symbol_table()->define(symbol->text) : nullptr;
+    auto *symbol_decl = symbol ? _ctx.symbol_table().define(symbol->text) : nullptr;
     if (auto maybe_comment = match(tokens, lex::TokenCategory::Comment);
         symbol_decl && (tokens.peek().ends_line() || maybe_comment)) {
       ret = _ctx.make_line<SymbolLine>(SymbolDeclaration{symbol_decl});
@@ -257,13 +257,13 @@ pepp::tc::asmb::ExpressionResult pepp::tc::asmb::Parser::parse_expression() {
   const auto &options = _options.expressions;
   auto expression = asmb::parse_expression(
       active_tokens(), active_lexer(), options, [this] { return location_counter(); },
-      constants_of(*_ctx.symbol_table(), options.default_type));
+      constants_of(_ctx.symbol_table(), options.default_type));
   if (!expression) throw error(expression.error());
   return *std::move(expression);
 }
 
 pepp::tc::asmb::Operand pepp::tc::asmb::Parser::lower(const expr::Parsed &expression) {
-  const auto operand = asmb::lower(_ctx.arena(), expression, *_ctx.symbol_table(), _options.expressions.default_type,
+  const auto operand = asmb::lower(_ctx.arena(), expression, _ctx.symbol_table(), _options.expressions.default_type,
                                    _options.expressions.operators, address_size());
   if (!operand) throw error(operand.error());
   return *operand;
@@ -306,7 +306,7 @@ pepp::tc::asmb::Operand pepp::tc::asmb::Parser::parse_identifier_argument() {
 }
 
 pepp::core::symbol::Entry *pepp::tc::asmb::Parser::entry_of(const Operand &identifier) {
-  return _ctx.symbol_table()->reference(std::get<SymbolReference>(identifier).target.symbol->name);
+  return _ctx.symbol_table().reference(std::get<SymbolReference>(identifier).target.symbol->name);
 }
 
 std::string_view pepp::tc::asmb::Parser::parse_string_argument() {
@@ -316,7 +316,7 @@ std::string_view pepp::tc::asmb::Parser::parse_string_argument() {
 }
 
 std::string pepp::tc::asmb::Parser::location_counter() {
-  if (!_location_counter) _location_counter = _ctx.symbol_table()->location_counter();
+  if (!_location_counter) _location_counter = _ctx.symbol_table().location_counter();
   return std::string{_location_counter->name};
 }
 
@@ -381,7 +381,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_size() {
 }
 
 pepp::tc::expr::Value pepp::tc::asmb::Parser::constant_value(const Operand &arg, NullaryError not_constant) {
-  const auto value = equate_value(arg, *_ctx.symbol_table(), matched_interval(active_tokens()));
+  const auto value = equate_value(arg, _ctx.symbol_table(), matched_interval(active_tokens()));
   if (!value) throw error(value.error());
   else if (!*value) throw error(not_constant);
   return **value;

@@ -54,9 +54,9 @@ public:
   const support::SourceFileTable &sources() const noexcept;
   support::LineDirectives &line_directives() noexcept;
   const support::LineDirectives &line_directives() const noexcept;
-  std::shared_ptr<core::symbol::SymbolTable> symbol_table() noexcept;
-  std::shared_ptr<const core::symbol::SymbolTable> symbol_table() const noexcept;
-  std::shared_ptr<MacroTable> macros() noexcept;
+  core::symbol::SymbolTable &symbol_table() noexcept;
+  const core::symbol::SymbolTable &symbol_table() const noexcept;
+  MacroTable &macros() noexcept;
   // Returns the allocator for IR lines and attributes. The context frees its memory when destroyed.
   bts::ObjectArena &arena() noexcept;
   // Returns a line that lives until the context is destroyed. Callers must not delete it.
@@ -80,7 +80,7 @@ private:
   std::optional<support::SourceFileTable> _owned_sources;
   support::SourceFileTable &_sources;
   support::LineDirectives _line_directives;
-  std::shared_ptr<core::symbol::SymbolTable> _symtab = std::make_shared<core::symbol::SymbolTable>();
+  core::symbol::SymbolTable _symtab;
   // Declared before _arena, so the definitions outlive the lines that point to them. A purge frees a definition that a
   // line still points to.
   std::shared_ptr<MacroTable> _macros = std::make_shared<MacroTable>();

@@ -52,7 +52,7 @@ void codegen_function(tac::Function &fn, tac::Module &module, asmb::Streamer<asm
 void codegen_module(DiagnosticTable &diagnostics, tac::Module &module,
                     asmb::Streamer<asmb_riscv::Instruction> &streamer) {
   define_symbols(streamer.context(), module);
-  asmb_riscv::insert_pseudo_instructions(*streamer.context().macros());
+  asmb_riscv::insert_pseudo_instructions(streamer.context().macros());
   streamer.append_section(".text", {.r = true, .x = true});
   append_module(diagnostics, module, streamer, [&](tac::Function &fn) { codegen_function(fn, module, streamer); });
 }
