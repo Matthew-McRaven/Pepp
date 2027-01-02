@@ -168,7 +168,7 @@ TEST_CASE("C driver", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
 TEST_CASE("Source lines of a C program", "[scope:core][scope:core.driver][kind:int][arch:*]") {
   const std::string source =
       "int g(int);\nvoid k(void);\nint f(int n) {\n  int sum;\n  sum = g(n);\n  k();\n"
-      "  return\n    sum;\n}\nint h(void) { k(); return 1; }\nvoid m(void) {\n  k();\n  return;\n}\n";
+      "  return\n    sum;\n}\nint h(void) { k(); return 1; }\nvoid m(void) {\n  int x;\n  k();\n  return;\n}\n";
   struct Target {
     std::string_view name;
     DataLayout layout;
@@ -187,11 +187,13 @@ TEST_CASE("Source lines of a C program", "[scope:core][scope:core.driver][kind:i
     std::vector<u32> lines;
     for (const auto &[address, line] : rows)
       if (lines.empty() || lines.back() != line) lines.push_back(line);
-    // No row covers line 4, and the whole return statement gets line 7.
-    CHECK(lines == std::vector<u32>{3, 5, 6, 7, 10, 12, 13});
+    // No row covers the declarations on lines 4 and 12, and the whole return statement gets line 7.
+    CHECK(lines == std::vector<u32>{3, 5, 6, 7, 10, 11, 13, 14});
     // The list skips a repeated line, so look up the first row of a prologue by address.
     CHECK(std::ranges::contains(rows, std::pair<u64, u32>{asmb_test::value_of(plain, "f"), 3}));
     CHECK(std::ranges::contains(rows, std::pair<u64, u32>{asmb_test::value_of(plain, "h"), 10}));
+    // The prologue of m gets the line of its name, though its body starts on the next.
+    CHECK(std::ranges::contains(rows, std::pair<u64, u32>{asmb_test::value_of(plain, "m"), 11}));
 
     options.debug_files.loc_directives = true;
     auto located = compile_string(source, options, target.layout);
@@ -208,7 +210,7 @@ TEST_CASE("Source lines of a C program", "[scope:core][scope:core.driver][kind:i
     CHECK(assembly[0] == tables[1]);
     // The epilogue of m follows its call, so the .loc of `return;` does too.
     const auto starts_epilogue = [&](const std::string &previous, const std::string &line) {
-      return previous.contains(target.call) && line.contains(target.loc_directive) && line.ends_with("1 13");
+      return previous.contains(target.call) && line.contains(target.loc_directive) && line.ends_with("1 14");
     };
     CHECK(std::ranges::adjacent_find(text, starts_epilogue) != text.end());
     std::erase_if(text, [&](const std::string &line) {

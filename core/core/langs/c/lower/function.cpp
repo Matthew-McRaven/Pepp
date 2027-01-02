@@ -74,8 +74,12 @@ std::unique_ptr<tac::Function> lower_function(ModuleState &module_state, const D
   fn->signature = {fn->arena.copy_array<tac::AbiParam>(info.params), info.result, info.variadic};
   if (module_state.debug_info) module_state.debug_info->append_function(declaration, module.names.text(fn->name));
   FunctionState state(module_state, *fn);
-  for (const Parameter &parameter : declaration.parameters) lower_parameter(state, parameter);
-  for (const Parameter &parameter : declaration.parameters) lower_parameter_type(state, parameter);
+  {
+    // The first location recorded is the prologue's, so record the function name's before any parameter's.
+    const ApplyDebugLocation location(state, declaration.name_site);
+    for (const Parameter &parameter : declaration.parameters) lower_parameter(state, parameter);
+    for (const Parameter &parameter : declaration.parameters) lower_parameter_type(state, parameter);
+  }
   lower_compound_statement(state, *declaration.body);
   if (module_state.debug_info) module_state.debug_info->append_slot_locations(state.object_slots);
   // A block that is still current needs a ret at the closing brace.

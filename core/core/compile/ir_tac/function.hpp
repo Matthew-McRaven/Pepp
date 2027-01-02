@@ -58,7 +58,7 @@ struct Function {
   std::vector<MemoryOperand> mems{MemoryOperand{}};
   // Indexed by SourceLocationID. Entry 0 means no location.
   std::vector<support::DebugLocation> locations{support::DebugLocation{}};
-  // The first location recorded (e.g., a parameter's), if any.
+  // The first location recorded, if any. In C, it is that of the function's name.
   static constexpr SourceLocationID prologue_location{1};
   // The inverse of locations. Only get_location() may add to either.
   std::map<support::DebugLocation, SourceLocationID> location_ids{{support::DebugLocation{}, SourceLocationID{}}};

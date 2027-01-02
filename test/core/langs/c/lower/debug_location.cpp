@@ -50,6 +50,6 @@ TEST_CASE("C lowering records source locations",
   const std::string g = tac::to_string(*module.functions[1], module, ctx.sources());
   CAPTURE(g);
   CHECK(g.contains(R"(ret {loc = ["renamed.c", 44, 1]})"));
-  // Rounding the address of an over-aligned object takes the prologue's location, here that of the parameter.
-  CHECK(g.contains(R"(= add %a, 15 {loc = ["renamed.c", 42, 12]})"));
+  // Rounding the address of an over-aligned object takes the prologue's location, that of the function's name.
+  CHECK(g.contains(R"(= add %a, 15 {loc = ["renamed.c", 42, 6]})"));
 }
