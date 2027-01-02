@@ -35,6 +35,12 @@ template <typename F> Node map_operands(const Node &node, F &&f) {
   return node;
 }
 
+// Returns the ID of the node inside any parentheses.
+inline NodeId skip_parens(const Tree &tree, NodeId id) {
+  while (const auto *parens = std::get_if<Parens>(&tree[id])) id = parens->inner;
+  return id;
+}
+
 // Call f on each of the node's operands, left to right.
 template <typename F> void for_each_operand(const Node &node, F &&f) {
   if (const auto *unary = std::get_if<Unary>(&node)) f(unary->operand);
@@ -83,6 +89,7 @@ namespace detail {
 inline void linearize(const Tree &tree, NodeId id, const AssociativeOp &op, bool inverted,
                       std::vector<ChainOperand> &out) {
   using namespace bits;
+  id = skip_parens(tree, id);
   if (none(tree.kinds()[id] & op.kinds())) return out.push_back({id, inverted});
   const auto &binary = std::get<Binary>(tree[id]);
   linearize(tree, binary.lhs, op, inverted, out);
@@ -90,8 +97,8 @@ inline void linearize(const Tree &tree, NodeId id, const AssociativeOp &op, bool
 }
 } // namespace detail
 
-// Returns the operands of an operator's chain rooted at a node, left to right, as in LLVM's Reassociate. The right
-// operand of the inverse flips inversion, so for + and -, a - (b - c) gives a, inverted b, and c.
+// Returns the operands of the chain rooted at a node, left to right and without Parens, as in LLVM's Reassociate. The
+// inverse operator flips its right operand, so a - (b - c) gives a, inverted b, and c.
 inline std::vector<ChainOperand> linearize(const Tree &tree, NodeId id, const AssociativeOp &op) {
   std::vector<ChainOperand> ret;
   detail::linearize(tree, id, op, false, ret);

@@ -23,6 +23,7 @@
 #include "core/compile/symbol/symbol_table.hpp"
 #include "core/langs/asmb/object_code_error.hpp"
 #include "core/langs/expr/evaluator.hpp"
+#include "core/langs/expr/traversal.hpp"
 #include "core/langs/expr/tree.hpp"
 
 namespace {
@@ -38,15 +39,9 @@ struct SplitRoot {
   const expr::Function *function = nullptr;
 };
 
-// Returns the node inside any parentheses.
-expr::NodeId skip_parens(const expr::Tree &tree, expr::NodeId id) {
-  while (const auto *parens = std::get_if<expr::Parens>(&tree[id])) id = parens->inner;
-  return id;
-}
-
 // Splits a one-argument call at the root into its argument and function. Returns other roots without a function.
 SplitRoot split_root_call(const expr::Tree &tree) {
-  const auto id = skip_parens(tree, tree.root());
+  const auto id = expr::skip_parens(tree, tree.root());
   const auto *call = std::get_if<expr::Call>(&tree[id]);
   if (call && call->arguments.size() == 1) return {call->arguments.front(), call->function};
   return {id};

@@ -57,10 +57,8 @@ node_values(const Tree &tree, Type default_type, const ValueOf &value_of = {}, O
 std::vector<Type> node_types(const Tree &tree, Type default_type, const TypeOf &type_of,
                              const ValueOf &constant_of = {});
 
-// Return a copy of the tree where each chain of +/-, *, &, |, or ^ has its constant operands moved before its other
-// operands, so that fold_constants can compute them. For example, 4 * 6 + symbol - 5 becomes 4 * 6 - 5 + symbol. A chain
-// is only reordered when all of its nodes have the same width. Parens end a chain, so strip_parens first to reassociate
-// across them.
+// Return a copy of the tree with the constant operands of each +/-, *, &, |, or ^ chain moved first, across Parens. For
+// example, symbol - (5 - 4 * 6) becomes 4 * 6 - 5 + symbol. Chains of mixed widths keep their order.
 Tree reassociate_constants(const Tree &tree, Type default_type, const TypeOf &type_of, const ValueOf &constant_of = {},
                            Operators operators = Operators::C);
 // Return a copy of the tree where all expressions involving constants have been pre-computed. For example, 4 * 6 +
@@ -69,8 +67,8 @@ Tree reassociate_constants(const Tree &tree, Type default_type, const TypeOf &ty
 Tree fold_constants(const Tree &tree, Type default_type, const ValueOf &constant_of = {},
                     Operators operators = Operators::C);
 
-// Strip parentheses, reassociate and fold constants.. For example, (4 * 6) + symbol - 5 becomes 19 + symbol.  This
-// method is useful for the assembler to prove equivalence between expressions and patterns which can be relocated.
+// Return a copy of the tree with its constants reassociated and folded, and without Parens. For example,
+// (4 * 6) + symbol - 5 becomes 19 + symbol.
 Tree simplify(const Tree &tree, Type default_type, const TypeOf &type_of, const ValueOf &constant_of = {},
               Operators operators = Operators::C);
 

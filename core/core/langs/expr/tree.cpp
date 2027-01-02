@@ -19,7 +19,6 @@
 #include <limits>
 #include <stdexcept>
 #include <utility>
-#include "core/langs/expr/traversal.hpp"
 #include "fmt/format.h"
 
 pepp::tc::expr::NodeId pepp::tc::expr::Tree::add(Node node) {
@@ -142,16 +141,6 @@ std::string pepp::tc::expr::to_postfix(const Tree &tree) {
 std::string pepp::tc::expr::to_infix(const Tree &tree) {
   std::string ret;
   if (!tree.empty()) append_infix(ret, tree, tree.root());
-  return ret;
-}
-
-pepp::tc::expr::Tree pepp::tc::expr::strip_parens(const Tree &tree) {
-  Tree ret;
-  const auto rebuild = [&](const auto &self, NodeId id) -> NodeId {
-    if (const auto *parens = std::get_if<Parens>(&tree[id])) return self(self, parens->inner);
-    return ret.add(map_operands(tree[id], [&](NodeId operand) { return self(self, operand); }));
-  };
-  if (!tree.empty()) rebuild(rebuild, tree.root());
   return ret;
 }
 

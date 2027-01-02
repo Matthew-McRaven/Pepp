@@ -123,6 +123,67 @@ std::expected<Value, NullaryError> make(std::expected<u64, bits::IntegerError> r
 
 using Result = std::expected<Value, EvaluationError>;
 
+// Omits && and ||, since reordering their operands would change what short-circuiting evaluates.
+constexpr std::array<AssociativeOp, 5> associative_ops{{
+    {BinaryOp::Add, BinaryOp::Subtract, 0},
+    {BinaryOp::Multiply, std::nullopt, 1},
+    {BinaryOp::BitAnd, std::nullopt, ~u64{0}},
+    {BinaryOp::BitOr, std::nullopt, 0},
+    {BinaryOp::BitXor, std::nullopt, 0},
+}};
+
+// A chain of one associative operator, with its constant operands sorted first.
+struct Chain {
+  const AssociativeOp *op;
+  std::vector<ChainOperand> terms;
+};
+
+// Returns the reorderable chain rooted at a node, or nullopt if there is none.
+std::optional<Chain> reorderable_chain(const Tree &tree, NodeId id, std::span<const Type> types,
+                                       std::span<const Result> values) {
+  using namespace bits;
+  const auto op = std::ranges::find_if(
+      associative_ops, [&](const AssociativeOp &candidate) { return any(tree.kinds()[id] & candidate.kinds()); });
+  if (op == associative_ops.end()) return std::nullopt;
+  auto terms = linearize(tree, id, *op);
+  // Reordering operands of different widths can change the result.
+  const auto same_width = [&](const ChainOperand &term) { return types[term.id].bits == types[id].bits; };
+  if (!std::ranges::all_of(terms, same_width)) return std::nullopt;
+  // A leading non-inverted constant saves adding the identity.
+  const auto rank = [&](const ChainOperand &term) { return values[term.id] ? (term.inverted ? 1 : 0) : 2; };
+  std::ranges::stable_sort(terms, {}, rank);
+  return Chain{&*op, std::move(terms)};
+}
+
+// Returns a literal or folded constant as written, and replaces any other node with its value.
+Node constant_node(const Node &node, Value value) {
+  using namespace bits;
+  if (any(kind(node) & Kind::Constant)) return node;
+  return FoldedConstant{value};
+}
+
+// Combines a chain's constant operands into one node, or returns nullopt if there are none.
+std::optional<Node> chain_constant(const Tree &tree, const Chain &chain, Type type, Type default_type,
+                                   std::span<const Result> values) {
+  const auto &[op, terms] = chain;
+  const auto has_value = [&](const ChainOperand &term) { return values[term.id].has_value(); };
+  const auto count = std::ranges::count_if(terms, has_value);
+  if (count == 0) return std::nullopt;
+  const auto &first = terms.front();
+  if (count == 1 && !first.inverted) return constant_node(tree[first.id], *values[first.id]);
+  // An inverted constant needs a left operand, so start from the identity.
+  Value ret = first.inverted ? make(op->identity, type) : *values[first.id];
+  for (const auto &term : std::span(terms).first(count).subspan(first.inverted ? 0 : 1))
+    ret = apply(term.inverted ? *op->inverse : op->op, ret, *values[term.id], default_type).value();
+  return FoldedConstant{ret};
+}
+
+// Extends a chain by one operand and returns its new root.
+NodeId append_operand(Tree &tree, std::optional<NodeId> root, const AssociativeOp &op, bool inverted, NodeId operand) {
+  if (!root) return operand;
+  return tree.add(Binary{inverted ? *op.inverse : op.op, *root, operand});
+}
+
 // A symbol's value via value_of or nullopt if none.
 std::optional<Value> value_in(const ValueOf &value_of, const Identifier &id) {
   return value_of ? value_of(id).value : std::nullopt;
@@ -319,16 +380,6 @@ std::vector<pepp::tc::expr::Type> pepp::tc::expr::node_types(const Tree &tree, T
 
 pepp::tc::expr::Tree pepp::tc::expr::reassociate_constants(const Tree &tree, Type default_type, const TypeOf &type_of,
                                                            const ValueOf &constant_of, Operators operators) {
-  using namespace bits;
-  using enum BinaryOp;
-  // && and || are associative too, but moving a constant ahead of them would change what short-circuiting evaluates.
-  static constexpr std::array<AssociativeOp, 5> associative_ops{{
-      {Add, Subtract, 0},
-      {Multiply, std::nullopt, 1},
-      {BitAnd, std::nullopt, ~u64{0}},
-      {BitOr, std::nullopt, 0},
-      {BitXor, std::nullopt, 0},
-  }};
   const auto types = node_types(tree, default_type, type_of, constant_of);
   const auto values = node_values(tree, default_type, constant_of, operators);
 
@@ -336,31 +387,18 @@ pepp::tc::expr::Tree pepp::tc::expr::reassociate_constants(const Tree &tree, Typ
   Tree ret;
   const auto rebuild = [&](const auto &self, NodeId id) -> NodeId {
     const auto copy = [&](NodeId operand) { return self(self, operand); };
-    const auto associative = std::ranges::find_if(
-        associative_ops, [&](const AssociativeOp &op) { return any(tree.kinds()[id] & op.kinds()); });
-    // Copy a node outside every chain, or a subtree with a value, which fold_constants computes whole.
-    if (associative == associative_ops.end() || values[id]) return ret.add(map_operands(tree[id], copy));
+    // Copy a node with no reorderable chain, or a subtree with a value, which fold_constants computes whole.
+    const auto chain = values[id] ? std::nullopt : reorderable_chain(tree, id, types, values);
+    if (!chain) return ret.add(map_operands(tree[id], copy));
 
-    // Recurse through our children to extract all of the sub-expressions which share our operator (or its inverse)
-    auto terms = linearize(tree, id, *associative);
-    // Don't attempt to re-associate if the operands are of different sizes, since that could change the final result.
-    const auto same_width = [&](const ChainOperand &term) { return types[term.id].bits == types[id].bits; };
-    if (!std::ranges::all_of(terms, same_width)) return ret.add(map_operands(tree[id], copy));
-
-    // Emit constants, then inverted constants, then everything else, each in source order.
-    const auto rank = [&](const ChainOperand &term) { return values[term.id] ? (term.inverted ? 1 : 0) : 2; };
-    std::ranges::stable_sort(terms, {}, rank);
+    const auto &[op, terms] = *chain;
     std::optional<NodeId> acc;
-    // Prefer to emit an identity constant if the chain would otherwise start with an inverted term, which can be
-    // eliminated by constant folding.
-    if (terms.front().inverted) acc = ret.add(FoldedConstant{make(associative->identity, types[id])});
+    // An inverted first term needs a left operand, so start from the identity.
+    if (terms.front().inverted) acc = ret.add(FoldedConstant{make(op->identity, types[id])});
     for (const auto &term : terms) {
-      // Apply rebuild to our operands (from left to right)
       const auto operand = copy(term.id);
-      const auto op = term.inverted ? *associative->inverse : associative->op;
-      acc = acc ? ret.add(Binary{op, *acc, operand}) : operand;
+      acc = append_operand(ret, acc, *op, term.inverted, operand);
     }
-    // Return the fully re-associated tree to the caller.
     return *acc;
   };
   if (!tree.empty()) rebuild(rebuild, tree.root());
@@ -374,13 +412,8 @@ pepp::tc::expr::Tree pepp::tc::expr::fold_constants(const Tree &tree, Type defau
   // Rebuild from the root, replacing each subtree which has a value with a single constant.
   Tree ret;
   const auto rebuild = [&](const auto &self, NodeId id) -> NodeId {
-    const auto &node = tree[id];
-    if (!values[id]) return ret.add(map_operands(node, [&](NodeId operand) { return self(self, operand); }));
-    // Keep literals and already-folded constants as written.
-    if (std::holds_alternative<Integer>(node) || std::holds_alternative<Character>(node) ||
-        std::holds_alternative<FoldedConstant>(node))
-      return ret.add(node);
-    return ret.add(FoldedConstant{*values[id]});
+    if (values[id]) return ret.add(constant_node(tree[id], *values[id]));
+    return ret.add(map_operands(tree[id], [&](NodeId operand) { return self(self, operand); }));
   };
   if (!tree.empty()) rebuild(rebuild, tree.root());
   return ret;
@@ -388,6 +421,27 @@ pepp::tc::expr::Tree pepp::tc::expr::fold_constants(const Tree &tree, Type defau
 
 pepp::tc::expr::Tree pepp::tc::expr::simplify(const Tree &tree, Type default_type, const TypeOf &type_of,
                                               const ValueOf &constant_of, Operators operators) {
-  const auto reassociated = reassociate_constants(strip_parens(tree), default_type, type_of, constant_of, operators);
-  return fold_constants(reassociated, default_type, constant_of, operators);
+  const auto types = node_types(tree, default_type, type_of, constant_of);
+  const auto values = node_values(tree, default_type, constant_of, operators);
+
+  Tree ret;
+  const auto rebuild = [&](const auto &self, NodeId id) -> NodeId {
+    const auto copy = [&](NodeId operand) { return self(self, operand); };
+    // constant_node() keeps a literal as written only without Parens around it, so skip them first.
+    id = skip_parens(tree, id);
+    if (values[id]) return ret.add(constant_node(tree[id], *values[id]));
+    const auto chain = reorderable_chain(tree, id, types, values);
+    if (!chain) return ret.add(map_operands(tree[id], copy));
+
+    std::optional<NodeId> acc;
+    if (const auto constant = chain_constant(tree, *chain, types[id], default_type, values)) acc = ret.add(*constant);
+    for (const auto &term : chain->terms) {
+      if (values[term.id]) continue; // Part of the leading constant.
+      const auto operand = copy(term.id);
+      acc = append_operand(ret, acc, *chain->op, term.inverted, operand);
+    }
+    return *acc;
+  };
+  if (!tree.empty()) rebuild(rebuild, tree.root());
+  return ret;
 }

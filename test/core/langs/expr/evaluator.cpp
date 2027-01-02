@@ -282,10 +282,12 @@ TEST_CASE("Expression evaluation", "[scope:core][scope:core.langs][kind:unit][ar
         {"1 + 2", "1 2 +", "3"},
         // 0x10000 widens the chain, so sym + 1 must wrap before it is added.
         {"sym + 1 + 0x10000", "1 sym + 0x10000 +", "1 sym + 0x10000 +"},
+        {"(0x10) + sym", "0x10 sym +", "0x10 sym +"}, // A parenthesized literal keeps its spelling.
+        {"a - (b - 1)", "1 a + b -", "1 a + b -"},    // Reassociation crosses parentheses.
     };
     for (const auto &c : cases) {
       CAPTURE(c.source);
-      const auto reassociated = reassociate_constants(strip_parens(tree_of(c.source)), pep, type_of, constant_of);
+      const auto reassociated = reassociate_constants(tree_of(c.source), pep, type_of, constant_of);
       CHECK(to_postfix(reassociated) == c.reassociated);
       CHECK(to_postfix(fold_constants(reassociated, pep, constant_of)) == c.folded);
       CHECK(to_postfix(simplify(tree_of(c.source), pep, type_of, constant_of)) == c.folded);

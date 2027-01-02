@@ -45,9 +45,9 @@ TEST_CASE("Expression tree traversal", "[scope:core][scope:core.langs][kind:unit
     CHECK(order([](NodeId, const Node &node) { return !std::holds_alternative<Parens>(node); }) == "+*a()d");
   }
   SECTION("Linearize expression chains") {
-    // Stops at any node of another kind, and the right operand of each inverse flips inversion.
+    // Looks through Parens and stops at any node of another kind.
     const auto operands = [&](const char *source, const AssociativeOp &op) {
-      const auto t = strip_parens(tree_of(source));
+      const auto t = tree_of(source);
       std::vector<std::string> ret;
       for (const auto &[id, inverted] : linearize(t, t.root(), op)) {
         const auto *identifier = std::get_if<Identifier>(&t[id]);
@@ -58,10 +58,6 @@ TEST_CASE("Expression tree traversal", "[scope:core][scope:core.langs][kind:unit
     const AssociativeOp add{BinaryOp::Add, BinaryOp::Subtract, 0}, multiply{BinaryOp::Multiply, std::nullopt, 1};
     CHECK(operands("a - (b - c) + d * e", add) == std::vector<std::string>{"a", "~b", "c", "?"});
     CHECK(operands("a * (b * c) * (d + e)", multiply) == std::vector<std::string>{"a", "b", "c", "?"});
-    // A node of another kind is a single operand.
     CHECK(operands("a * b", add) == std::vector<std::string>{"?"});
-    // Parens end a chain unless stripped.
-    const auto t = tree_of("a - (b - c)");
-    CHECK(linearize(t, t.root(), add).size() == 2);
   }
 }

@@ -33,8 +33,8 @@ namespace pepp::tc::expr {
 // Index of a node within its Tree.
 using NodeId = u32;
 
-// Bit masks (with one kind per leaf node, parentheses, and operation). Used to quickly compare the structure of trees, especially
-// in the assembler while generating relocations. May need to widen to u64 if more operators are added.
+// Bit masks with one bit per leaf node, parentheses, and operation, for comparing the structure of trees quickly. May
+// need to widen to u64 if more operators are added.
 enum class Kind : u32 {
   None = 0,
   Integer = 1u,
@@ -199,9 +199,6 @@ std::string to_postfix(const Tree &tree);
 // Serialize the tree in infix notation, keeping Parens and otherwise inserting the parentheses required by C's
 // precedence.
 std::string to_infix(const Tree &tree);
-
-// A copy of the tree without explicit Parens nodes.
-Tree strip_parens(const Tree &tree);
 
 // True if the tree's value can be computed without symbol lookups.
 bool is_constant_expression(const Tree &tree);

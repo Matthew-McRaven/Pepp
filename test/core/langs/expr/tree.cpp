@@ -43,11 +43,11 @@ TEST_CASE("Expression tree", "[scope:core][scope:core.langs][kind:unit][arch:*]"
     here.add(LocationCounter{"<.0>"});
     CHECK(!is_constant_expression(here));
   }
-  SECTION("Stripping parentheses") {
-    const auto stripped = strip_parens(tree_of("((a + b)) * -(c)"));
-    CHECK(to_postfix(stripped) == "a b + c u- *");
-    // to_infix() restores only the parentheses required by precedence.
-    CHECK(to_infix(stripped) == "(a + b) * -c");
+  SECTION("to_infix() inserts the parentheses required by precedence") {
+    Tree tree;
+    const auto sum = tree.add(Binary{BinaryOp::Add, tree.add(Identifier{"a"}), tree.add(Identifier{"b"})});
+    tree.add(Binary{BinaryOp::Multiply, sum, tree.add(Identifier{"c"})});
+    CHECK(to_infix(tree) == "(a + b) * c");
   }
   SECTION("Pattern matching") {
     // symbol + constant, which is a common pattern for relocations.
