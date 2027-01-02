@@ -36,7 +36,6 @@
 #include "core/langs/asmb_pep/ir_visitor.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 #include "core/math/bitmanip/copy.hpp"
-#include "fmt/format.h"
 #include "spdlog/spdlog.h"
 #include "zpp_bits.h"
 
@@ -402,16 +401,6 @@ asmb::ProgramObjectCodeResult to_object_code(DiagnosticTable &diag,
                                              const asmb::IRMemoryAddressTable<Address> &addresses,
                                              std::vector<asmb::Section> &prog,
                                              const pepp::core::symbol::SymbolTable &symtab) {
-  // Every section shares the 16-bit address space, so their sizes are summed, NOBITS included.
-  u64 total = 0;
-  for (const auto &[desc, ir] : prog) total += desc.byte_count;
-  if (total > address_space_size) {
-    // No one line is at fault, so the error covers the whole file.
-    using support::Location;
-    diag.add_message(support::LocationInterval(Location(0, 0), Location(Location::MAX, Location::MAX)),
-                     fmt::format("object code must fit within {} bytes.", address_space_size), Severity::Fatal);
-    return {};
-  }
   return asmb::to_object_code<Address, ObjectVisitor>(diag, addresses, prog, symtab);
 }
 

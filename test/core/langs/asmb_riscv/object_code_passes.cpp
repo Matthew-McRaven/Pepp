@@ -339,6 +339,11 @@ TEST_CASE("RISCV ASM common symbols", "[scope:core][scope:core.langs][kind:unit]
         std::vector<std::string>{"1: " + E::to_string(Symbol_MultiplyDefined, "x"),
                                  "2: " + E::to_string(Symbol_MultiplyDefined, "x"),
                                  "4: " + E::to_string(Symbol_WeakCommon, "y")});
+
+  // Use .bss, since the assembler allocates no bytes for a Z section.
+  const auto too_large = assemble<RISCVDriverOptions>(".bss\n.zero 0xFFFFFFFF\n.zero 2\n");
+  REQUIRE(too_large.diagnostics.count() == 1);
+  CHECK(too_large.diagnostics.cbegin()->second.message == "object code must fit within 4294967295 bytes.");
 }
 
 TEST_CASE("RISCV ASM attributes", "[scope:core][scope:core.langs][kind:unit][arch:rv]") {

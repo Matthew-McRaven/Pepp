@@ -30,7 +30,7 @@ struct SectionDescriptor {
   SectionFlags flags;
   u32 alignment = 1;
   // The section's size. A Z section writes none of these bytes to the ELF file.
-  u32 byte_count = 0;
+  u64 byte_count = 0;
   // ELF section index of the first output section, after the null entry and .shstrtab.
   static constexpr u16 section_base_index = 2;
   u16 section_index = section_base_index;

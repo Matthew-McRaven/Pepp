@@ -326,9 +326,17 @@ TEST_CASE("RISCV ASM parser directive errors",
           std::vector<std::string>{"5: user text"});
   }
   SECTION("Alignments must be powers of two up to 2^31") {
-    CHECK(parse_errors<Parser>(ctx, ".balign 0\n.balign 3\n.p2align 31\n.p2align 32") ==
+    CHECK(parse_errors<Parser>(ctx, ".balign 0\n.balign 3\n.p2align 31\n.p2align 32\n"
+                                    ".balign 0x100000001\n.balign 0x100000000\n.p2align 0x100000002") ==
           std::vector<std::string>{"2: " + asmb::to_string(asmb::NullaryError::Alignment_NotPowerOfTwo),
-                                   "4: " + asmb::to_string(asmb::NullaryError::Alignment_TooLarge)});
+                                   "4: " + asmb::to_string(asmb::NullaryError::Alignment_TooLarge),
+                                   "5: " + asmb::to_string(asmb::NullaryError::Alignment_NotPowerOfTwo),
+                                   "6: " + asmb::to_string(asmb::NullaryError::Alignment_TooLarge),
+                                   "7: " + asmb::to_string(asmb::NullaryError::Alignment_TooLarge)});
+  }
+  SECTION("A size must fit in an address") {
+    CHECK(parse_errors<Parser>(ctx, ".zero 0x100000001") ==
+          std::vector<std::string>{"1: " + asmb::to_string(asmb::NullaryError::Argument_Exceeded4Bytes)});
   }
   SECTION(".section") {
     CHECK(parse_errors<Parser>(

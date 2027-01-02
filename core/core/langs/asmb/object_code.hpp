@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <list>
 #include <map>
 #include <memory>
@@ -46,6 +47,22 @@ namespace detail {
 struct SectionOffsets {
   size_t object_code_offset = 0, object_code_size = 0;
 };
+
+// Returns true if the total section size fits the address space and sh_size, otherwise reports a fatal error.
+template <typename Address> bool check_total_size(DiagnosticTable &diag, const std::vector<Section> &prog) {
+  // A 32-bit ELF sh_size holds at most 2^32 - 1.
+  constexpr u64 limit = std::min<u64>(u64{std::numeric_limits<typename Address::Type>::max()} + 1,
+                                      std::numeric_limits<u32>::max());
+  // Z sections occupy addresses, so add their sizes too.
+  u64 total = 0;
+  for (const auto &[desc, ir] : prog) total += desc.byte_count;
+  if (total <= limit) return true;
+  using support::Location;
+  // No one line is at fault, so the error covers the whole file.
+  diag.add_message(support::LocationInterval(Location(0, 0), Location(Location::MAX, Location::MAX)),
+                   fmt::format("object code must fit within {} bytes.", limit), Severity::Fatal);
+  return false;
+}
 } // namespace detail
 
 inline bool is_org(const MachineIR &line) {
@@ -291,11 +308,12 @@ struct ProgramObjectCodeResult {
 // with the line after them, so they are omitted.
 using LinesByAddress = fc::vector_map<u32, const MachineIR *>;
 
-// Values which do not fit their field are reported to diag, and their bytes are left as zeros.
+// Reports values too wide for their field and leaves zeros. Returns an empty result if the total size is too large.
 template <typename Address, typename Visitor, typename... Extra>
 ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const IRMemoryAddressTable<Address> &addresses,
                                        std::vector<Section> &prog, const Extra &...extra) {
   ProgramObjectCodeResult ret;
+  if (!detail::check_total_size<Address>(diag, prog)) return ret;
   std::vector<detail::SectionOffsets> offsets(prog.size(), detail::SectionOffsets{});
   u64 total_object_code_size = 0;
   for (u32 it = 0; it < prog.size(); it++) {

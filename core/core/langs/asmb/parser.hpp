@@ -90,6 +90,7 @@ protected:
   Operand parse_argument(bool evaluated = true);
   // The parse_*_argument functions below throw a ParseError for a missing or mistyped argument.
   Operand parse_numeric_argument();
+  // Also rejects a value wider than an address.
   Operand parse_hex_argument();
   Operand parse_identifier_argument();
   // The argument must come from parse_identifier_argument().
@@ -131,6 +132,8 @@ private:
   // Like lower(), but adds no identifier to the symbol table.
   Operand lower_unevaluated(const expr::Parsed &expression);
   u8 address_size() const { return _options.expressions.default_type.bits / 8; }
+  // Throws if an immediate is wider than an address, since immediate_value() would truncate it.
+  void check_address_width(const Operand &integer);
   // The name of this line's location counter, created on first use.
   std::string location_counter();
   MachineIR *parse_statement(DiagnosticTable &);

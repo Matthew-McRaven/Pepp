@@ -129,13 +129,15 @@ TEST_CASE("Pep/9 .BURN", "[scope:core][scope:core.langs][kind:unit][arch:pep9]")
   }
 }
 
-TEST_CASE("Pep/9 .BURN requires a hex argument", "[scope:core][scope:core.langs][kind:unit][arch:pep9][!throws]") {
+TEST_CASE("Pep/9 .BURN rejects decimal and oversized arguments",
+          "[scope:core][scope:core.langs][kind:unit][arch:pep9][!throws]") {
   using Parser = pepp::tc::asmb_pep::Parser;
   namespace asmb = pepp::tc::asmb;
   pepp::tc::asmb::Context ctx;
   const auto &dialect = pep::pep9::dialect();
-  CHECK(parse_errors<Parser>(ctx, ".BURN 65535\n", dialect) ==
-        std::vector<std::string>{"1: " + asmb::to_string(asmb::NullaryError::Argument_ExpectedHex)});
+  CHECK(parse_errors<Parser>(ctx, ".BURN 65535\n.BURN 0x10005\n", dialect) ==
+        std::vector<std::string>{"1: " + asmb::to_string(asmb::NullaryError::Argument_ExpectedHex),
+                                 "2: " + asmb::to_string(asmb::NullaryError::Argument_Exceeded2Bytes)});
 }
 
 TEST_CASE("Pep/9 driver", "[scope:core][scope:core.langs][kind:int][arch:pep9]") {

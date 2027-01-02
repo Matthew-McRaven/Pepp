@@ -190,15 +190,18 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_target_directive(std::s
 
   using D = riscv::Directive;
   switch (*directive) {
+  // Read each alignment's full value, since immediate_value() truncates it to 4 bytes.
   case D::P2ALIGN: {
     const auto exponent = parse_numeric_argument();
-    if (immediate_value(exponent) > max_alignment_exponent) throw error(NullaryError::Alignment_TooLarge);
+    if (value_as<u64>(exponent, _ctx.symbol_table()) > max_alignment_exponent)
+      throw error(NullaryError::Alignment_TooLarge);
     return _ctx.make_line<AlignDirective>(AlignDirective::Which::Pow2, exponent);
   }
   case D::BALIGN: {
     const auto alignment = parse_numeric_argument();
-    const u64 bytes = immediate_value(alignment);
+    const auto bytes = value_as<u64>(alignment, _ctx.symbol_table());
     if (bytes != 0 && !std::has_single_bit(bytes)) throw error(NullaryError::Alignment_NotPowerOfTwo);
+    else if (bytes > u64{1} << max_alignment_exponent) throw error(NullaryError::Alignment_TooLarge);
     return _ctx.make_line<AlignDirective>(AlignDirective::Which::ByteCount, alignment);
   }
   case D::GLOBAL: [[fallthrough]];

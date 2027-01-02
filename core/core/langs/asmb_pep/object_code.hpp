@@ -35,8 +35,6 @@ class DiagnosticTable;
 
 namespace pepp::tc::asmb_pep {
 
-static constexpr u64 address_space_size = u64(1) << bts::address_bits(bts::ElfMachineType::EM_PEP10, bts::ElfBits::b32);
-
 inline const asmb::SectionDescriptor text_section = {.name = ".text", .flags = {.r = true, .w = true, .x = true}};
 
 struct SectionAnalysisResults {
@@ -62,8 +60,7 @@ asmb::IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag, std:
 // The constraint for a line's argument.
 std::optional<asmb::ArgumentConstraint> argument_constraint(const MachineIR &line);
 
-// Object code larger than the address space is an error, and produces no object code. Undefined symbols are left as
-// relocations.
+// Leaves a relocation for each undefined symbol.
 asmb::ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const asmb::IRMemoryAddressTable<Address> &,
                                              std::vector<asmb::Section> &prog,
                                              const pepp::core::symbol::SymbolTable &symtab);

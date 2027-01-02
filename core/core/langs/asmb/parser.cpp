@@ -343,7 +343,13 @@ pepp::tc::asmb::Operand pepp::tc::asmb::Parser::parse_literal_argument() {
 pepp::tc::asmb::Operand pepp::tc::asmb::Parser::parse_hex_argument() {
   const auto arg = parse_argument();
   if (!is_hexadecimal(arg)) throw error(NullaryError::Argument_ExpectedHex);
+  check_address_width(arg);
   return arg;
+}
+
+void pepp::tc::asmb::Parser::check_address_width(const Operand &integer) {
+  if (std::get<Immediate>(integer).value <= bits::mask(address_size())) return;
+  throw error(address_size() == 2 ? NullaryError::Argument_Exceeded2Bytes : NullaryError::Argument_Exceeded4Bytes);
 }
 
 pepp::tc::asmb::Operand pepp::tc::asmb::Parser::parse_identifier_argument() {
@@ -384,7 +390,9 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_literal(LiteralDirective::Whi
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_block() {
-  return _ctx.make_line<BlockDirective>(parse_numeric_argument());
+  const auto size = parse_numeric_argument();
+  check_address_width(size);
+  return _ctx.make_line<BlockDirective>(size);
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_org() {
