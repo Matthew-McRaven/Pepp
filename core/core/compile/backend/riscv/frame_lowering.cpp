@@ -135,12 +135,15 @@ void insert_prologue(Function &fn, const FrameLayout &frame) {
 }
 
 void insert_epilogue(Function &fn, const FrameLayout &frame, Block &block) {
+  const std::size_t body_size = block.ins.size();
   const i64 first = std::min(frame.size, max_first_adjustment);
   append_sp_adjustment(fn, block.ins, frame.size - first);
   i64 offset = first + frame.saved_end;
   for (const Ref reg : frame.saved_registers)
     block.ins.push_back({Opcode::Load, ValueClass::I32, reg, {fn.new_memory_operand(sp, offset -= word_bytes)}});
   append_sp_adjustment(fn, block.ins, first);
+  // The epilogue is part of the return statement.
+  for (std::size_t i = body_size; i < block.ins.size(); ++i) block.ins[i].set_location(block.terminator.location);
 }
 } // namespace
 

@@ -16,6 +16,7 @@
  */
 
 #include "core/driver/c_driver.hpp"
+#include <algorithm>
 #include <array>
 #include <catch/catch.hpp>
 #include <fmt/format.h>
@@ -165,17 +166,19 @@ TEST_CASE("C driver", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
 }
 
 TEST_CASE("Source lines of a C program", "[scope:core][scope:core.driver][kind:int][arch:*]") {
-  const std::string source = "int g(int);\nvoid k(void);\nint f(int n) {\n  int sum;\n  sum = g(n);\n  k();\n"
-                             "  return\n    sum;\n}\nint h(void) { return 1; }\n";
+  const std::string source =
+      "int g(int);\nvoid k(void);\nint f(int n) {\n  int sum;\n  sum = g(n);\n  k();\n"
+      "  return\n    sum;\n}\nint h(void) { k(); return 1; }\nvoid m(void) {\n  k();\n  return;\n}\n";
   struct Target {
     std::string_view name;
     DataLayout layout;
     DriverOptions assembler_options;
-    std::string_view loc_directive, file_directive;
+    std::string_view call, loc_directive, file_directive;
   };
-  const std::array targets{
-      Target{"pep10", pep10_data_layout(), Pep10DriverOptions{.debug_files = {.source = "main.s"}}, ".LOC", ".FILE"},
-      Target{"rv32", rv32_data_layout(), RISCVDriverOptions{.debug_files = {.source = "main.s"}}, ".loc", ".file"}};
+  const std::array targets{Target{"pep10", pep10_data_layout(), Pep10DriverOptions{.debug_files = {.source = "main.s"}},
+                                  "CALL", ".LOC", ".FILE"},
+                           Target{"rv32", rv32_data_layout(), RISCVDriverOptions{.debug_files = {.source = "main.s"}},
+                                  "call", ".loc", ".file"}};
   for (const auto &target : targets) {
     CAPTURE(target.name);
     CDriverOptions options{.debug_files = {.source = "main.c"}, .formatting = {.source = true}};
@@ -185,7 +188,10 @@ TEST_CASE("Source lines of a C program", "[scope:core][scope:core.driver][kind:i
     for (const auto &[address, line] : rows)
       if (lines.empty() || lines.back() != line) lines.push_back(line);
     // No row covers line 4, and the whole return statement gets line 7.
-    CHECK(lines == std::vector<u32>{3, 5, 6, 7, 10});
+    CHECK(lines == std::vector<u32>{3, 5, 6, 7, 10, 12, 13});
+    // The list skips a repeated line, so look up the first row of a prologue by address.
+    CHECK(std::ranges::contains(rows, std::pair<u64, u32>{asmb_test::value_of(plain, "f"), 3}));
+    CHECK(std::ranges::contains(rows, std::pair<u64, u32>{asmb_test::value_of(plain, "h"), 10}));
 
     options.debug_files.loc_directives = true;
     auto located = compile_string(source, options, target.layout);
@@ -200,6 +206,11 @@ TEST_CASE("Source lines of a C program", "[scope:core][scope:core.driver][kind:i
     const auto assembly = asmb_test::line_tables(located, "main.s");
     REQUIRE(assembly.size() == 1);
     CHECK(assembly[0] == tables[1]);
+    // The epilogue of m follows its call, so the .loc of `return;` does too.
+    const auto starts_epilogue = [&](const std::string &previous, const std::string &line) {
+      return previous.contains(target.call) && line.contains(target.loc_directive) && line.ends_with("1 13");
+    };
+    CHECK(std::ranges::adjacent_find(text, starts_epilogue) != text.end());
     std::erase_if(text, [&](const std::string &line) {
       return line.contains(target.loc_directive) || line.contains(target.file_directive);
     });

@@ -112,6 +112,8 @@ public:
   }
 
   std::vector<JumpTable> append_function() {
+    // The prologue has no location, so it takes this source line and no lexical block.
+    set_current_location(_streamer, _fn, Function::prologue_location);
     for (std::size_t i = 0; i < _fn.blocks.size(); ++i) {
       if (_labels[i]) _streamer.append_label(_labels[i]);
       for (const Ins &ins : _fn.blocks[i]->ins) {
@@ -121,6 +123,8 @@ public:
       set_current_location(_streamer, _fn, _fn.blocks[i]->terminator.location);
       append(_fn.blocks[i]->terminator, i + 1 < _fn.blocks.size() ? _fn.blocks[i + 1] : nullptr);
     }
+    // Lines appended after the function, such as data, have no source line.
+    _streamer.set_current_location({});
     return std::move(_jump_tables);
   }
 
