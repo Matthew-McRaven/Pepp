@@ -16,9 +16,7 @@
 #pragma once
 #include <expected>
 #include <memory>
-#include <optional>
 #include "core/compile/ir_machine/operand.hpp"
-#include "core/compile/source/location.hpp"
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/langs/asmb/lexer.hpp"
 #include "core/langs/expr/error.hpp"
@@ -46,17 +44,11 @@ std::expected<ExpressionResult, expr::Error> parse_expression(Tokens &tokens, Le
 // fails to evaluate.
 std::expected<Operand, expr::Error> lower(bts::ObjectArena &arena, const expr::Parsed &operand,
                                           core::symbol::SymbolTable &symtab, expr::Type default_type,
-                                          expr::Operators operators, u8 size);
+                                          expr::Operators operators);
 
 // Decode the escape sequences of a string token into bytes in the arena. Throws std::logic_error for an invalid escape.
 String string_operand(bts::ObjectArena &arena, std::string_view text,
                       bits::NumericEscapes numeric = bits::NumericEscapes::TwoHexDigits);
-
-// The value of an argument which must be known as it is parsed (e.g., .EQUATE, .IF), or nullopt if it names a symbol
-// which is not yet a constant, or the location counter. consteval could fail because a symbolic argument refers to a
-// program location, or because the symbol has not been defined (e.g., a later equate).
-std::expected<std::optional<expr::Value>, expr::Error>
-equate_value(const Operand &arg, const core::symbol::SymbolTable &symtab, support::LocationInterval location);
 
 // Returns a signed constant only for a Signed value which fits in the bytes, since truncation may change its sign.
 core::symbol::Constant to_constant(const expr::Value &value, u8 bytes);

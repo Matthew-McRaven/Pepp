@@ -21,7 +21,7 @@
 
 namespace pepp::tc::asmb {
 
-// Restrictions that
+// The values accepted for a line's argument.
 struct ArgumentConstraint {
   u8 bits = 0;
   // Bits allows signed or unsigned values.

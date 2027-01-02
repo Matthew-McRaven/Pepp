@@ -264,7 +264,7 @@ pepp::tc::asmb::ExpressionResult pepp::tc::asmb::Parser::parse_expression() {
 
 pepp::tc::asmb::Operand pepp::tc::asmb::Parser::lower(const expr::Parsed &expression) {
   const auto operand = asmb::lower(_ctx.arena(), expression, _ctx.symbol_table(), _options.expressions.default_type,
-                                   _options.expressions.operators, address_size());
+                                   _options.expressions.operators);
   if (!operand) throw error(operand.error());
   return *operand;
 }
@@ -381,10 +381,21 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_size() {
 }
 
 pepp::tc::expr::Value pepp::tc::asmb::Parser::constant_value(const Operand &arg, NullaryError not_constant) {
-  const auto value = equate_value(arg, _ctx.symbol_table(), matched_interval(active_tokens()));
-  if (!value) throw error(value.error());
-  else if (!*value) throw error(not_constant);
-  return **value;
+  using namespace bits;
+  const auto &symtab = _ctx.symbol_table();
+  if (const auto *symbolic = std::get_if<SymbolReference>(&arg)) {
+    if (!symbolic->target.symbol->is_constant()) throw error(not_constant);
+  } else if (const auto *expression = std::get_if<Expression>(&arg)) {
+    const auto result = evaluate(*expression, constants_of(symtab, expression->default_type));
+    if (result) return *result;
+    // An error at a symbol or the location counter means the value is not a constant.
+    const auto node = result.error().node;
+    if (node && any(expression->tree->kinds()[*node] & expr::Kind::Symbolic)) throw error(not_constant);
+    throw error(expr::Error{matched_interval(active_tokens()), result.error()});
+  }
+  if (const auto value = evaluate(arg, symtab)) return *value;
+  // evaluate() fails for a string, so read its bytes as an integer.
+  return {value_as<u64>(arg, symtab), {64, expr::Signedness::Bits}};
 }
 
 bool pepp::tc::asmb::Parser::condition_holds(const Operand &arg) {

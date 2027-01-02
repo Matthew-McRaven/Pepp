@@ -29,7 +29,7 @@ namespace expr = pepp::tc::expr;
 
 std::expected<pepp::tc::asmb::Operand, pepp::tc::expr::Error>
 pepp::tc::asmb::lower(bts::ObjectArena &arena, const expr::Parsed &operand, core::symbol::SymbolTable &symtab,
-                      expr::Type default_type, expr::Operators operators, u8 size) {
+                      expr::Type default_type, expr::Operators operators) {
   using namespace bits;
   using K = expr::Kind;
   static constexpr std::array lone_integer{K::Integer};
@@ -40,6 +40,7 @@ pepp::tc::asmb::lower(bts::ObjectArena &arena, const expr::Parsed &operand, core
   const auto &kinds = tree.kinds();
   const auto *integer = std::get_if<expr::Integer>(&tree[0]);
   const bool decimal = integer && integer->radix == bits::Radix::Decimal;
+  const u8 size = default_type.bits / 8;
 
   if (expr::matches(kinds, lone_integer) && decimal)
     return Immediate{.value = integer->value, .size = size, .format = LiteralFormat::UnsignedDecimal};
@@ -51,9 +52,7 @@ pepp::tc::asmb::lower(bts::ObjectArena &arena, const expr::Parsed &operand, core
     return SymbolReference{.target = {symtab.reference(std::get<expr::Identifier>(tree[0]).name), 0}, .size = size};
   // Only a decimal may be signed. -0x10 is an expression.
   else if (expr::matches(kinds, signed_integer) && decimal && kinds[1] == K::Minus)
-    return Immediate{.value = static_cast<u64>(-static_cast<i64>(integer->value)),
-                     .size = size,
-                     .format = LiteralFormat::SignedDecimal};
+    return Immediate{.value = 0 - integer->value, .size = size, .format = LiteralFormat::SignedDecimal};
   else if (expr::matches(kinds, signed_integer) && decimal)
     return Immediate{.value = integer->value, .size = size, .format = LiteralFormat::UnsignedDecimal};
 
@@ -87,26 +86,6 @@ pepp::tc::asmb::String pepp::tc::asmb::string_operand(bts::ObjectArena &arena, s
   return String{arena.copy_text(bytes)};
 }
 
-std::expected<std::optional<pepp::tc::expr::Value>, pepp::tc::expr::Error>
-pepp::tc::asmb::equate_value(const Operand &arg, const core::symbol::SymbolTable &symtab,
-                             support::LocationInterval location) {
-  using namespace bits;
-  if (const auto *symbolic = std::get_if<SymbolReference>(&arg)) {
-    if (!symbolic->target.symbol->is_constant()) return std::nullopt;
-  } else if (const auto *expression = std::get_if<Expression>(&arg)) {
-    const auto &tree = *expression->tree;
-    const auto result = evaluate(*expression, constants_of(symtab, expression->default_type));
-    if (result) return *result;
-    // Failing at a symbol means the symbol is not a constant
-    else if (result.error().node && any(tree.kinds()[*result.error().node] & expr::Kind::Symbolic))
-      return std::nullopt;
-    return std::unexpected(expr::Error{location, result.error()});
-  }
-  if (const auto value = evaluate(arg, symtab)) return *value;
-  // evaluate() fails for a string, so read its bytes as an integer.
-  return expr::Value{value_as<u64>(arg, symtab), {64, expr::Signedness::Bits}};
-}
-
 pepp::core::symbol::Constant pepp::tc::asmb::to_constant(const expr::Value &value, u8 bytes) {
   const bool is_signed =
       value.type.sign == expr::Signedness::Signed && bits::signed_bytecount(value.as_signed()) <= bytes;
@@ -116,10 +95,7 @@ pepp::core::symbol::Constant pepp::tc::asmb::to_constant(const expr::Value &valu
 std::expected<pepp::tc::asmb::ExpressionResult, pepp::tc::expr::Error>
 pepp::tc::asmb::parse_expression(Tokens &tokens, Lexer &lexer, const expr::Options &options,
                                  const expr::NameLocationCounter &location_counter, const expr::ValueOf &constant_of) {
-  if (const auto lookahead = tokens.lookahead(); !lookahead.empty()) {
-    // The caller has a bug. Report it as an error in the source.
-    return std::unexpected(expr::Error{lookahead.front()->location.span, expr::NullaryError::Syntax_BufferedToken});
-  }
+  if (!tokens.lookahead().empty()) throw std::logic_error("Expression parsing requires empty lookahead");
 
   // Record where the expression starts, for the placeholder's location and text.
   const auto start = lexer.first_character();

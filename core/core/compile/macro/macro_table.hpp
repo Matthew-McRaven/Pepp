@@ -57,6 +57,8 @@ public:
     MacroAttributes attributes;
   };
   explicit MacroTable(std::shared_ptr<const MacroTable> parent = nullptr);
+  MacroTable(const MacroTable &) = delete;
+  MacroTable &operator=(const MacroTable &) = delete;
   // True if any definition of name exists, whatever its arity.
   bool contains(const std::string &name, SearchMode mode = SearchMode::LocalThenParent) const;
   // Any definition of name, whatever its arity.

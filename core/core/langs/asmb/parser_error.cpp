@@ -26,6 +26,7 @@ std::string pepp::tc::asmb::to_string(NullaryError err) {
   case NullaryError::Argument_ExpectedHex: return "argument must be a hexadecimal integer";
   case NullaryError::Argument_ExpectedString: return "argument must be a string";
   case NullaryError::Argument_SymbolicEquate: return "an .EQUATE must be constant or previously-EQUATE'd symbol";
+  case NullaryError::Argument_Exceeded4Bytes: return "argument exceeds 4 bytes";
   case NullaryError::Section_StringName: return ".SECTION name must be a string";
   case NullaryError::Section_TwoArgs: return ".SECTION requires two arguments";
   case NullaryError::Section_StringFlags: return ".SECTION flags must be a string";
@@ -53,7 +54,6 @@ std::string pepp::tc::asmb::to_string(NullaryError err) {
   case NullaryError::SymbolDeclaration_TooLong: return "symbol declaration too long";
   case NullaryError::Alignment_NotPowerOfTwo: return "alignment must be a power of two";
   case NullaryError::Alignment_TooLarge: return "alignment must be at most 2^31";
-  case NullaryError::Argument_Exceeded4Bytes: return "argument exceeds 4 bytes";
   case NullaryError::Operand_ExpectedRD: return "expected register rd";
   case NullaryError::Operand_ExpectedRS1: return "expected register rs1";
   case NullaryError::Operand_ExpectedRS2: return "expected register rs2";

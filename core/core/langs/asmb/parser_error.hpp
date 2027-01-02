@@ -31,6 +31,7 @@ enum class NullaryError : u8 {
   Argument_ExpectedHex,
   Argument_ExpectedString,
   Argument_SymbolicEquate,
+  Argument_Exceeded4Bytes,
   Section_StringName,
   Section_TwoArgs,
   Section_StringFlags,
@@ -61,7 +62,6 @@ enum class NullaryError : u8 {
   // RISC-V only
   Alignment_NotPowerOfTwo,
   Alignment_TooLarge,
-  Argument_Exceeded4Bytes,
   Operand_ExpectedRD,
   Operand_ExpectedRS1,
   Operand_ExpectedRS2,

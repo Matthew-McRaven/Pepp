@@ -24,7 +24,6 @@ std::string pepp::tc::expr::to_string(NullaryError err) {
   case NullaryError::Syntax_ExpectedCloseParen: return "expected ')'";
   case NullaryError::Syntax_InvalidCharacter: return "invalid character constant";
   case NullaryError::Syntax_InvalidInteger: return "integer constant is malformed or wider than 64 bits";
-  case NullaryError::Syntax_BufferedToken: return "unexpected token before an expression";
   case NullaryError::LocationCounter_Unavailable: return "the location counter is not available";
   case NullaryError::LocationCounter_NoValue: return "the location counter has no value";
   case NullaryError::Evaluation_Empty: return "empty expression";

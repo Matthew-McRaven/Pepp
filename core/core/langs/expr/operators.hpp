@@ -72,8 +72,7 @@ bool is_equality_op(BinaryOp op) noexcept;
 bool is_comparison_op(BinaryOp op) noexcept;
 // Returns true for '&&' and '||'.
 bool is_logical_op(BinaryOp op) noexcept;
-// Returns true if the left operand of '&&' or '||' decides the result, so the right operand is not evaluated (C23
-// 6.5.13p4, 6.5.14p4).
+// Returns true if the right operand of a logical operator is unevaluated (C23 6.5.13,14).
 bool short_circuits(BinaryOp op, bool lhs_is_nonzero) noexcept;
 
 } // namespace pepp::tc::expr

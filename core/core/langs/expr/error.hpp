@@ -30,7 +30,6 @@ enum class NullaryError : u8 {
   Syntax_ExpectedCloseParen,
   Syntax_InvalidCharacter,
   Syntax_InvalidInteger,
-  Syntax_BufferedToken,
   LocationCounter_Unavailable,
   LocationCounter_NoValue,
   Evaluation_Empty,
