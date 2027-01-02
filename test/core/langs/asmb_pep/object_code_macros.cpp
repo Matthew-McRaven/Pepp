@@ -22,6 +22,7 @@
 #include "core/compile/ir_machine/line/macro.hpp"
 #include "core/compile/ir_machine/line/symbol.hpp"
 #include "core/compile/symbol/entry.hpp"
+#include "core/langs/asmb/macros.hpp"
 #include "core/langs/asmb_pep/object_code.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"

@@ -21,7 +21,7 @@
 #include "core/compile/ir_machine/attr/comment.hpp"
 #include "core/compile/ir_machine/line/directive.hpp"
 #include "core/langs/asmb/context.hpp"
-#include "core/langs/asmb/macros.hpp"
+#include "core/langs/asmb/ir_program.hpp"
 
 pepp::tc::asmb::DeclarationCoordinates
 pepp::tc::asmb::DebugFileTable::coordinates(const support::SourceLocation &location) {

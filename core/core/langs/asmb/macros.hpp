@@ -20,7 +20,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include "core/langs/asmb/ir_program.hpp"
+#include "core/compile/ir_machine/line/base.hpp"
 
 namespace pepp::tc {
 struct InlineMacroDefinition;
@@ -40,10 +40,6 @@ struct MacroComments {
 // instantiation's symbol goes on its own line before its lines. Modifies function nodes in place.
 std::vector<MachineIR *> flatten_macros(Context &ctx, std::span<MachineIR *const> program,
                                         std::optional<MacroComments> comments = std::nullopt);
-// Replace each function node with its lines.
-std::vector<MachineIR *> flatten_functions(std::span<MachineIR *const> program);
-// Returns the lines printed by format_source(), in order. Omits hidden lines and function nodes.
-std::vector<MachineIR *> formatted_lines(std::span<MachineIR *const> program);
 // Return each .MACRO in an unflattened program, in source order. After flattening, a definition inside an expansion
 // has the location of the outermost instantiation.
 std::vector<const InlineMacroDefinition *> defined_macros(std::span<MachineIR *const> program);

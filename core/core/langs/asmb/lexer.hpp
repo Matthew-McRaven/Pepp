@@ -23,12 +23,9 @@
 #include "core/compile/lex/punct.hpp"
 #include "core/compile/lex/token_buffer.hpp"
 #include "core/langs/asmb/token.hpp"
-#include "core/langs/expr/parser.hpp"
 #include "core/text/escaping.hpp"
 
 namespace pepp::tc::asmb {
-class Context;
-
 // Syntax choices that differ between the assemblers.
 struct LexerOptions {
   bool allow_parens = false; // Lex ( and ) as punctuation rather than invalid tokens.
@@ -69,13 +66,4 @@ using Tokens = lex::TokenBuffer<Token, Lexer>;
 
 // Returns true if declarations and operands both accept the text as a symbol. Excludes local labels (e.g., .L1).
 bool is_symbol_name(std::string_view text) noexcept;
-// Consume a newline or the end of input, and return false without consuming anything if neither is next.
-bool match_line_end(Tokens &tokens);
-// Consume a line marker (e.g., # 7 "a.c" 1) and renumber the lines after it, or consume nothing and return false.
-bool match_line_marker(Tokens &tokens, const Lexer &lexer, Context &ctx);
-// True if the buffer holds unread tokens or the lexer holds unread text.
-bool input_remains(const Tokens &tokens, const Lexer &lexer);
-// The interval spanned by the tokens consumed since the last release().
-support::LocationInterval matched_interval(const Tokens &tokens);
-
 } // namespace pepp::tc::asmb

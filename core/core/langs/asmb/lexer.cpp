@@ -17,8 +17,6 @@
 #include "core/langs/asmb/lexer.hpp"
 #include <algorithm>
 #include "core/compile/lex/literal_length.hpp"
-#include "core/langs/asmb/context.hpp"
-#include "core/langs/asmb/expression_operand.hpp"
 #include "core/langs/expr/lexer.hpp"
 #include "core/text/ascii.hpp"
 #include "core/text/escaping.hpp"
@@ -218,36 +216,6 @@ Token Lexer::lex_comment() {
   auto ret = take(lex::TokenCategory::Comment, std::min(rest.find('\n'), rest.size()));
   ret.text.remove_prefix(_opts.line_comment_leader.size());
   return ret;
-}
-
-bool match_line_end(Tokens &tokens) {
-  if (!tokens.peek().ends_line()) return false;
-  tokens.advance();
-  return true;
-}
-
-bool match_line_marker(Tokens &tokens, const Lexer &lexer, Context &ctx) {
-  Tokens::Mark mark(tokens);
-  const auto marker = match(tokens, Category::LineMarker);
-  if (!marker) return false;
-  match_line_end(tokens);
-  // A macro expansion has no file to renumber.
-  if (!marker->location.file) return true;
-  const auto presumed_name = string_operand(ctx.arena(), marker->text, lexer.options().numeric_escapes).bytes;
-  const auto presumed_file = ctx.sources().find_or_add(std::string(presumed_name));
-  ctx.line_directives().add(marker->location.file, marker->location.physical_line() + 1,
-                            {presumed_file, static_cast<u32>(marker->value)});
-  return true;
-}
-
-bool input_remains(const Tokens &tokens, const Lexer &lexer) {
-  return !tokens.lookahead().empty() || lexer.input_remains();
-}
-
-support::LocationInterval matched_interval(const Tokens &tokens) {
-  const auto matched = tokens.matched();
-  if (matched.empty()) return {};
-  return {matched.front()->location.span.lower(), matched.back()->location.span.upper()};
 }
 
 } // namespace pepp::tc::asmb

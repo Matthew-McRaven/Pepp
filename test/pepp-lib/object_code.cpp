@@ -22,6 +22,7 @@
 #include <string_view>
 #include <variant>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
+#include "core/langs/asmb/macros.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 #include "toolchain/link/mmio.hpp"
 

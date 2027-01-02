@@ -47,7 +47,7 @@ using pepp::tc::asmb::UnaryError;
 
 pepp::tc::asmb_riscv::Parser::Parser(asmb::Context &ctx, support::SeekableData &&data, support::SourceFileID file)
     : asmb::Parser(ctx, std::move(data), {.lexer = lexer_options(), .expressions = expression_options()}, file) {
-  insert_pseudo_instructions(*_macros);
+  insert_pseudo_instructions(*_ctx.macros());
 }
 
 namespace {
@@ -429,24 +429,24 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_common() {
   const bool aligned = match_punct(active_tokens(), lex::Punct::Comma) != nullptr;
   const u32 alignment = aligned ? parse_integer_constant() : default_common_alignment(size);
   if (alignment != 0 && !std::has_single_bit(alignment)) throw error(NullaryError::Alignment_NotPowerOfTwo);
-  auto *entry = _symtab->define(entry_of(name)->name);
+  auto *entry = _ctx.symbol_table()->define(entry_of(name)->name);
   return _ctx.make_line<CommonDirective>(entry, size, std::max(alignment, 1u));
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_equate(core::symbol::Entry *symbol) {
   using namespace pepp::core::symbol;
   if (!symbol) {
-    symbol = _symtab->define(entry_of(parse_identifier_argument())->name);
+    symbol = _ctx.symbol_table()->define(entry_of(parse_identifier_argument())->name);
     if (!match_punct(active_tokens(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
   }
   auto &entry = *symbol;
   const auto arg = parse_argument();
   if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
-  else if (minimum_size(arg, *_symtab) > 4) throw error(NullaryError::Argument_Exceeded4Bytes);
+  else if (minimum_size(arg, *_ctx.symbol_table()) > 4) throw error(NullaryError::Argument_Exceeded4Bytes);
 
   decltype(entry.value) value;
   // A symbol may be a forward reference, but any other argument must be constant.
-  if (const auto target = asmb::symbol_offset(arg, *_symtab); !target)
+  if (const auto target = asmb::symbol_offset(arg, *_ctx.symbol_table()); !target)
     value = asmb::to_constant(constant_value(arg, NullaryError::Argument_SymbolicEquate), 4);
   else if (&aliased_symbol(*target->symbol) == &entry) throw error(UnaryError::Equate_DefinitionLoop, entry.name);
   else value = Alias{target->symbol, target->addend};
@@ -470,8 +470,8 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_instruction(DiagnosticT
   bits::to_lower_inplace(lowered);
   const auto [first, last] = riscv::string_to_mnemonic.equal_range(lowered);
   // If there's an exact match for the macro name, prefer it over the lowercase of instructions.
-  const auto macro_name = _macros->contains(text) ? text : lowered;
-  const bool is_macro = _macros->contains(macro_name);
+  const auto macro_name = _ctx.macros()->contains(text) ? text : lowered;
+  const bool is_macro = _ctx.macros()->contains(macro_name);
   if (first == last && !is_macro) return nullptr;
   tokens.advance();
   // A macro rereads everything after its name as text, even tokens already parsed as operands.

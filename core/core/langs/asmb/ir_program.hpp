@@ -16,6 +16,7 @@
  */
 
 #pragma once
+#include <span>
 #include <string>
 #include <vector>
 #include "core/compile/ir_machine/line/base.hpp"
@@ -59,4 +60,9 @@ template <typename Address> struct IRComparator {
 } // namespace detail
 template <typename Address>
 using IRMemoryAddressTable = fc::flat_map<std::vector<IRMemoryAddressPair<Address>>, detail::IRComparator<Address>>;
+
+// Replace each function node with its lines.
+std::vector<MachineIR *> flatten_functions(std::span<MachineIR *const> program);
+// Returns the lines printed by format_source(), in order. Omits hidden lines and function nodes.
+std::vector<MachineIR *> formatted_lines(std::span<MachineIR *const> program);
 } // namespace pepp::tc::asmb

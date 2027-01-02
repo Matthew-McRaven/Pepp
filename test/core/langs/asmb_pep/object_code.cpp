@@ -19,6 +19,7 @@
 #include <string>
 #include "asmb_parser.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
+#include "core/langs/asmb/macros.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 
 namespace {

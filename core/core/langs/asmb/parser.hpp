@@ -17,7 +17,6 @@
 #pragma once
 
 #include <cstddef>
-#include <memory>
 #include <optional>
 #include <span>
 #include <stack>
@@ -31,18 +30,16 @@
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/expression_operand.hpp"
 #include "core/langs/asmb/lexer.hpp"
-#include "core/langs/asmb/macros.hpp"
 #include "core/langs/asmb/parser_error.hpp"
-#include "core/langs/asmb/streamer.hpp"
 
 namespace pepp::core::symbol {
 class Entry;
-class SymbolTable;
 } // namespace pepp::core::symbol
 
 namespace pepp::tc {
 class DiagnosticTable;
-class MacroTable;
+struct InlineMacroDefinition;
+struct MacroDefinition;
 } // namespace pepp::tc
 
 namespace pepp::tc::asmb {
@@ -88,12 +85,15 @@ protected:
   MachineIR *parse_loc();
   // Parse `.size NAME, EXPRESSION`.
   MachineIR *parse_size();
+
+  // parser_macro.cpp defines the macro members.
   // Parse a .MACRO line. The parser reads the body from the lines that follow.
   MachineIR *parse_macro_definition();
   // Expands a macro. If an instruction shares its name, pass the operand error to throw if the macro fails too.
   MachineIR *parse_macro_instantiation(DiagnosticTable &, const std::string &macro, std::string_view written_name,
                                        Tokens::TokenIndex arguments_start,
                                        const std::optional<ParseError> &operand_error);
+
   // Consumes the line up to any comment, and returns its comma-separated arguments.
   std::vector<std::string> split_remaining_arguments();
   // Like split_remaining_arguments(), but the arguments start at an earlier token.
@@ -128,8 +128,6 @@ protected:
   Lexer &active_lexer() { return _inputs.top().lexer; }
 
   Context &_ctx;
-  std::shared_ptr<core::symbol::SymbolTable> _symtab;
-  std::shared_ptr<MacroTable> _macros;
 
 private:
   // The source, or a macro body expanded within it.
@@ -151,16 +149,16 @@ private:
   std::string location_counter();
   MachineIR *parse_line(DiagnosticTable &, core::symbol::Entry *symbol);
   MachineIR *parse_statement(DiagnosticTable &);
-  // Parse the rest of the active input. Append each line to the given vector, or to the streamer if there is none.
+  // Parse the rest of the active input. Append each line to the given vector, or to the context if there is none.
   void parse_statements(DiagnosticTable &, std::vector<MachineIR *> *lines);
   // Consume an untaken group up to the next line which may end the skip.
   void skip_untaken_group();
-  // Consume a definition's body through the line of its .ENDM, then register the macro.
-  void parse_macro_body(DiagnosticTable &, InlineMacroDefinition &definition);
   // Accepts a number, symbol, character or expression.
   Operand parse_literal_argument();
   // Returns true for a nonzero condition. Evaluate conditions while parsing, since they choose which lines to parse.
   bool condition_holds(const Operand &arg);
+  // Consume a definition's body through the line of its .ENDM, then register the macro.
+  void parse_macro_body(DiagnosticTable &, InlineMacroDefinition &definition);
   // Substitutes the arguments into a macro's body, and returns the instantiation holding its parsed lines.
   MachineIR *expand(DiagnosticTable &, const MacroDefinition *definition, std::span<const std::string> args);
   // Skip to the end of the line, and release the skipped tokens.
@@ -171,7 +169,6 @@ private:
   support::SourceLocation diagnostic_location(const support::SourceLocation &location);
 
   const Options _options;
-  StreamerBase _streamer;
   std::stack<Input> _inputs;
   MacroCounters _counters;
   // Keyed by the number in each .file directive.

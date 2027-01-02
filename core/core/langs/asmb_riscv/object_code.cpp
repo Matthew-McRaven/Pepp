@@ -32,6 +32,7 @@
 #include "core/compile/symbol/entry.hpp"
 #include "core/formats/elf/enums.hpp"
 #include "core/formats/elf/riscv_attributes.hpp"
+#include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/debug_info.hpp"
 #include "core/langs/asmb/elf_symbol.hpp"
 #include "core/langs/asmb/object_code.hpp"

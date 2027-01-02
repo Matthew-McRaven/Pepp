@@ -24,6 +24,8 @@
 #include "core/compile/symbol/symbol_table.hpp"
 #include "core/compile/symbol/types.hpp"
 #include "core/langs/asmb/expression_operand.hpp"
+#include "core/langs/asmb/macros.hpp"
+#include "core/langs/asmb/parser_detail.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/lexer.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
@@ -125,7 +127,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_instruction(DiagnosticTab
   const auto text = std::string(name->text);
   const auto none = std::pair{_dialect->mnemonics.end(), _dialect->mnemonics.end()};
   const auto [first, last] = text.contains('@') ? none : _dialect->alternatives(text);
-  const bool is_macro = _macros->contains(text);
+  const bool is_macro = _ctx.macros()->contains(text);
   if (first == last && !is_macro) throw error(UnaryError::Mnemonic_Invalid, text);
   // A macro rereads everything after its name as text, even tokens already parsed as operands.
   asmb::Tokens::Mark after_name(tokens);
@@ -163,7 +165,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(core::symbol::E
   case D::ALIGN: {
     auto arg = parse_numeric_argument();
     // Read the full value, since a u16 would truncate 0x10002 to 2.
-    const auto value = value_as<u64>(arg, *_symtab);
+    const auto value = value_as<u64>(arg, *_ctx.symbol_table());
     if (!std::has_single_bit(value) || value > maximum_alignment)
       throw error(NullaryError::Argument_ExpectedPowerOfTwo);
     return _ctx.make_line<AlignDirective>(AlignDirective::Which::ByteCount, arg);
@@ -177,7 +179,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(core::symbol::E
     else if (!symbol) throw error(NullaryError::SymbolDeclaration_Required);
     // Equates are assigned values as they are parsed. Their symbolic arguments must already be defined.
     const auto value = constant_value(arg, NullaryError::Argument_SymbolicEquate);
-    if (minimum_size(arg, *_symtab) > 2) throw error(NullaryError::Argument_Exceeded2Bytes);
+    if (minimum_size(arg, *_ctx.symbol_table()) > 2) throw error(NullaryError::Argument_Exceeded2Bytes);
     symbol->value = asmb::to_constant(value, 2);
     return _ctx.make_line<EquateDirective>(SymbolDeclaration{symbol}, arg);
   }
@@ -219,8 +221,8 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(core::symbol::E
     auto arg = parse_hex_argument();
     // Define a global symbol which is not possible to write in source, assigning it the value of the BURN argument.
     // This will allow the linker access to the value.
-    auto *burn = _symtab->define(".BURN");
-    burn->value = pepp::core::symbol::Constant{value_as<u16>(arg, *_symtab), 2};
+    auto *burn = _ctx.symbol_table()->define(".BURN");
+    burn->value = pepp::core::symbol::Constant{value_as<u16>(arg, *_ctx.symbol_table()), 2};
     burn->binding = pepp::core::symbol::Binding::Global;
     return _ctx.make_line<OrgDirective>(OrgDirective::Which::BURN, arg);
   }

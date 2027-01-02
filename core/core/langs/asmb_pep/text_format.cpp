@@ -28,7 +28,7 @@
 #include "core/compile/ir_machine/line/symbol.hpp"
 #include "core/compile/macro/macro_table.hpp"
 #include "core/compile/symbol/entry.hpp"
-#include "core/langs/asmb/macros.hpp"
+#include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/ir_visitor.hpp"
 #include "core/langs/asmb_pep/object_code.hpp"

@@ -35,6 +35,9 @@
 namespace pepp::core::symbol {
 class SymbolTable;
 }
+namespace pepp::tc::asmb {
+class Context;
+} // namespace pepp::tc::asmb
 namespace pepp::tc {
 class DiagnosticTable;
 } // namespace pepp::tc

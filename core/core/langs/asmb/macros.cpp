@@ -101,22 +101,6 @@ std::vector<pepp::tc::MachineIR *> pepp::tc::asmb::flatten_macros(Context &ctx, 
   return ret;
 }
 
-std::vector<pepp::tc::MachineIR *> pepp::tc::asmb::flatten_functions(std::span<MachineIR *const> program) {
-  std::vector<MachineIR *> ret;
-  for (auto *line : program) {
-    if (line->type() != MachineFunction::TYPE) ret.emplace_back(line);
-    else ret.insert(ret.end(), line->children().begin(), line->children().end());
-  }
-  return ret;
-}
-
-std::vector<pepp::tc::MachineIR *> pepp::tc::asmb::formatted_lines(std::span<MachineIR *const> program) {
-  using namespace bits;
-  auto ret = flatten_functions(program);
-  std::erase_if(ret, [](const MachineIR *line) { return any(line->line_flags & MachineIR::Flags::HiddenFromSource); });
-  return ret;
-}
-
 std::vector<const pepp::tc::InlineMacroDefinition *>
 pepp::tc::asmb::defined_macros(std::span<MachineIR *const> program) {
   std::vector<const InlineMacroDefinition *> ret;

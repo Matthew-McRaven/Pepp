@@ -31,7 +31,7 @@
 #include "core/compile/ir_machine/line/macro.hpp"
 #include "core/compile/ir_machine/line/symbol.hpp"
 #include "core/compile/macro/macro_table.hpp"
-#include "core/langs/asmb/macros.hpp"
+#include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/asmb_riscv/ir_lines.hpp"
 #include "core/langs/asmb_riscv/ir_visitor.hpp"
 #include "core/text/ascii.hpp"
