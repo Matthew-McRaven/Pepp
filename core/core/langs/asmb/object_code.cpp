@@ -16,6 +16,8 @@
 #include "core/langs/asmb/object_code.hpp"
 #include <algorithm>
 #include <limits>
+#include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include "core/compile/ir_machine/line/directive.hpp"
@@ -133,6 +135,21 @@ void set_label_locations(const MachineIR &line, const pepp::core::symbol::Locati
   preceding_labels.clear();
   if (const auto *declaration = line.typed_attribute<SymbolDeclaration>()) declaration->entry->value = location;
 }
+
+// Returns true if the total section size fits the address space and sh_size, otherwise reports a fatal error.
+bool check_total_size(DiagnosticTable &diag, const std::vector<asmb::Section> &prog, u64 address_space) {
+  // A 32-bit ELF sh_size holds at most 2^32 - 1.
+  const u64 limit = std::min<u64>(address_space, std::numeric_limits<u32>::max());
+  // Z sections occupy addresses, so add their sizes too.
+  u64 total = 0;
+  for (const auto &[desc, ir] : prog) total += desc.byte_count;
+  if (total <= limit) return true;
+  using support::Location;
+  // No one line is at fault, so the error covers the whole file.
+  diag.add_message(support::LocationInterval(Location(0, 0), Location(Location::MAX, Location::MAX)),
+                   to_string(asmb::ObjectCodeError::ObjectCode_TooLarge, std::to_string(limit)), Severity::Fatal);
+  return false;
+}
 } // namespace
 
 std::vector<pepp::tc::asmb::Section>
@@ -245,19 +262,21 @@ pepp::tc::asmb::AddressTable pepp::tc::asmb::assign_addresses(DiagnosticTable &d
   return ret;
 }
 
-bool pepp::tc::asmb::detail::check_total_size(DiagnosticTable &diag, const std::vector<Section> &prog,
-                                              u64 address_space) {
-  // A 32-bit ELF sh_size holds at most 2^32 - 1.
-  const u64 limit = std::min<u64>(address_space, std::numeric_limits<u32>::max());
-  // Z sections occupy addresses, so add their sizes too.
-  u64 total = 0;
-  for (const auto &[desc, ir] : prog) total += desc.byte_count;
-  if (total <= limit) return true;
-  using support::Location;
-  // No one line is at fault, so the error covers the whole file.
-  diag.add_message(support::LocationInterval(Location(0, 0), Location(Location::MAX, Location::MAX)),
-                   to_string(ObjectCodeError::ObjectCode_TooLarge, std::to_string(limit)), Severity::Fatal);
-  return false;
+std::optional<pepp::tc::asmb::ProgramObjectCodeResult>
+pepp::tc::asmb::detail::allocate_object_code(DiagnosticTable &diag, const std::vector<Section> &prog,
+                                             u64 address_space) {
+  if (!check_total_size(diag, prog, address_space)) return std::nullopt;
+  ProgramObjectCodeResult ret;
+  ret.relocations.resize(prog.size());
+  ret.section_slices.reserve(prog.size());
+  const auto storage = std::make_shared<pepp::bts::BlockStorage>();
+  for (const auto &[desc, ir] : prog) {
+    // A Z section has no bytes in ELF.
+    const u64 size = desc.flags.z ? 0 : desc.byte_count;
+    const auto offset = storage->allocate(size);
+    ret.section_slices.emplace_back(storage, offset, size);
+  }
+  return ret;
 }
 
 bool pepp::tc::asmb::validate_value(DiagnosticTable &diag, const MachineIR &line, expr::Value value,

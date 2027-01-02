@@ -17,7 +17,7 @@
 
 #pragma once
 
-#include <memory>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -30,15 +30,6 @@
 #include "core/langs/expr/value.hpp"
 
 namespace pepp::tc::asmb {
-namespace detail {
-struct SectionOffsets {
-  size_t object_code_offset = 0, object_code_size = 0;
-};
-
-// Returns true if the total section size fits the address space and sh_size, otherwise reports a fatal error.
-bool check_total_size(DiagnosticTable &diag, const std::vector<Section> &prog, u64 address_space);
-} // namespace detail
-
 // Hides the line's object code from listings.
 void suppress_object_code(MachineIR &line);
 
@@ -67,40 +58,36 @@ void assign_symbol_sizes(DiagnosticTable &diag, std::span<MachineIR *const> line
 struct ProgramObjectCodeResult {
   // Indexed by a section's position in the program.
   std::vector<std::vector<Relocation>> relocations;
-  // Backs every slice in section_slices.
-  std::shared_ptr<pepp::bts::BlockStorage> object_code;
   // Indexed by a section's position in the program. A Z section has an empty slice.
   std::vector<pepp::bts::BlockStorage::BlockStorageSlice> section_slices;
 };
 
-// Reports values too wide for their field and leaves zeros. Returns an empty result if the total size is too large.
-template <typename Visitor>
-ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const AddressTable &addresses, std::vector<Section> &prog,
-                                       const pepp::core::symbol::SymbolTable &symtab, u64 address_space) {
-  ProgramObjectCodeResult ret;
-  if (!detail::check_total_size(diag, prog, address_space)) return ret;
-  std::vector<detail::SectionOffsets> offsets(prog.size(), detail::SectionOffsets{});
-  u64 total_object_code_size = 0;
-  for (u32 it = 0; it < prog.size(); it++) {
-    const auto &sec = prog[it];
-    if (sec.descriptor.flags.z) continue; // No bytes in ELF for Z section; no relocations possible.
-    offsets[it].object_code_size = sec.descriptor.byte_count;
-    offsets[it].object_code_offset = total_object_code_size;
-    total_object_code_size += sec.descriptor.byte_count;
-  }
-  ret.object_code = std::make_shared<pepp::bts::BlockStorage>();
-  ret.object_code->allocate(total_object_code_size);
-  ret.section_slices.reserve(prog.size());
-  ret.relocations.resize(prog.size());
+namespace detail {
+// Returns zeroed object code for each section, or nullopt after reporting that the program is too large.
+std::optional<ProgramObjectCodeResult> allocate_object_code(DiagnosticTable &diag, const std::vector<Section> &prog,
+                                                            u64 address_space);
+} // namespace detail
 
+// Makes one writer with `make_writer` per section other than Z, and passes its write_line() the zeroed bytes of each
+// line which occupies memory. Returns an empty result if the total size is too large.
+template <typename MakeWriter>
+ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const AddressTable &addresses, std::vector<Section> &prog,
+                                       u64 address_space, const MakeWriter &make_writer) {
+  auto ret = detail::allocate_object_code(diag, prog, address_space);
+  if (!ret) return {};
   for (u32 it = 0; it < prog.size(); it++) {
-    const auto &[sec, ir] = prog[it];
-    const auto &offset = offsets[it];
-    auto &slice = ret.section_slices.emplace_back(ret.object_code, offset.object_code_offset, offset.object_code_size);
-    if (sec.flags.z) continue;
-    Visitor visitor(diag, addresses, prog[it], slice.get(0, slice.size()), ret.relocations[it], symtab);
-    for (const auto &line : ir) visitor.accept(line);
+    const auto &section = prog[it];
+    if (section.descriptor.flags.z) continue;
+    auto &slice = ret->section_slices[it];
+    const auto bytes = slice.get(0, slice.size());
+    auto writer = make_writer(section, ret->relocations[it]);
+    for (const auto *line : section.lines) {
+      const auto found = addresses.find(line);
+      if (found == addresses.end() || found->second.size == 0) continue;
+      const auto &range = found->second;
+      writer.write_line(*line, range.address, bytes.subspan(range.address, range.size));
+    }
   }
-  return ret;
+  return std::move(*ret);
 }
 } // namespace pepp::tc::asmb

@@ -415,6 +415,8 @@ TEST_CASE("Pepp ASM object code elf", "[scope:core][scope:core.langs][level:asmb
     const asmb::SymbolReference reference{.target = {.symbol = ctx.symbol_table().reference("u"), .addend = 6},
                                           .size = 2};
     code.push_back(ctx.make_line<LiteralDirective>(LiteralDirective::Which::Byte2, reference));
+    const asmb::SymbolReference wide_reference{.target = reference.target, .size = 4};
+    code.push_back(ctx.make_line<LiteralDirective>(LiteralDirective::Which::Byte4, wide_reference));
     auto a = assemble_lines(ctx, diag, std::move(code), {});
     auto elf = read_back(a.elf);
     const auto symbols = symbols_of(elf);
@@ -430,7 +432,8 @@ TEST_CASE("Pepp ASM object code elf", "[scope:core][scope:core.langs][level:asmb
                             {19, "u", bits::to_underlying(R_PEP10_ABS16), -2},
                             {22, ".text", bits::to_underlying(R_PEP10_ABS16), 1 + 1 - 4},
                             {24, ".text", bits::to_underlying(R_PEP10_ABS16), 1 + 2},
-                            {26, "u", bits::to_underlying(R_PEP10_ABS16), 6}});
+                            {26, "u", bits::to_underlying(R_PEP10_ABS16), 6},
+                            {28, "u", bits::to_underlying(R_PEP10_ABS32), 6}});
     const auto *text = elf.sections[".text"]->get_data();
     CHECK(static_cast<u8>(text[9]) == 0xC0); // LDWA c+1,i
     CHECK(static_cast<u8>(text[10]) == 0x00);

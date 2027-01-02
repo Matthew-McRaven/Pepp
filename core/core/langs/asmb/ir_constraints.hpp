@@ -14,9 +14,14 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
+#include <optional>
 #include <string>
 #include "core/integers.h"
 #include "core/langs/expr/value.hpp"
+
+namespace pepp::tc {
+struct LiteralDirective;
+}
 
 namespace pepp::tc::asmb {
 
@@ -37,5 +42,8 @@ bool aligned(expr::Value value, ArgumentConstraint constraint);
 
 // e.g. "signed 12 bits" or "8 bits".
 std::string to_string(ArgumentConstraint constraint);
+
+// Returns the constraint for a data directive's argument, or nullopt for .ASCII.
+std::optional<ArgumentConstraint> argument_constraint(const LiteralDirective &line);
 
 } // namespace pepp::tc::asmb

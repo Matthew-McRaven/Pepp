@@ -14,6 +14,7 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/asmb/ir_constraints.hpp"
+#include "core/compile/ir_machine/line/directive.hpp"
 #include "core/macros.hpp"
 #include "core/math/bitmanip/log2.hpp"
 #include "fmt/format.h"
@@ -42,6 +43,18 @@ std::string pepp::tc::asmb::to_string(ArgumentConstraint constraint) {
   case Signedness::Signed: return fmt::format("signed {} bits", constraint.bits);
   case Signedness::Unsigned: return fmt::format("unsigned {} bits", constraint.bits);
   case Signedness::Bits: return fmt::format("{} bits", constraint.bits);
+  }
+  PEPP_UNREACHABLE();
+}
+
+std::optional<pepp::tc::asmb::ArgumentConstraint> pepp::tc::asmb::argument_constraint(const LiteralDirective &line) {
+  using Which = LiteralDirective::Which;
+  switch (line.which) {
+  case Which::ASCII: return std::nullopt;
+  case Which::Byte1: return ArgumentConstraint{8, Signedness::Bits};
+  case Which::Byte2: [[fallthrough]];
+  case Which::Address2: return ArgumentConstraint{16, Signedness::Bits};
+  case Which::Byte4: return ArgumentConstraint{32, Signedness::Bits};
   }
   PEPP_UNREACHABLE();
 }
